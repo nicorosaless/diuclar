@@ -25,9 +25,7 @@ Si hay que elegir, gana el número más bajo:
 
   Así hay trabajo real y visible en el hack, y nos adaptamos si los retos cambian.
 - **Revisión del código (§8.9) y presentación previa (§5.9).** El repo es privado. Al llegar ponemos la etiqueta `pre-hack`, y en el pitch decimos en una línea qué traíamos y qué se ha hecho allí. No metemos código valioso de otros proyectos, como el TTS propio, por la licencia exclusiva de §13.3.
-- **Correo a events@eurecat.org antes del 1/12**, que envía Nico. Hay que preguntar dos cosas:
-  - qué trabajo previo se permite (datasets, MCP, modelos ajustados);
-  - si la licencia de §13.3 alcanza al benchmark, al MCP y al LoRA.
+- **No consultamos a Eurecat.** La decisión es de Nico. Asumimos el riesgo de §5.9 y de §13.3, y lo reducimos con lo anterior.
 - **Componentes de Aina:**
   - ASR: Whisper ca.
   - TTS: Matxa central.
@@ -136,7 +134,11 @@ El LLM genera en streaming, pero **el TTS recibe frase a frase y cada frase pasa
 
 ## MCP de trámites
 
-Es viable. Copiamos el patrón de [reforma-digital](https://github.com/samuelcorsan/reforma-digital) (MIT): `createGencatTramitsMcp()`, una ruta HTTP POST sin sesión que responde JSON, herramientas definidas con zod y una línea con la fuente y la licencia en cada respuesta.
+**La especificación completa para implementarlo está en [mcp.md](mcp.md).** Incluye endpoints, estado por sesión, snapshot, herramientas con sus entradas y salidas, errores, tests e hitos. Este apartado es el resumen.
+
+Es viable. Copiamos el patrón de [reforma-digital](https://github.com/samuelcorsan/reforma-digital) (MIT): un servidor MCP con streamable HTTP que responde JSON, herramientas definidas con zod y una línea con la fuente y la licencia en cada respuesta. Hay dos diferencias con reforma-digital:
+- **Estado por sesión** (`/mcp/:session`) y rutas `/admin` para el benchmark.
+- **Lectura desde un snapshot congelado de los datos**, para que el benchmark sea reproducible.
 
 **Fuentes reales.** Se consultan por SODA, sin clave, y se actualizan cada día:
 
@@ -426,7 +428,7 @@ Cada bloque va en su propia rama y worktree. Nada de push ni merge sin autorizac
 
 | Fecha | Hito |
 |---|---|
-| **25–26/11** | Nico: número de Twilio (KYC) y cuenta de pago. Correo a Eurecat. Comprobar las particiones de entrenamiento de los Whisper |
+| **25–26/11** | Nico: número de Twilio (KYC) y cuenta de pago. Arranca el MCP ([mcp.md](mcp.md)). Comprobar las particiones de entrenamiento de los Whisper |
 | 28/11 | Llamada mínima: Twilio → Pipecat → eco → Matxa. MCP de lectura con RGC, família nombrosa y cita. Generador de ≥100 tareas y muestreo de 30 a mano. Test cifrado |
 | 01/12 | **Cierre de la inscripción a las 12:00.** Capa A sin entrenar (3 abiertos y 2 comerciales) |
 | 03/12 | **Compuerta del SFT.** Pipeline de voz de extremo a extremo con orquestador, verificador y detector de crisis |
@@ -449,7 +451,6 @@ En este orden:
 ## Pendiente de Nico
 
 - **Hoy:** cuenta de pago en Twilio y número español.
-- Correo a events@eurecat.org sobre el trabajo previo y §13.3, antes del 1/12.
 - Inscribir al equipo antes del 1/12 a las 12:00, teniendo en cuenta el criterio de participación femenina.
 - Fijar el tope de H100-h en MN5. La cuenta es la misma que la del proyecto TTS.
 
