@@ -113,6 +113,26 @@ ROUTES = (
 )
 
 
+# Public-sector hosts beyond the explicit list: Spanish state (.gob.es and agencies with
+# their own domain), the EU, Catalan local government networks, and every local authority's
+# website as published in the Municat register (data/local-authorities.json).
+PUBLIC_SUFFIXES = ("gob.es", "europa.eu", "seu-e.cat", "aoc.cat", "diba.cat", "ddgi.cat", "dipta.cat",
+                   "diputaciolleida.cat", "amb.cat", "dnielectronico.es", "policia.es", "guardiacivil.es",
+                   "ine.es", "060.es", "mjusticia.es", "seg-social.gob.es", "imserso.es", "sepe.gob.es")
+_LOCAL_HOSTS = None
+
+
+def _local_host(domain):
+    global _LOCAL_HOSTS
+    if _LOCAL_HOSTS is None:
+        try:
+            from .local_gov import web_hosts
+            _LOCAL_HOSTS = web_hosts()
+        except (OSError, ValueError, KeyError):
+            _LOCAL_HOSTS = set()
+    return any(domain == h or domain.endswith("." + h) for h in _LOCAL_HOSTS)
+
+
 def official_url(url):
     try:
         p = urlsplit(url)
@@ -120,7 +140,8 @@ def official_url(url):
         return (
             p.scheme == "https" and not p.username and not p.password and p.port in (443, None)
             and not any(c.isspace() or c == "\\" for c in url)
-            and (any(domain == root or domain.endswith("." + root) for root in OFFICIAL_DOMAINS)
+            and (any(domain == root or domain.endswith("." + root) for root in OFFICIAL_DOMAINS + PUBLIC_SUFFIXES)
+                 or _local_host(domain)
                  or domain == "hb.wpmucdn.com"
                  and re.fullmatch(r"/www\.atmgirona\.cat/[a-f0-9-]{36}\.js", p.path) is not None
                  or domain == "servicios.idee.es" and p.path == "/wms-inspire/riesgos-naturales/inundaciones"

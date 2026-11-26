@@ -116,6 +116,8 @@ from .volunteering import SOURCES as VOLUNTEER_SOURCES, chat_args as volunteer_a
 from .volunteer_portals import ENV_FIELDS, PORTAL_SOURCES, VXL_FIELDS, lookup as volunteer_portal_lookup
 from google.protobuf.message import DecodeError
 from .water import ACA, observations, water_mode
+from .journeys import match as journey_match, plan as journey_plan
+from .local_gov import SOURCE as LOCAL_SOURCE, lookup as local_lookup
 from .newsletters import ACCOUNT as NEWSLETTER_ACCOUNT, newsletters
 from .equipaments import DIRECTORY as FACILITY_DIRECTORY, LOCATION, category as facility_category
 from .sports import SPORTS, facilities, named_options, sport_location_request
@@ -812,7 +814,12 @@ async def cercar_gencat(
     )] = None,
 ) -> DiscoveryResponse:
     """Troba tràmits, serveis i pàgines oficials. Escriu la consulta sense dades personals."""
-    return await to_thread.run_sync(_discover, q, web, tramit_id)
+    result = await to_thread.run_sync(_discover, q, web, tramit_id)
+    if tramit_id is None and result["estat"] != "consulta_privada" and (journeys := journey_match(q)):
+        hint = (f"Situació vital: «{journeys[0]['titol']}». Crida planificar_fet_vital amb id "
+                f"«{journeys[0]['id']}» per obtenir el pla complet entre administracions.")
+        result["avís"] = hint + (" " + result["avís"] if result["avís"] else "")
+    return result
 
 
 @mcp.tool(annotations=PUBLIC_WEB)
@@ -2805,6 +2812,39 @@ def consultar_registres_esportius(
     except (httpx.HTTPError, ValueError, KeyError):
         return {"mode": mode, "font": SPORT_REGISTER_SOURCES[mode], "estat": "font_no_disponible",
                 "resultats": [], "seguent": None}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def planificar_fet_vital(
+    situacio: Query | None = None, id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{2,60}$")] | None = None,
+    municipi: Query | None = None, municipi_origen: Query | None = None,
+) -> dict[str, Any]:
+    """Pla pas a pas per a un fet vital que implica diverses administracions (p. ex. «m'he mudat de Girona a Barcelona»).
+    Retorna els passos en ordre: quina administració (ajuntament, Generalitat o Estat), què cal fer, quan, cost,
+    com i la font oficial citada. Indica municipi (destí) i municipi_origen per afegir el contacte dels ajuntaments.
+    Crida-la primer quan la pregunta descriu una situació vital i no un tràmit concret. Sense coincidència, llista els plans."""
+    if not any((situacio, id)):
+        return journey_plan()
+    if any(value and not public_query(value) for value in (situacio, municipi, municipi_origen)):
+        raise ToolError("CONSULTA_PRIVADA: descriu la situació sense dades personals.")
+    return journey_plan(situacio, id, municipi, municipi_origen)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def consultar_ajuntament(
+    municipi: Query,
+    tipus: Literal["ajuntament", "consell_comarcal", "diputacio", "emd", "entitat_metropolitana"] | None = None,
+    inici: Annotated[int, Field(ge=0)] = 0, limit: Annotated[int, Field(ge=1, le=50)] = 10,
+) -> dict[str, Any]:
+    """Adreça, telèfon, correu, web i horari de qualsevol ajuntament, consell comarcal, diputació o EMD de Catalunya.
+    Accepta el nom d'un municipi, d'una comarca o d'un nucli de població. Fes-la servir per a tràmits municipals
+    (padró, impostos locals, llicències d'obres i d'activitat, serveis socials) i per saber on adreçar-se."""
+    if not public_query(municipi):
+        raise ToolError("CONSULTA_PRIVADA: indica només el nom del municipi o de l'ens.")
+    try:
+        return local_lookup(municipi, tipus, inici, limit)
+    except (httpx.HTTPError, OSError, ValueError, KeyError):
+        raise ToolError("FONT_NO_DISPONIBLE: consulta el registre d'ens locals " + LOCAL_SOURCE) from None
 
 
 @mcp.tool(annotations=PUBLIC_WEB)

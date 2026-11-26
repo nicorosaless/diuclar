@@ -2,7 +2,7 @@
 # Ask Claude (headless Claude Code) each question using only the Gencat MCP tools.
 # usage: eval/claude_mcp/run.sh [parallelism]   -> results in eval/claude_mcp/out/
 set -e
-here=${0:A:h}; repo=${here:h:h}
+here=${0:A:h}; repo=$(git -C $here rev-parse --show-toplevel)
 cd $here; mkdir -p out
 cat > mcp.json <<JSON
 {"mcpServers":{"gencat":{"command":"$repo/.venv/bin/python","args":["-m","gencat.mcp_server"],"cwd":"$repo","env":{"PYTHONPATH":"$repo"}}}}
