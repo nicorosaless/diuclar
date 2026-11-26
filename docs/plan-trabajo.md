@@ -31,7 +31,7 @@ Las 40 conversaciones y 45 turnos están anotados por Àlex. Un turno pasa si co
 | Web actual (planificador 7B base más 7B con LoRA), MN5 | 13/45 (29 %) | 2,08 / 3,72 s |
 
 Lo que sacamos de aquí:
-1. **El LoRA funciona.** Lleva el 7B de 4 a 28 sobre 45 y lo deja en 0,8 s. Ya es una ablación para el pitch.
+1. **El salto de 4/45 a 28/45 con LoRA no vale como ablación.** El 7B base devolvió `derivar` sin ficha en los 45 turnos: el JSON restringido falla en vLLM 0.27. En Ollama, el mismo modelo acierta la ficha en 30/45. Lo que sí está medido es el 7B con LoRA: 28/45 a 0,8 s.
 2. **La web actual empeora por el planificador, no por el modelo.** La ficha correcta está entre los candidatos en el 95 % de los turnos, frente al 87 % del motor directo. Aun así solo acierta 13. De sus 32 fallos, 22 son aclaraciones: 13 en turnos donde no tocaba preguntar y 9 permitidas.
 3. **El evaluador castiga aclaraciones válidas.** En 9 turnos de la web, y en 3 de cada ejecución con LoRA, la anotación permite `preguntar` pero el turno falla porque exige la ficha. Hay que corregirlo antes de comparar nada.
 4. **El conjunto es pequeño y está dentro de la distribución del entrenamiento.** `synth.py` genera datos para todas las fichas, así que las del eval también salen en el entrenamiento, con otras frases. Con 45 turnos, el IC al 95 % es de unos ±14 puntos.
@@ -54,15 +54,15 @@ Lo que sacamos de aquí:
    - `gencat.telefon_mcp`: nuevo, con estado. Es el que usan el agente telefónico y el benchmark.
 3. **El agente telefónico usa tool calling nativo.** `mcp_chat.py` no entra en el producto. El motor de una llamada (`engine.py`) entra en el benchmark como línea base («reglas más recuperación»).
 4. **Hay dos agentes candidatos y el benchmark decide:**
-   - **Pipeline:** el `engine.py` de Àlex con el 7B con LoRA. Sabemos que da 62 % y 0,8 s en su conjunto.
+   - **Pipeline:** el `engine.py` de Àlex con el 7B con LoRA. En su conjunto da 62 % y 0,8 s.
    - **Tool calling nativo:** `salamandra-7b-fc-2607`, `ALIA-40b-fc-2606`, Qwen3.5-9B y Gemma 4 E4B en vLLM, con el MCP del teléfono.
 
    Los dos se miden con nuestras tareas, con el estado final y el ciudadano simulado. El pipeline no sabe hacer escrituras (presentar, cita); si gana en lectura, la fase de gestión pasa a herramientas deterministas que dirige el orquestador.
-5. **Salamandra se queda en el producto si lo merece en nuestro benchmark.** Con estos números es probable, sea vía pipeline con LoRA o vía fc con LoRA de tool calling (F5). Si no, el agente usa el mejor abierto, y Aina se queda en ASR, TTS, guard y traducción, lo que cumple §8.8.
+5. **Salamandra se queda en el producto si lo merece en nuestro benchmark.** Puede ser por el pipeline con LoRA o por el modelo fc con un LoRA de tool calling (F5). Si no, el agente usa el mejor abierto, y Aina se queda en ASR, TTS, guard y traducción, lo que cumple §8.8.
 
 ## Frentes y responsables
 
-### F1 · MCP del teléfono (Àlex)
+### F1 · MCP del teléfono (nosotros, desde el 26/11)
 
 `gencat/telefon_mcp.py` reutiliza las funciones de `mcp_server.py`. El contrato está en [mcp.md](mcp.md).
 
@@ -85,7 +85,9 @@ Lo que sacamos de aquí:
   - Precalcular y guardar la caché de embeddings.
   - Fijar un snapshot único (`2026-11-25`) en git LFS o en un dataset privado de HF.
 
-### F2 · Benchmark (Claude con Nico)
+### F2 · Benchmark (nosotros)
+
+> **El plan detallado y actualizado está en [benchmark.md](benchmark.md)**: tareas, simulador, puntuación, estadística, lista de modelos, presupuesto de MN5 y calendario. Lo que sigue en esta sección es el resumen del 26/11.
 
 Los mismos 3 niveles de [plan.md](plan.md#benchmark). Lo nuevo es el orden:
 
@@ -130,7 +132,7 @@ Las cifras del 012, el benchmark (la tabla de modelos y la ablación), la arquit
 
 ## Calendario
 
-| Fecha | F1 MCP (Àlex) | F2 Benchmark | F3 Voz (Nico) |
+| Fecha | F1 MCP | F2 Benchmark (calendario actual en [benchmark.md](benchmark.md#calendario)) | F3 Voz (Nico) |
 |---|---|---|---|
 | **27/11 (vie)** | Fusión en `main`. Arreglos de CUDA, caché, snapshot y evaluador. Causa de la regresión de la web | Esquema de tareas y generador. Harness T3 para frontera sobre `mcp_server` de lectura | Twilio con KYC. Llamada de eco |
 | **28/11 (sáb)** | `telefon_mcp` con lectura, ≤10 herramientas y `schemas.json` | 40 tareas de desarrollo de lectura. Primera tanda frontera | Twilio → Pipecat → Whisper-ca → Matxa |

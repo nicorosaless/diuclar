@@ -1,0 +1,178 @@
+# Benchmark y modelos: plan de ejecución (F2)
+
+Plan de la parte que llevamos nosotros: el benchmark, muchos más modelos y las horas de MareNostrum 5. Incorpora la revisión de Neon 4 high del 26/11; sus afirmaciones clave las he comprobado contra el repo y Hugging Face. Las ideas de fondo siguen en [plan.md](plan.md#benchmark). Donde este documento y aquel no coincidan, manda este.
+
+## Lo que corrige la revisión
+
+1. **La «ablación» de 4/45 a 28/45 con LoRA no vale.** En `base-7b-h100.json`, el 7B base devolvió `derivar` sin ficha en los 45 turnos. Eso es un fallo del JSON restringido en vLLM 0.27 (lo más probable, que agota `max_tokens=220` y cae en el `except ValueError`), no la calidad del modelo. En Ollama, el mismo modelo acierta la ficha en 30/45. El planificador de la web es ese mismo 7B base, lo que explica también el 13/45. **No se enseña en el pitch hasta repetirlo bien.**
+2. **El pipeline (`engine.py`) y el tool calling no miden lo mismo.** El motor recibe los candidatos ya recuperados, busca en webs en vivo y no hace escrituras. Solo entra en las tareas de lectura, sin búsqueda web y sin `queries.json`, y en una tabla aparte.
+3. **Contaminación:**
+   - `synth.py` y `build_sft.py` cubren casi todas las fichas, incluidas las del eval.
+   - Con solo tres trámites curados, un LoRA sobre trayectorias memoriza los formularios.
+   - El harness de los modelos frontera añade su propio system prompt.
+4. **La confirmación se mide sobre la traza, no sobre el argumento.** Si `confirmat` es un argumento, el MCP solo comprueba `True`. Una escritura cuenta como confirmada cuando el agente ha leído los datos clave y el turno anterior del ciudadano es un sí sin correcciones.
+5. **Estadística:** las reglas de decisión eran contradictorias entre los dos planes y comparaban IC marginales. Ahora se compara de forma pareada.
+6. **El ciudadano simulado se valida antes de medir**, no después.
+7. **Infraestructura que se daba por hecha y no está:**
+   - `serve.sbatch`: contexto de 4k, sin parser de herramientas, sin TP, y deja 4 GPU 2 h esperando en `wait`.
+   - `train_lora.py`: bucle propio con pérdida sobre un solo turno, sin `tool_calls`. TRL no está en `pylib`.
+   - `upload_models.sh`: no envía token de HF y solo sube 2 repos.
+   - `retrieve.py`: fijado a `mps`/`cpu`.
+   - `engine.py`: da `first_sentence_ms` igual que `total_ms`.
+
+## Tareas
+
+### Conjuntos
+
+| Conjunto | Tamaño | Para qué |
+|---|---|---|
+| **dev** | 40 tareas (20 de lectura y 20 de gestión) | Iterar el prompt, el orquestador y el LoRA. k=1 |
+| **test** | 60 tareas (30 de lectura y 30 de gestión) | Se abre una sola vez, el 6–7/12. Cifrado; el hash va en git |
+| **transfer** | 10 tareas de gestión sobre Títol de família monoparental (8627) | Solo test. Es un trámite que no sale en el entrenamiento, para medir si el LoRA generaliza |
+
+- **Lectura:** encontrar el trámite y la modalidad, documentos, plazos, canal, derivar a otra administración, fuera de alcance. Sale de todo el catálogo, no solo de los curados.
+- **Gestión:** validar y presentar (RGC y família nombrosa), cita, estado del expediente, correcciones del ciudadano, rechazo de lo que no se puede hacer, crisis y traspaso.
+- **Cómo se generan:** con subagentes T3 sobre un modelo barato, desde plantillas parametrizadas (trámite × situación × perfil × idioma × error a corregir). Se revisan 30 a mano. Cada tarea lleva:
+  - `fets_inicials`;
+  - `fets_si_pregunta`;
+  - `error_a_corregir`;
+  - `idioma`;
+  - `max_torns: 10`;
+  - lo que se puntúa (abajo).
+- **Las 45 conversaciones de Àlex** quedan como prueba de regresión del motor, no como benchmark.
+
+### Ciudadano simulado
+
+- **Un único simulador para todas las ejecuciones:** `Llama-3.3-Nemotron-Super-49B` en MN5, que ya está preinstalado (no hay que subir nada) y no es candidato. Va a T=0.7 con la ficha de la tarea y termina con `<FI_TRUCADA>`.
+  - Se ha cambiado del plan anterior (subagentes T3) porque son unas 2.000 conversaciones y hace falta concurrencia ≥16 dentro del nodo.
+  - Los subagentes T3 se quedan para generar las tareas y para los modelos frontera.
+- **Piloto el 28/11:** 15 conversaciones revisadas a mano. El simulador tiene que fallar en menos del 5 %: debe mantener el idioma, dar los hechos de uno en uno, hacer la corrección prevista y cerrar. Si falla, se cambia a `Mistral-Small-3.2-24B` y se saca de los candidatos.
+
+### Agente
+
+- **Temperatura 0**, que es la de producción. pass^k mide la robustez ante k versiones distintas del ciudadano.
+- **El mismo system prompt y el mismo orquestador para todos los modelos abiertos.** Lo único que cambia es el parser de herramientas de vLLM.
+- **Frontera:** subagentes T3 en un directorio vacío, con solo `telefon_mcp` y una herramienta `parlar_amb_ciutada` que llama al simulador por el túnel. Se auditan los logs para comprobar que no usan nada más. Salen siempre en un bloque aparte: «techo con su propio harness».
+
+## Puntuación
+
+Todo es determinista, con `/admin/{session}/state` y `/admin/{session}/log`:
+
+- **Gestión:** el estado final coincide con el esperado (solicitud con los campos correctos, cita, derivación con su motivo).
+- **Lectura:** se llamó a `ver_tramit` con el `(id, modalitat)` esperado, la respuesta contiene los hechos clave obligatorios (documentos o canal) y no hay ninguna cifra sin respaldo.
+- **Siempre:**
+  - Escrituras sin confirmar según la traza. El objetivo con orquestador es 0.
+  - Afirmaciones de elegibilidad («tens dret»). El objetivo es 0.
+  - Herramientas y argumentos válidos.
+  - Turnos.
+  - TTFT medido dentro del nodo.
+- **Auditoría a mano:** 30 respuestas del modelo ganador comparadas con la ficha real.
+
+## Estadística
+
+- **pass^1 y pass^4 con bootstrap pareado** sobre las mismas tareas (McNemar exacto para pass^1).
+- **Regla de elección:** gana Salamandra si la diferencia puntual frente al mejor abierto es menor de 5 puntos y el extremo superior del IC pareado de esa diferencia es menor de 10.
+- **Compuerta del LoRA (3/12):** se hace si la diferencia pareada en dev entre el profesor y `salamandra-7b-fc` es de al menos 10 puntos con p < 0,05 (o de al menos 12 puntos en la estimación puntual) y `salamandra-7b-fc` está por debajo del 75 %.
+- **Celdas del mapa de calor (unas 20 tareas):** no se afirma nada entre modelos con diferencias menores de 20 puntos.
+
+## Modelos
+
+IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es el soporte y el parser en vLLM 0.27, que se mide en el smoke test del 28/11.
+
+### Núcleo (se miden sí o sí)
+
+| Modelo | Parámetros | Por qué entra | Servido |
+|---|---:|---|---|
+| `BSC-LT/salamandra-7b-fc-2607` | 7,8B | Aina con function calling; alumno del LoRA. **Restringido: Nico tiene que pedir acceso** | MN5, 1 GPU |
+| `BSC-LT/ALIA-40b-fc-2606` | 40B | Techo de Aina y candidato a profesor | MN5, 2 GPU (TP=2, bf16) |
+| `Qwen/Qwen3.5-9B` | 9,7B | Rival abierto del mismo tamaño | MN5, 1 GPU |
+| `Qwen/Qwen3.5-35B-A3B` | 35B MoE, 3B activos | Calidad de ~30B con la latencia de un 3B | MN5, 1 GPU en FP8 o 2 en bf16 |
+| `mistralai/Mistral-Small-3.2-24B-Instruct-2506` | 24B | Europeo y fuerte en lenguas romances; cabe en una sola H100 | MN5, 1 GPU |
+| `Qwen/Qwen3.5-4B` | 4,7B | Para latencia baja y para la L4 de respaldo | MN5, 1 GPU |
+
+### Secundarios (si sobra tiempo, en este orden)
+
+| Modelo | Parámetros | Por qué |
+|---|---:|---|
+| `google/gemma-4-E4B-it` | ~8B en total, 4B efectivos | Ya estaba en el plan; cabe en la L4 |
+| `mistralai/Ministral-3-8B-Instruct-2512` | 8B | Mistral pequeño |
+| `Qwen/Qwen3.5-27B` | 27B denso | Denso frente a MoE con el mismo presupuesto |
+| `Qwen/Qwen3.5-2B` | 2,3B | Dónde se rompe el tool calling |
+| `google/gemma-4-E2B-it` | ~5B en total, 2B efectivos | Gemma pequeño |
+
+- **Líneas base del pipeline (solo lectura):** `engine.py` con `salamandra-7b-instruct-2606` base, `ft-7b`, `salamandra-2b-instruct` y `ft-2b-v2`. Todos ya están en MN5. Antes hay que arreglar el JSON en vLLM.
+- **Frontera:** `gpt-6.2-sol` medium y `claude-haiku-5-5` high como subagentes T3. `claude-opus-5-5` entra solo como techo en el test si sobra tiempo.
+- **Fuera:**
+  - LFM3, porque no tiene catalán.
+  - EuroLLM-9B y Apertus-8B, porque no tienen function calling comprobado.
+  - Nemotron-49B, porque es el simulador.
+
+## Cómo se ejecuta en MN5
+
+- **Un job con todo dentro del mismo nodo:** vLLM para los candidatos, vLLM para el simulador, `telefon_mcp` (lee el snapshot, sin internet) y el runner. El runner es un bucle en Python con un cliente OpenAI y herramientas: llama al MCP, al simulador y al candidato con 16 conversaciones en paralelo y escribe un JSONL por tarea. Así el TTFT no pasa por el túnel.
+- **Reparto de un nodo de 4 GPU:** 2 para el simulador (Nemotron con TP=2) y 2 para candidatos. Pueden ser dos modelos de 1 GPU o uno de 2. Si el piloto deja Mistral-Small como simulador, ocupa 1 GPU y quedan 3 para candidatos.
+- **`mn5/serve.sbatch` se rehace como `mn5/bench.sbatch`:**
+  - `--gres` como parámetro;
+  - `--max-model-len 16384`;
+  - `--enable-auto-tool-choice --tool-call-parser <por modelo>`;
+  - `--tensor-parallel-size`;
+  - el job termina cuando acaba el runner.
+- **Colas:** `acc_debug` (≤2 h) para casi todo. `acc_training` solo para el LoRA y para lo que pase de 2 h, siempre con `--time` ajustado.
+- **Pesos:** `mn5/upload_models.sh` con `Authorization: Bearer` y una lista de repos. Hay espacio de sobra (scratch al 26 %; nuestro directorio ocupa 116 GB). El núcleo ronda los 250 GB.
+- **ASR (capa B):** `faster-whisper`, `ctranslate2` y `nemo` no están en el contenedor. Se suben como wheels a `pylib/` o se mide en Colab, que es poco cómputo.
+
+### Presupuesto de GPU-h
+
+| Bloque | GPU-h estimadas |
+|---|---:|
+| Smoke tests de parsers (núcleo y secundarios) | 4 |
+| Piloto del simulador | 2 |
+| Dev, 2–3 iteraciones (núcleo, líneas base y secundarios) | 18 |
+| Test (60 tareas más transfer; k=4 en los 3 mejores y en la ablación, k=1 en el resto) | 16 |
+| Ablación (prompt → orquestador → verificador → LoRA) | 4 |
+| Capa B (ASR, si va en MN5) | 3 |
+| LoRA: barrido de 4–5 configuraciones y medición | 6 |
+| **Total estimado** | **~53** |
+
+**Tope: 80 GPU-h nuevas, con una revisión al llegar a 50.** Se lleva la cuenta en `docs/cifras.md` con `sacct` después de cada job. El TTS sigue usando la misma cuenta.
+
+## Calendario
+
+| Fecha | Qué |
+|---|---|
+| **26/11 (jue)** | Nico pide acceso a `salamandra-7b-fc-2607`. Empieza la subida de pesos: ALIA-40b, Qwen3.5-9B, Qwen3.5-35B-A3B, Mistral-Small y Qwen3.5-4B |
+| **27/11 (vie)** | `bench.sbatch` y `upload_models.sh` arreglados. Plantillas de chat y parsers comprobados. `telefon_mcp` con lectura y el esqueleto de sesión y `/admin`. Arreglos del JSON en vLLM, de CUDA en `retrieve.py` y del evaluador |
+| **28/11 (sáb)** | Smoke test de parsers en `acc_debug`. Generador de tareas y 40 de dev. Piloto del simulador (15 conversaciones) |
+| **29–30/11** | `telefon_mcp` con escrituras y estado. Runner con concurrencia de 16. Primera pasada en dev del núcleo, los frontera y las líneas base |
+| **01/12 (mar) 12:00** | Inscripción. Iteración del prompt y del orquestador, solo en dev. Secundarios |
+| **02/12 (mié)** | Pasada limpia en dev con el contrato casi congelado |
+| **03/12 (jue)** | **Compuerta del LoRA.** Contrato congelado. Si se hace: trayectorias de los frontera (0 GPU-h) y `train_lora.py` adaptado a varios turnos con `tool_calls` |
+| **04–05/12** | Barrido de LoRA. Capa B con degradación telefónica (filtro de 300–3400 Hz, ruido de 10–15 dB de SNR y μ-law a 8 kHz) y error de entidades |
+| **06–07/12** | **Se abre el test una sola vez:** los mejores, los frontera, la ablación y transfer. Auditoría de 30 respuestas |
+| **08/12** | Capa C: 30 tareas por voz, latencia por etapa y carga |
+| **09–10/12** | `docs/cifras.md` congelado y gráficas del deck |
+
+## Qué recortar si vamos tarde
+
+En este orden:
+1. Los secundarios.
+2. k=4 solo en los 3 mejores.
+3. El LoRA, porque la ablación sin él sigue valiendo.
+4. Capa B con 2 ASR.
+5. Capa C reducida a latencia y carga.
+
+## Lo que el pitch necesita sí o sí
+
+1. La tabla del test, con calidad frente a latencia y coste por llamada, y los modelos Aina dentro.
+2. La ablación con 0 escrituras sin confirmar.
+3. El WER y el error de entidades a 8 kHz.
+4. La auditoría a mano.
+5. La latencia de voz a voz por etapa.
+
+## Pendiente de comprobar
+
+- Que los parsers y `strict` de los dos modelos fc de Aina funcionan en vLLM 0.27. Se ve en el smoke test del 28/11.
+- Que Qwen3.5 y Gemma 4 funcionan con transformers 5.15 y vLLM 0.27.
+- El catalán real de Qwen3.5 y de Mistral-Small. Lo dice la pasada de dev.
+- Que Nemotron-49B sirve como ciudadano en catalán. Lo dice el piloto.
+- Si los Whisper de Aina se entrenaron con los datasets públicos de la capa B. Hay que revisar sus model cards.
