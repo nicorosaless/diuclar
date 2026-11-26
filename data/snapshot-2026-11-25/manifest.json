@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-25",
+  "source": "analisi.transparenciacatalunya.cat",
+  "license": "Llicència oberta d'ús d'informació - Catalunya",
+  "files": {
+    "mpt8-vn6c.json": {
+      "title": "Tràmits de la Generalitat de Catalunya",
+      "rows": 32482,
+      "sha256": "3bc69019b6db04da17af73441920bd53fb7ce259f6d490dc722ba540fc7e4292",
+      "url": "https://analisi.transparenciacatalunya.cat/resource/mpt8-vn6c.json"
+    }
+  }
+}

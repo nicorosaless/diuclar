@@ -1,0 +1,155 @@
+"""Hybrid retrieval over the catalogue: BM25 + dense embeddings, fused with reciprocal rank fusion.
+
+Each fitxa is indexed as two views (short: títol + modalitats + paraules clau; long: + què és /
+a qui va dirigit). Synthetic citizen queries (data/build/queries.json, optional) are a third view.
+"""
+import json
+import math
+import os
+import pathlib
+import sys
+import time
+from collections import Counter, defaultdict
+
+import numpy as np
+
+from .catalog import BUILD, build
+from .text import terms
+
+EMBEDDERS = {
+    # name: (hf id, query prefix, passage prefix)
+    "e5-small": ("intfloat/multilingual-e5-small", "query: ", "passage: "),
+    "e5-base": ("intfloat/multilingual-e5-base", "query: ", "passage: "),
+    "bge-m3": ("BAAI/bge-m3", "", ""),
+    "st-nli-ca": ("projecte-aina/ST-NLI-ca_paraphrase-multilingual-mpnet-base", "", ""),
+}
+DEFAULT_EMBEDDER = os.environ.get("GENCAT_EMBEDDER", "bge-m3")
+
+
+def load_catalog():
+    path = BUILD / "catalog.json"
+    return json.loads(path.read_text()) if path.exists() else build()
+
+
+def views(fitxa):
+    mods = " · ".join(m["titol"] for m in fitxa["modalitats"] if m["titol"] != fitxa["titol"])
+    short = " · ".join(x for x in (fitxa["titol"], mods, fitxa.get("paraules", "")) if x)
+    long = " ".join(x for x in (short, fitxa.get("que_es", ""), fitxa.get("a_qui", "")) if x)
+    return short, long[:1500]
+
+
+class BM25:
+    def __init__(self, docs, k1=1.2, b=0.75):
+        self.k1, self.b = k1, b
+        self.tfs = [Counter(d) for d in docs]
+        self.lens = np.array([len(d) for d in docs], dtype=float)
+        self.avg = self.lens.mean()
+        df = Counter(t for tf in self.tfs for t in tf)
+        n = len(docs)
+        self.idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
+        self.post = defaultdict(list)
+        for i, tf in enumerate(self.tfs):
+            for t in tf:
+                self.post[t].append(i)
+
+    def scores(self, query):
+        out = np.zeros(len(self.tfs))
+        for t in set(query):
+            idf = self.idf.get(t)
+            if idf is None:
+                continue
+            for i in self.post[t]:
+                f = self.tfs[i][t]
+                out[i] += idf * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * self.lens[i] / self.avg))
+        return out
+
+
+class Retriever:
+    def __init__(self, embedder=DEFAULT_EMBEDDER, use_queries=True, *, catalogue=None):
+        cat = load_catalog() if catalogue is None else catalogue
+        self.snapshot = cat["snapshot"]
+        self.fitxes = cat["fitxes"]
+        self.by_id = {f["id"]: f for f in self.fitxes}
+        texts = [views(f) for f in self.fitxes]
+        lex = []
+        for f, (short, long) in zip(self.fitxes, texts):
+            cats = " ".join(f.get("categories", []))
+            lex.append(terms(short) * 3 + terms(long) + terms(cats))
+        # Optional synthetic citizen queries: extra text per fitxa (doc2query).
+        self.queries = {}
+        qpath = BUILD / "queries.json"
+        if use_queries and qpath.exists():
+            self.queries = json.loads(qpath.read_text())
+            for i, f in enumerate(self.fitxes):
+                lex[i] += terms(" ".join(self.queries.get(f["id"], [])))
+        self.bm25 = BM25(lex)
+        self.embedder = embedder
+        self.model = None
+        if embedder:
+            self._load_dense(texts)
+
+    def _load_dense(self, texts):
+        from sentence_transformers import SentenceTransformer
+        hf, self.qprefix, pprefix = EMBEDDERS[self.embedder]
+        device = "mps" if os.environ.get("GENCAT_DEVICE", "mps") == "mps" else "cpu"
+        self.model = SentenceTransformer(hf, device=device)
+        rows, owners = [], []
+        for i, (short, long) in enumerate(texts):
+            rows += [short, long]
+            owners += [i, i]
+            for q in self.queries.get(self.fitxes[i]["id"], []):
+                rows.append(q)
+                owners.append(i)
+        key = f"{self.embedder}-{len(rows)}-{self.snapshot}"
+        cache = BUILD / f"emb-{key}.npy"
+        if cache.exists():
+            emb = np.load(cache)
+        else:
+            t = time.time()
+            emb = self.model.encode([pprefix + r for r in rows], batch_size=64, normalize_embeddings=True,
+                                    show_progress_bar=False, convert_to_numpy=True).astype(np.float32)
+            np.save(cache, emb)
+            print(f"embedded {len(rows)} passages with {self.embedder} in {time.time() - t:.0f}s",
+                  file=sys.stderr)
+        self.emb, self.owners = emb, np.array(owners)
+
+    def dense_scores(self, query):
+        q = self.model.encode([self.qprefix + query], normalize_embeddings=True, convert_to_numpy=True)[0]
+        sims = self.emb @ q
+        best = np.full(len(self.fitxes), -1.0)
+        np.maximum.at(best, self.owners, sims)
+        return best
+
+    def search(self, query, k=5, rrf_k=60):
+        lex = self.bm25.scores(terms(query))
+        ranks = [np.argsort(-lex)]
+        dense = None
+        if self.model is not None:
+            dense = self.dense_scores(query)
+            ranks.append(np.argsort(-dense))
+        fused = np.zeros(len(self.fitxes))
+        for order in ranks:
+            fused[order[:200]] += 1.0 / (rrf_k + np.arange(1, 201))
+        for i, f in enumerate(self.fitxes):
+            if fused[i] == 0:
+                continue
+            if "Ciutadania" in f.get("perfils", []) or f["kind"] != "tramit":
+                fused[i] *= 1.15
+            if f["termini"].get("obert") is False and not f["termini"].get("proper_inici"):
+                fused[i] *= 0.85
+        top = np.argsort(-fused)[:k]
+        best = fused[top[0]] if len(top) else 1
+        return [{"id": self.fitxes[i]["id"], "score": float(fused[i] / best) if best else 0.0,
+                 "bm25": float(lex[i]), "dense": float(dense[i]) if dense is not None else None}
+                for i in top if fused[i] > 0]
+
+
+if __name__ == "__main__":
+    import sys
+    r = Retriever()
+    for q in sys.argv[1:] or ["no tinc ingressos i no puc pagar el lloguer"]:
+        t = time.time()
+        hits = r.search(q, 5)
+        print(f"\n{q}  ({(time.time() - t) * 1000:.0f} ms)")
+        for h in hits:
+            print(f"  {h['id']:>8} {h['score']:.2f}  {r.by_id[h['id']]['titol'][:100]}")

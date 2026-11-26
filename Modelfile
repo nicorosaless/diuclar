@@ -1,0 +1,14 @@
+FROM ./salamandra.gguf
+TEMPLATE """{{- $system := .System }}{{- range $i, $m := .Messages }}{{- if eq $m.Role "user" }}<|im_start|>user
+{{ if $system }}{{ $system }}
+
+{{ $system = "" }}{{ end }}{{ $m.Content }}<|im_end|>
+{{ else if eq $m.Role "assistant" }}<|im_start|>assistant
+{{ $m.Content }}<|im_end|>
+{{ end }}{{ end }}<|im_start|>assistant
+"""
+PARAMETER temperature 0
+PARAMETER repeat_penalty 1
+PARAMETER num_ctx 4096
+PARAMETER stop <|im_end|>
+PARAMETER stop <|im_start|>
