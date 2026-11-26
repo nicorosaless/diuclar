@@ -426,6 +426,8 @@ Cada bloque va en su propia rama y worktree. Nada de push ni merge sin autorizac
 
 ## Calendario
 
+> Sustituido por [plan-trabajo.md](plan-trabajo.md) (26/11), que parte del MCP de Àlex.
+
 | Fecha | Hito |
 |---|---|
 | **25–26/11** | Nico: número de Twilio (KYC) y cuenta de pago. Arranca el MCP ([mcp.md](mcp.md)). Comprobar las particiones de entrenamiento de los Whisper |
