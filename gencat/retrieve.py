@@ -120,16 +120,19 @@ class Retriever:
         np.maximum.at(best, self.owners, sims)
         return best
 
-    def search(self, query, k=5, rrf_k=60):
+    def search(self, query, k=5, rrf_k=20):
         lex = self.bm25.scores(terms(query))
-        ranks = [np.argsort(-lex)]
+        l_ord = np.argsort(-lex)[:200]
+        l_ord = l_ord[lex[l_ord] > 0]
+        ranks = [l_ord]
         dense = None
         if self.model is not None:
             dense = self.dense_scores(query)
-            ranks.append(np.argsort(-dense))
+            ranks.append(np.argsort(-dense)[:200])
         fused = np.zeros(len(self.fitxes))
         for order in ranks:
-            fused[order[:200]] += 1.0 / (rrf_k + np.arange(1, 201))
+            if len(order):
+                fused[order] += 1.0 / (rrf_k + np.arange(1, len(order) + 1))
         for i, f in enumerate(self.fitxes):
             if fused[i] == 0:
                 continue

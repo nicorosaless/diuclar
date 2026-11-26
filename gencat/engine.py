@@ -1,20 +1,27 @@
 """Conversation engine: retrieve → one constrained Salamandra call → verified, speakable answer + card.
 
-One model call per ordinary turn. The model only chooses among retrieved fitxes (closed enums) and
-writes a short spoken answer; links, deadlines, fees and document lists come from the record.
+Each conversational turn plans a search, then answers from the retrieved sources.
+Links and application details come from application evidence.
 """
 import json
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import date
+from xml.etree.ElementTree import ParseError
 
+import httpx
+
+from .discovery import public_query, search_web
 from .llm import LLM
 from .local_gov import _names as _local_names
 from .local_gov import find_municipal_procedure, find_municipal_service, snapshot as _local_snapshot
-from .municipal_index import search_municipal_index
+from .municipal_index import named_municipality, search_municipal_index
 from .retrieve import Retriever
 from .deeplinks import direct, entry
-from .text import clip, fold
+from .text import clip, fold, terms, words
 
 _MUNI_INDEX = None
 
@@ -41,6 +48,12 @@ def _find_local_authority(text):
 STEPS = ["sollicitar", "estat", "documentacio", "requisits", "terminis", "pagament", "aportar",
          "recurs", "resposta", "informacio"]
 ACTIONS = ["respondre", "preguntar", "derivar"]
+CLARIFY = "Per orientar-te bé, em pots concretar una mica més què necessites?"
+SEARCH_NOISE = set(terms(
+    "tramits tramit procediment general sol·licitar demanar presentar consultar trobar informació "
+    "ajut ajuts ajuda ajudes subvenció subvencions econòmic econòmics convocatòria convocatòries "
+    "declarar accedir obtenir saber municipi servei administració públic ciutadania"
+))
 
 SYSTEM = """Ets l'assistent d'atenció ciutadana de la Generalitat de Catalunya, com el 012. Ajudes la persona a trobar el tràmit que necessita i el pas següent que ha de fer.
 
@@ -48,11 +61,16 @@ Normes:
 - Parla en català planer (o en castellà si la persona escriu en castellà). Frases curtes que es puguin llegir en veu alta: sense enllaços, sense llistes, sense markdown.
 - Fes servir només la informació de les FITXES. No inventis xifres, terminis ni documents.
 - No diguis mai si la persona té dret o no a una ajuda: com a molt, explica-li quins requisits demana.
-- Si la persona continua parlant del tràmit actiu, mantén-lo i canvia només el pas.
+- La darrera petició té prioritat. Si la persona rectifica una interpretació, descarta la interpretació anterior.
+- Si la persona diu el nom del tràmit, dona prioritat a la fitxa exacta del catàleg. Tria només fonts que encaixin amb el destinatari i l'acció que demana.
+- Una pàgina informativa pot orientar. Una fitxa o pàgina sense termini publicat no permet confirmar que es pugui presentar ara.
+- Respecta l'apartat «A qui va dirigit». Mai assumeixis que la persona pertany a un col·lectiu o compleix els requisits.
+- Si tots els tràmits són tancats, estan dirigits a un col·lectiu desconegut o no encaixen, tria una guia oficial rellevant o fes una pregunta concreta. No facis triar un any si la persona no ho ha demanat.
+- Quan falten dades que canvien la via, marca preguntar. Demana només les dades necessàries.
 
 Tria una acció:
 - respondre: una fitxa respon clarament la consulta. Indica la fitxa, la modalitat i el pas que la persona necessita ara: sollicitar (demanar-lo), estat (saber com va), documentacio (papers que calen), requisits, terminis, pagament, aportar (enviar documents que falten), recurs (no hi està d'acord), resposta (quan contestaran), informacio (què és). Escriu 1 o 2 frases amb el pas concret.
-- preguntar: hi ha dues fitxes o modalitats plausibles i la diferència canvia el que ha de fer. Fes UNA pregunta curta per decidir.
+- preguntar: falta una dada per identificar el tràmit adequat, o hi ha diverses vies plausibles. Fes UNA pregunta curta per decidir.
 - derivar: és una gestió d'una altra administració (fitxes marcades «altra administració»), no hi ha cap fitxa adequada, o la persona vol parlar amb algú. Digues breument on ha d'anar.
 
 Respon només amb el JSON demanat."""
@@ -103,6 +121,8 @@ class Session:
     active: str | None = None
     modalitat: int | None = None
     history: list = field(default_factory=list)  # [(role, text)]
+    pending_question: str = ""
+    topic_query: str = ""
 
 
 def _fitxa_line(f, label, detail, modalitat=None):
@@ -110,15 +130,23 @@ def _fitxa_line(f, label, detail, modalitat=None):
         return f"[{label}] (altra administració: {f['administracio']}) {f['titol']}\nQuè és: {clip(f['que_es'], 260)}"
     if f["kind"] == "servei":
         return f"[{label}] (servei de la Generalitat) {f['titol']}\nQuè és: {clip(f['que_es'], 260)}"
+    if f["kind"] == "pagina":
+        return f"[{label}] (pàgina informativa oficial) {f['titol']}\nExtracte: {f['que_es']}"
     lines = [f"[{label}] (tràmit {f['id']}) {f['titol']}", f"Què és: {clip(f['que_es'], 220 if not detail else 320)}"]
+    if f.get("a_qui"):
+        lines.append(f"A qui va dirigit: {clip(f['a_qui'], 250)}")
     mods = f["modalitats"][:6]
     if len(mods) > 1 or (mods and mods[0]["titol"] != f["titol"]):
         lines.append("Modalitats: " + "; ".join(
             f"{m['n']}) {m['titol']} [passos: {', '.join(dict.fromkeys(p['tipus'] for p in m['passos']))}]" for m in mods))
-    if f["termini"].get("obert") is not None:
-        t = f["termini"]
-        lines.append("Termini: " + ("obert ara" if t["obert"] else
-                                    f"tancat ara (proper inici {t['proper_inici']})" if t.get("proper_inici") else "tancat ara"))
+    t = f["termini"]
+    end = t.get("darrer_fi")
+    if end and end < date.today().isoformat():
+        lines.append(f"Darrer termini publicat: {end} (ja ha passat).")
+    elif t.get("obert") is not None:
+        lines.append("Termini: " + ("obert segons el catàleg" if t["obert"] else "tancat segons el catàleg"))
+    if t.get("proper_inici"):
+        lines.append(f"Proper inici publicat: {t['proper_inici']}.")
     if detail and mods:
         m = next((m for m in mods if m["n"] == modalitat), mods[0])
         lines.append(f"Detall de la modalitat {m['n']}:")
@@ -147,55 +175,152 @@ def _schema(labels, max_mod):
     }
 
 
-class _AnswerStream:
-    """Pull the "resposta" string out of a JSON object while it is still being generated."""
-
-    def __init__(self, on_text):
-        self.buf, self.start, self.sent, self.on_text = "", None, "", on_text
-        self.first_sentence_at = None
-
-    def feed(self, chunk):
-        self.buf += chunk
-        if self.start is None:
-            m = re.search(r'"resposta"\s*:\s*"', self.buf)
-            if not m:
-                return
-            self.start = m.end()
-        raw, out, i = self.buf[self.start:], [], 0
-        while i < len(raw):
-            c = raw[i]
-            if c == "\\":
-                if i + 1 >= len(raw):
-                    break
-                try:
-                    out.append(json.loads(f'"{raw[i:i + 2]}"') if raw[i + 1] != "u" else json.loads(f'"{raw[i:i + 6]}"'))
-                except ValueError:
-                    break
-                i += 6 if raw[i + 1] == "u" else 2
-                continue
-            if c == '"':
-                break
-            out.append(c)
-            i += 1
-        text = "".join(out)
-        if len(text) > len(self.sent):
-            delta, self.sent = text[len(self.sent):], text
-            if self.first_sentence_at is None and re.search(r"[.?!](\s|$)", text):
-                self.first_sentence_at = time.perf_counter()
-            if self.on_text:
-                self.on_text(delta)
-
-
 def _numbers(text):
     return {n.replace(".", "").replace(",", "") for n in re.findall(r"\d[\d.,]*\d|\d", text)}
 
 
 class Engine:
-    def __init__(self, retriever=None, llm=None, k=5):
+    def __init__(self, retriever=None, llm=None, k=5, planner=None):
         self.retriever = retriever or Retriever()
         self.llm = llm or LLM()
+        planner_spec = os.environ.get("GENCAT_PLANNER_LLM") or os.environ.get("GENCAT_MCP_LLM")
+        self.planner = planner or (LLM(planner_spec) if planner_spec else self.llm)
         self.k = k
         self.by_id = self.retriever.by_id
+
+    def _plan(self, session, message):
+        schema = {
+            "type": "object",
+            "properties": {"query": {"type": "string"},
+                           "relacio": {"type": "string", "enum": ["nova", "continua", "corregeix"]}},
+            "required": ["query", "relacio"],
+            "additionalProperties": False,
+        }
+        instruction = (
+            "Reformula l’última petició ciutadana com una cerca breu en català amb vocabulari administratiu. "
+            "La clau query conté termes de cerca, mai només l’etiqueta de relació. "
+            "La clau relacio indica si canvia de tema (nova), si parla de la mateixa gestió (continua), "
+            "o si rectifica quin servei vol (corregeix). Preguntar per l’estat o pels papers de la mateixa gestió és continua. "
+            "Conserva els noms de tràmits o serveis i els detalls concrets del darrer missatge. "
+            "Inclou vocabulari oficial. No inventis dates, llocs ni dades personals. "
+            'Exemple: persona «Vull canviar el nom del gos al registre» → '
+            '{"query":"modificar dades registre identificació animals de companyia","relacio":"nova"}. '
+            'Si després diu «i com sé si ja ho han fet?» → '
+            '{"query":"consultar estat de la modificació al registre d’animals de companyia","relacio":"continua"}. '
+            "Respon només amb el JSON."
+        )
+        history = "\n".join(f"Persona: {clip(text, 300)}"
+                            for role, text in session.history[-8:] if role == "user")
+        messages = [{"role": "system", "content": instruction}, {"role": "user", "content":
+                     f"{history}\nPregunta prèvia, si escau: {session.pending_question}\nMISSATGE ACTUAL: {message}"}]
+        try:
+            result = json.loads("".join(self.planner.stream(messages, schema, max_tokens=105)))
+            query, relation = result["query"].strip(), result["relacio"]
+            if relation not in ("nova", "continua", "corregeix"):
+                raise ValueError("Unknown conversation relation.")
+            if (not 2 <= len(query.split()) <= 16 or re.search(r"\[|\]|\blocalitat x\b|\bmunicipi x\b", fold(query))
+                    or (_numbers(query) - _numbers(history + " " + message))):
+                previous = next((text for role, text in reversed(session.history) if role == "user"), "")
+                query = f"{previous} {message}".strip() if relation == "continua" else message
+            return query, relation if session.history else "nova"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return message, "nova"
+
+    def _check_scope(self, session, message, query, record):
+        """Check an inferred match against the citizen’s stated intent before showing the action."""
+        if not record.get("a_qui"):
+            return True
+        title_terms = set(terms(record["titol"]))
+        request_terms = set(terms(message))
+        overlap = len(request_terms & title_terms)
+        if overlap >= 3 and (overlap >= 0.65 * len(request_terms) or record["id"] == session.active):
+            return True
+        schema = {
+            "type": "object",
+            "properties": {"encaixa": {"type": "boolean"}},
+            "required": ["encaixa"],
+            "additionalProperties": False,
+        }
+        instruction = (
+            "Decideix si el tràmit proposat respon a l’objectiu de la persona. "
+            "Si ha demanat el tràmit pel nom, confirma la rellevància sense decidir si té dret a l’ajut. "
+            "Si el tràmit afegeix un àmbit o col·lectiu específic que la persona no ha indicat, marca encaixa false. "
+            "Respon només amb el JSON."
+        )
+        history = "\n".join(text for role, text in session.history[-6:] if role == "user")
+        context = (f"{history}\nDarrera petició: {message}\nCerca: {query}\n"
+                   f"Tràmit proposat: {_fitxa_line(record, 'T', False)}")
+        try:
+            result = json.loads("".join(self.planner.stream(
+                [{"role": "system", "content": instruction}, {"role": "user", "content": context}],
+                schema, max_tokens=35,
+            )))
+            return result["encaixa"] is True
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return record["id"] == session.active
+
+    @staticmethod
+    def _topic(query):
+        town = named_municipality(query)
+        place_words = set(words(town)) if town else set()
+        return " ".join(dict.fromkeys(
+            word for word in words(query)
+            if word not in place_words and not word.isdecimal() and set(terms(word)) - SEARCH_NOISE
+        ))
+
+    def _orient(self, session, message, query):
+        """Broaden the public search and avoid repeating a question after a reply."""
+        topic = self._topic(query)
+        searches = dict.fromkeys([topic, session.topic_query])
+        guide = None
+        if public_query(message):
+            for search in searches:
+                if len(terms(search)) < 2:
+                    continue
+                candidates = self._official_pages(search)
+                guide = next((row for row in candidates.values() if
+                              len((set(terms(row["titol"])) - SEARCH_NOISE) & set(terms(search))) >= 2), None)
+                if guide:
+                    break
+        card = self._card(guide, None, "informacio") if guide else None
+        if session.pending_question:
+            text = "Amb les dades que m’has donat, no he pogut confirmar quin tràmit correspon."
+            if guide:
+                text += " A la font oficial pots comprovar les opcions i les condicions."
+            return "derivar", text, card
+
+        schema = {"type": "object", "properties": {"pregunta": {"type": "string"}}, "required": ["pregunta"]}
+        messages = [
+            {"role": "system", "content":
+             "Fes una sola pregunta en català per obtenir un fet concret sobre la situació de la persona que encara falti. "
+             "Pregunta pel tipus de gestió o pel lloc, si això ajuda. La persona ja t’ha preguntat pel servei. "
+             "No li preguntis com funciona l’Administració, quin és el tràmit ni qui el gestiona. "
+             "No demanis imports, dades personals ni dades que ja hagi donat. "
+             "Per exemple, davant d’una petició d’ajut per estudiar, la pregunta pot ser «Quins estudis faràs?». "
+             "Adreça’t a la persona en segona persona: què vols fer, on o en quina situació et trobes."},
+            {"role": "user", "content": f"Petició: {message}\nCerca reformulada: {query}"},
+        ]
+        try:
+            question = json.loads("".join(self.planner.stream(messages, schema, max_tokens=85)))["pregunta"].strip()
+            asks_for_procedure = re.search(r"\b(?:cal fer per|quin es el (?:procediment|tramit|organisme)|com es (?:fa|demana))\b",
+                                           fold(question))
+            if question.endswith("?") and question.count("?") == 1 and len(question) <= 180 and not asks_for_procedure:
+                return "preguntar", question, card
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        return "preguntar", CLARIFY, card
+
+    @staticmethod
+    def _official_pages(query):
+        if not public_query(query):
+            return {}
+        try:
+            rows = search_web(query, timeout=2.5)
+        except (httpx.HTTPError, ValueError, ParseError):
+            return {}
+        return {f"WEB{i}": {"id": f"WEB{i}", "kind": "pagina", "titol": row["titol"], "url": row["url"],
+                            "que_es": row["extracte"], "modalitats": []}
+                for i, row in enumerate(rows[:3], 1)}
 
     # ---- candidates -------------------------------------------------------------------
     def candidates(self, session, message):
@@ -208,16 +333,21 @@ class Engine:
                 if h["id"] not in ids:
                     ids.append(h["id"])
         if session.active:
-            ids = [session.active] + [i for i in ids if i != session.active]
+            if session.active in ids or len(message.split()) < 7:
+                ids = [session.active] + [i for i in ids if i != session.active]
+            else:
+                ids = ids[: self.k] + [session.active]
         return ids[: self.k + 1], hits
 
-    def prompt(self, session, message, ids):
-        """Build the single model call. Shared by inference, SFT data building and evaluation."""
+    def prompt(self, session, message, ids, *, pages=None, query=None):
+        """Build model inputs from the catalogue and any official web evidence."""
+        pages = pages or {}
+        fitxes = {**self.by_id, **pages} if pages else self.by_id
         labels = [f"T{i + 1}" for i in range(len(ids))]
         blocks = []
         for i, (label, fid) in enumerate(zip(labels, ids)):
-            detail = (fid == session.active) or (i == 0 and not session.active)
-            blocks.append(_fitxa_line(self.by_id[fid], label, detail,
+            detail = (fid == session.active) or (i == 0)
+            blocks.append(_fitxa_line(fitxes[fid], label, detail,
                                       session.modalitat if fid == session.active else None))
         history = "\n".join(f"{'Persona' if r == 'user' else 'Assistent'}: {t}" for r, t in session.history[-4:])
         active = ""
@@ -226,8 +356,9 @@ class Engine:
                 f", modalitat {session.modalitat}" if session.modalitat else "") + "\n"
         user = ("FITXES:\n" + "\n\n".join(blocks) + "\n\n"
                 + (f"CONVERSA ANTERIOR:\n{history}\n\n" if history else "")
-                + active + f"MISSATGE ACTUAL: {message}")
-        max_mod = max([len(self.by_id[i]["modalitats"]) for i in ids] + [1])
+                + active + (f"CERCA REFORMULADA: {query}\n" if query else "")
+                + f"MISSATGE ACTUAL: {message}")
+        max_mod = max([len(fitxes[i]["modalitats"]) for i in ids] + [1])
         schema = _schema(labels, min(max_mod, 6))
         return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], schema, labels
 
@@ -249,7 +380,7 @@ class Engine:
             elapsed = round((time.perf_counter() - t0) * 1000)
             if on_text:
                 on_text(text)
-            session.active, session.modalitat = None, None
+            session.active, session.modalitat, session.pending_question, session.topic_query = None, None, "", ""
             session.history += [("user", message), ("assistant", text)]
             return {
                 "route": "municipal", "accio": "respondre", "fitxa": service["id"], "modalitat": None,
@@ -259,41 +390,85 @@ class Engine:
                          "font": service.get("font"), "alternatives": service.get("alternatives", [])},
                 "timings": {"total_ms": elapsed, "first_sentence_ms": elapsed},
             }
-        ids, hits = self.candidates(session, message)
+        query, relation = self._plan(session, message)
+        topic = self._topic(query)
+        common_topic = set(terms(topic)) & set(terms(session.topic_query))
+        if not session.topic_query:
+            session.topic_query = topic
+        elif relation == "nova" and not common_topic:
+            session.topic_query = topic
+            session.pending_question = ""
+        t_plan = time.perf_counter()
+        rejected = session.active if relation == "corregeix" else None
+        if relation != "continua":
+            session.active, session.modalitat = None, None
+        catalogue_query = message if query == message else f"{message} {query}" if relation == "nova" else query
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            pending = worker.submit(self._official_pages, query) if public_query(message) else None
+            hits = self.retriever.search(catalogue_query, self.k)
+            pages = pending.result() if pending else {}
+        ids = [hit["id"] for hit in hits if hit["id"] != rejected]
+        if session.active:
+            ids = [session.active, *(fid for fid in ids if fid != session.active)]
+        ids.extend(pages)
         t_ret = time.perf_counter()
-        messages, schema, labels = self.prompt(session, message, ids)
+        messages, schema, labels = self.prompt(session, message, ids, pages=pages, query=query)
         user = messages[1]["content"]
 
-        stream = _AnswerStream(on_text)
+        chunks = []
         first_token = None
         for chunk in self.llm.stream(messages, schema):
             if first_token is None:
                 first_token = time.perf_counter()
-            stream.feed(chunk)
+            chunks.append(chunk)
         t_llm = time.perf_counter()
         try:
-            decision = json.loads(stream.buf)
+            decision = json.loads("".join(chunks))
         except ValueError:
             decision = {"accio": "derivar", "fitxa": "cap", "modalitat": "cap", "pas": "informacio", "resposta": ""}
-        result = self._resolve(session, message, decision, ids, labels)
-        result["streamed"] = stream.sent
+        chosen = decision.get("fitxa")
+        proposed = self.by_id.get(ids[labels.index(chosen)]) if chosen in labels else None
+        if (decision.get("accio") == "respondre" and proposed and proposed["kind"] == "tramit"
+                and proposed["id"] != session.active):
+            if not self._check_scope(session, message, query, proposed):
+                decision = {"accio": "preguntar", "fitxa": "cap", "pas": "informacio", "resposta": ""}
+        result = self._resolve(session, message, decision, ids, labels, pages=pages)
+        target = (result["card"] or {}).get("url")
+        unresolved = result["accio"] == "derivar" and (not result["fitxa"] or not target)
+        if (result["accio"] == "preguntar" and (result["text"] == CLARIFY or session.pending_question)) or unresolved:
+            action, text, card = self._orient(session, message, query)
+            result.update(accio=action, text=text, card=card, fitxa=None, modalitat=None, pas="informacio")
+        if result["accio"] == "preguntar":
+            session.pending_question = result["text"]
+        elif result["accio"] == "respondre" or result["fitxa"]:
+            session.pending_question = ""
+        if on_text:
+            on_text(result["text"])
+        result["streamed"] = result["text"] if on_text else ""
+        result["search_query"] = query
+        result["relacio"] = relation
         result["candidates"] = ids
+        result["candidate_pages"] = {key: {"titol": page["titol"], "url": page["url"], "kind": page["kind"]}
+                                     for key, page in pages.items()}
         result["retrieval"] = [h["id"] for h in hits]
         result["prompt_chars"] = len(SYSTEM) + len(user)
         result["timings"] = {
-            "retrieval_ms": round((t_ret - t0) * 1000),
+            "planning_ms": round((t_plan - t0) * 1000),
+            "retrieval_ms": round((t_ret - t_plan) * 1000),
+            "answer_ms": round((t_llm - t_ret) * 1000),
+            "validation_ms": round((time.perf_counter() - t_llm) * 1000),
             "first_token_ms": round(((first_token or t_llm) - t0) * 1000),
-            "first_sentence_ms": round(((stream.first_sentence_at or t_llm) - t0) * 1000),
+            "first_sentence_ms": round((time.perf_counter() - t0) * 1000),
             "total_ms": round((time.perf_counter() - t0) * 1000),
         }
         session.history += [("user", message), ("assistant", result["text"])]
         return result
 
     # ---- decision → verified answer + card ---------------------------------------------
-    def _resolve(self, session, message, d, ids, labels):
+    def _resolve(self, session, message, d, ids, labels, *, pages=None):
         accio = d.get("accio") if d.get("accio") in ACTIONS else "derivar"
         fid = ids[labels.index(d["fitxa"])] if d.get("fitxa") in labels else None
-        f = self.by_id.get(fid) if fid else None
+        f = self.by_id.get(fid) or (pages or {}).get(fid)
         pas = d.get("pas") if d.get("pas") in STEPS else "informacio"
         mod_n = int(d["modalitat"]) if str(d.get("modalitat", "")).isdigit() else None
         mods = f["modalitats"] if f else []
@@ -305,30 +480,41 @@ class Engine:
 
         if f and f["kind"] == "altra_admin":
             accio = "derivar"
+        if accio == "derivar" and f and f["kind"] == "servei" and f["id"] != "S-012":
+            accio = "respondre"
+        if accio == "derivar" and f and f["kind"] == "tramit":
+            fid, f, mod_n = None, None, None
         evidence = self._evidence(f) if f else ""
         verified = True
         if text and f:
             unsupported = _numbers(text) - _numbers(evidence) - {"012", "112", "1", "2"}
             if unsupported:
                 verified = False
-        if not text or not verified or (accio == "respondre" and not f):
+        if accio == "respondre" and not f:
+            accio = "preguntar"
+        if f and f["kind"] == "tramit" and accio == "respondre":
+            end = f["termini"].get("darrer_fi")
+            submission = pas == "sollicitar" or re.search(
+                r"\b(?:pots?|podeu|pot|ha de|has de)\s+(?:presentar|sollicitar|demanar|emplenar)", fold(text)
+            )
+            if end and end < date.today().isoformat() and submission:
+                text = CLARIFY
+                fid, f, mod_n, accio = None, None, None, "preguntar"
+        if accio == "derivar" and not f and pages:
+            accio = "preguntar"
+            text = CLARIFY
+        if not text or not verified or (accio == "preguntar" and not text.endswith("?")):
             text = self._fallback(accio, f, mod_n, pas)
 
-        card = self._card(f, mod_n, pas, message) if f else None
-        chips = []
-        if accio == "preguntar":
-            if f and len(mods) > 1:
-                chips = [m["titol"] for m in mods[:4]]
-            else:
-                chips = [self.by_id[i]["titol"] for i in ids[:3]]
+        card = self._card(f, mod_n, pas, message) if f and accio != "preguntar" else None
         if accio == "derivar" and not f:
             card = self._card(self.by_id["S-012"], None, "informacio")
-        if f and accio != "derivar" and f["kind"] == "tramit":
+        if f and accio == "respondre" and f["kind"] == "tramit":
             session.active, session.modalitat = fid, mod_n
-        elif f and accio == "derivar":
+        elif accio in {"preguntar", "derivar"}:
             session.active, session.modalitat = None, None
         return {"accio": accio, "fitxa": fid, "modalitat": mod_n, "pas": pas, "text": text,
-                "verified": verified, "card": card, "chips": chips, "raw": d}
+                "verified": verified, "card": card, "chips": [], "raw": d}
 
     def _evidence(self, f):
         parts = [f.get("titol", ""), f.get("que_es", ""), f.get("a_qui", "")]
@@ -339,12 +525,12 @@ class Engine:
         return " ".join(x for x in parts if x)
 
     def _fallback(self, accio, f, mod_n, pas):
+        if accio == "preguntar":
+            return CLARIFY
         if accio == "derivar" or not f:
             if f and f["kind"] == "altra_admin":
                 return f"Aquesta gestió no és de la Generalitat: {clip(f['que_es'], 220)}"
             return "No he trobat cap tràmit de la Generalitat que hi encaixi. Si vols, et puc passar amb el 012, l'atenció ciutadana de la Generalitat."
-        if accio == "preguntar":
-            return "Per orientar-te bé, em pots concretar una mica més què necessites?"
         if f["kind"] != "tramit":
             return clip(f["que_es"], 260)
         m = next((m for m in f["modalitats"] if m["n"] == mod_n), None)

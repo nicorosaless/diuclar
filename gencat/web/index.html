@@ -309,9 +309,10 @@ async function send(raw) {
           ansEl.textContent = ev.text || ansEl.textContent;
           const isMcp = ev.route === "mcp";
           const serviceLabel = { municipal: "Servei municipal", housing: "Habitatge protegit" }[ev.route] || "Tràmit oficial";
+          const label = ev.card?.kind === "pagina" ? "Font oficial" : serviceLabel;
           const ms = ev.timings?.first_sentence_ms || ev.timings?.total_ms || 0;
           metaEl.innerHTML = `
-            <span class="badge ${isMcp ? 'mcp' : 'tramits'}">${isMcp ? 'Servei públic en viu' : serviceLabel}</span>
+            <span class="badge ${isMcp ? 'mcp' : 'tramits'}">${isMcp ? 'Servei públic en viu' : label}</span>
             ${ev.pas && !isMcp ? `<span class="badge ok">${esc(ev.pas)}</span>` : ""}
             <span>${(ms / 1000).toFixed(2)}s</span>
           `;

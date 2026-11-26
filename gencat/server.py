@@ -190,20 +190,25 @@ async def _run_mcp_turn(message: str, mcp_hist: list) -> dict:
     }
 
 
+def _run_housing_turn(message: str) -> dict:
+    started = time.perf_counter()
+    text, card = open_housing_reply(message)
+    elapsed = round((time.perf_counter() - started) * 1000)
+    return {
+        "route": "housing", "accio": "respondre" if card else "preguntar",
+        "text": text, "card": card, "verified": True, "chips": [],
+        "timings": {"total_ms": elapsed, "first_sentence_ms": elapsed},
+    }
+
+
 def _execute_turn(t: Turn, on_text=None) -> dict:
     sess, mcp_hist = get_session(t.session)
     route = _pick_route(t.message, t.mode)
     if route == "housing":
-        started = time.perf_counter()
-        text, card = open_housing_reply(t.message)
-        elapsed = round((time.perf_counter() - started) * 1000)
+        result = _run_housing_turn(t.message)
         if on_text:
-            on_text(text)
-        return {
-            "route": "housing", "accio": "respondre" if card else "preguntar",
-            "text": text, "card": card, "verified": True, "chips": [],
-            "timings": {"total_ms": elapsed, "first_sentence_ms": elapsed},
-        }
+            on_text(result["text"])
+        return result
     if route == "journey":
         result = _run_journey_turn(t.message)
         if on_text and result.get("text"):
@@ -237,6 +242,7 @@ def health():
     return {
         "ok": True,
         "llm": eng.llm.name,
+        "planner": eng.planner.name,
         "mcp_llm": os.environ.get("GENCAT_MCP_LLM") or eng.llm.name,
         "snapshot": eng.retriever.snapshot,
     }

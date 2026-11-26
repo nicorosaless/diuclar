@@ -1,0 +1,26 @@
+{
+  "model": "openai:http://127.0.0.1:8001/v1|base-7b",
+  "questions": [
+    "Segons Optimot, com es diu «escoba» en català?",
+    "Per al tràmit 11090, quina és la pàgina concreta per fer-lo a Abella de la Conca?",
+    "I a Abrera?",
+    "A quina hora passa l’OAC mòbil per Bellaguarda el 2026-12-23?",
+    "Com em puc subscriure al butlletí INCAVI al dia?"
+  ],
+  "official_calendar_row": {
+    "municipi": "Bellaguarda",
+    "data": "2026-12-23T00:00:00.000",
+    "hora_inici_atencio": "12:30",
+    "hora_fi_atencio": "14:00"
+  },
+  "stdout": "Tu> escoba (castellà) · Diccionari castellà-català d'Enciclopèdia Catalana (4a edició)\nf 1 escombra, granera. 2 bot [retama] ginesta d'escombres.  [...]\nhttps://aplicacions.llengua.gencat.cat/llc/AppJava/index.html?action=Principal&method=cerca_generica&input_cercar=escoba&tipusCerca=cerca.traduir&numPagina=1\nTu> Fitxa municipal · Abella de la Conca · Sol·licitar\nhttp://seu-e.cat/web/abelladelaconca/tramits-i-gestions/-/tramits/tramit/19219319\nTu> Web de l’ajuntament · Abrera · Ajuntament d'Abrera\nhttp://www.ajuntamentabrera.cat\nTu> 2026-12-23 · Bellaguarda · 12:30–14:00 · Plaça Escoles 10\nhttps://analisi.transparenciacatalunya.cat/resource/re9t-u2qe.json?%24limit=6&%24offset=0&%24order=data+ASC%2C+%3Aid&municipi=Bellaguarda&%24where=data+%3E%3D+%272026-12-23T00%3A00%3A00%27+AND+data+%3C+%272026-12-24T00%3A00%3A00%27&%24select=data%2Cmunicipi%2Chora_inici_atencio%2Chora_fi_atencio%2Ctipus_via%2Cnom_via%2Cnumero\nTu> INCAVI al dia. El butlletí de la vinya i el vi a Catalunya\nhttps://butlletins.gencat.cat/pres_push/AppJava/invitationautoregister.do#check-but-41583281\nTu> ",
+  "stderr": "MCP cercar_gencat {\"q\": \"Segons Optimot, com es diu «escoba» en català?\"}\nMCP consultar_optimot {\"q\": \"escoba\", \"mode\": \"castella_catala\", \"pagina\": 1}\nMCP cercar_gencat {\"q\": \"Per al tràmit 11090, quina és la pàgina concreta per fer-lo a Abella de la Conca?\"}\nMCP consultar_tramit_municipal {\"id\": \"11090\", \"municipi\": \"Abella de la Conca\"}\nMCP consultar_tramit_municipal {\"id\": \"11090\", \"municipi\": \"Abrera\"}\nMCP cercar_gencat {\"q\": \"A quina hora passa l’OAC mòbil per Bellaguarda el 2026-12-23?\"}\nMCP consultar_oac_mobil {\"q\": \"A quina hora passa l’OAC mòbil per Bellaguarda el 2026-12-23?\"}\nMCP cercar_gencat {\"q\": \"Com em puc subscriure al butlletí INCAVI al dia?\"}\nMCP consultar_butlletins {\"q\": \"Com em puc subscriure al butlletí INCAVI al dia?\"}\n",
+  "checks": {
+    "translation": true,
+    "municipal_procedure": true,
+    "municipal_followup": true,
+    "published_office_visit": true,
+    "newsletter": true,
+    "used_mcp": true
+  }
+}

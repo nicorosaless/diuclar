@@ -1,12 +1,14 @@
 # ainahack26: a Catalan assistant for Gencat procedures
 
-This is the conversation engine for the "America.gov for Gencat" assistant, and later for the 012-style phone agent. A citizen writes (or later says) a messy question in Catalan or Spanish. The engine searches the full Generalitat catalogue of 2,413 tràmits, makes **one Salamandra call**, and returns:
+This is the conversation engine for the "America.gov for Gencat" assistant, and later for the 012-style phone agent. A citizen writes a question in Catalan or Spanish. The web app routes it to public data and tools, or uses Salamandra to plan a search, select official evidence and compose an answer. It returns:
 
 - **the next step:** the right tràmit, modalitat and step, such as applying, checking the status, the documents needed, an appeal, or when they'll get an answer;
 - **or one clarifying question**;
 - **or a handoff**, when the matter belongs to another administration (DNI, SEPE, Seguretat Social, the ajuntament…), is out of scope, or is a crisis.
 
-The spoken answer is one or two short sentences that can be read aloud. Links, documents, fees and deadlines come from the official record, never from the model. Numbers the model writes are checked against that record.
+The spoken answer is one or two short sentences that can be read aloud. Source links come from official records and public pages. The catalogue engine checks numbers against the retrieved evidence.
+
+See the [current architecture](docs/architecture.md) and [Salamandra evaluation results](results.md).
 
 ## Quick start (laptop)
 
@@ -20,11 +22,11 @@ uvicorn gencat.server:app --port 8080     # HTTP API for the phone agent / web U
 python eval/run.py --name my-run          # score the 40 hand-labelled conversations
 ```
 
-Choose the model with `GENCAT_LLM`. Use `ollama:<model>`, or `openai:<base_url>|<model>` for any vLLM server, for example a fine-tuned model on MN5. Choose the retriever with `GENCAT_EMBEDDER`; the default is `bge-m3`.
+Choose the model with `GENCAT_LLM`. Use `ollama:<model>`, or `openai:<base_url>|<model>` for any vLLM server, for example a fine-tuned model on MN5. The planner uses `GENCAT_PLANNER_LLM` if set, then `GENCAT_MCP_LLM`, then the answer model. Choose the retriever with `GENCAT_EMBEDDER`; the default is `bge-m3`.
 
 ## Municipal discovery
 
-The text assistant searches a local index when the question names a municipality and matches a published local service. The snapshot combines visible records in the [AOC e-TRAM catalogue](https://dadesobertes.seu-e.cat/api/aoc/action/package_show?id=cataleg-tramits-plataforma-etram2) with service pages from the municipal sitemaps configured in `gencat/municipal_index.py`. It links to the official record and shows multiple options when the best matches are tied.
+The conversational engine checks a local index when the question names a municipality and matches a published local service. It can also search for official public pages when it needs broader coverage. The snapshot combines visible records in the [AOC e-TRAM catalogue](https://dadesobertes.seu-e.cat/api/aoc/action/package_show?id=cataleg-tramits-plataforma-etram2) with service pages from the municipal sitemaps configured in `gencat/municipal_index.py`. It links to the official record and shows multiple options when the best matches are tied.
 
 Refresh the snapshot with `uv run python -m gencat.municipal_index` and restart the assistant. The snapshot records a source URL for each entry.
 
@@ -133,9 +135,10 @@ Run the real-client integration checks with `uv run --locked python -m unittest 
 | `gencat/catalog.py` | Repairs the flattened open-data text and rebuilds the tràmit → modalitat → step hierarchy. Each step is tagged `sollicitar`, `estat`, `aportar`, `recurs`… |
 | `data/cards.json` | Hand-written cards: cross-cutting Gencat services (status, appointment, idCAT, 012) and other administrations' tasks, used for clean handoffs |
 | `gencat/retrieve.py` | BM25 + dense embeddings combined with RRF (ranks merged by reciprocal position), plus synthetic citizen questions per tràmit when available |
-| `gencat/engine.py` | One model call per turn, constrained to a JSON schema whose enums are the retrieved candidates. Tracks the active tràmit across turns, streams the spoken answer, and runs the crisis rules and number check |
+| `gencat/server.py`, `gencat/inspector.py` | Web chat API and architecture trace using the shared automatic router |
+| `gencat/engine.py` | Plans searches, tracks conversation context, selects from official evidence and validates the final answer before emitting text |
 | `gencat/synth.py`, `gencat/build_sft.py`, `gencat/train_lora.py` | Synthetic training data with labels set by our code, then LoRA fine-tuning of Salamandra (see `mn5/README.md`) |
-| `eval/` | Hand-labelled conversations and the scoring script (decision accuracy, confidently wrong answers, time to first sentence, p95 latency) |
+| `eval/` | Hand-labelled conversations and scoring for the direct engine and the web API (`eval/run.py --server`) |
 | `mn5/` | MareNostrum 5 jobs: training-data generation, training, H100 serving |
 
 Data: [Tràmits de la Generalitat de Catalunya](https://analisi.transparenciacatalunya.cat/resource/mpt8-vn6c.json), llicència oberta d'ús d'informació – Catalunya.

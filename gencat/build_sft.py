@@ -44,13 +44,16 @@ class Builder:
         ids, _ = self.engine.candidates(session, message)
         ids = ids[: self.k]
         if gold and gold not in ids:
-            if not force_gold or self.rng.random() < 0.15:
+            if not force_gold or self.rng.random() < 0.10:
                 # Teach the model to say so when the right fitxa is not among the candidates.
                 self.stats["no_match"] += 1
                 accio, gold, modalitat, pas, resposta = "derivar", None, None, "informacio", NO_MATCH
             else:
                 ids[self.rng.randrange(len(ids))] = gold
                 self.stats["injected"] += 1
+        elif not session.active and len(ids) > 1 and self.rng.random() < 0.5:
+            # Break T1 position bias so smaller models read every candidate.
+            self.rng.shuffle(ids)
         messages, _, labels = self.engine.prompt(session, message, ids)
         label = labels[ids.index(gold)] if gold else "cap"
         messages.append({"role": "assistant", "content": target(accio, label, modalitat, pas, resposta)})
@@ -82,8 +85,17 @@ class Builder:
                 self.stats["drop_numbers"] += 1
                 continue
             answers[it["i"]] = (q, a, mn, it["pas"])
-            session = self.random_active() if self.rng.random() < 0.15 else Session()
-            yield self.example(session, q, f["id"], "respondre", mn, it["pas"], a)
+            if self.rng.random() < 0.15:
+                session = self.random_active()
+                if self.rng.random() < 0.5:
+                    prefix = self.rng.choice(["Gràcies. Una altra cosa: ", "D'acord, gràcies. També volia saber: ",
+                                              "Moltes gràcies. Canviant de tema, "])
+                    q_use = prefix + q[0].lower() + q[1:] if len(q) > 1 else q
+                else:
+                    q_use = q
+            else:
+                session, q_use = Session(), q
+            yield self.example(session, q_use, f["id"], "respondre", mn, it["pas"], a)
         vaga = out.get("vaga") or {}
         q, a = clean(vaga.get("consulta")), clean(given.get("vaga"))
         if rec["meta"].get("multi") and q and a and a.endswith("?"):

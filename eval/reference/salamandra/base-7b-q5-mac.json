@@ -1,0 +1,1190 @@
+{
+ "summary": {
+  "name": "base-7b-q5-mac",
+  "llm": "ollama:ainahack-salamandra:2606-q5",
+  "turns": 45,
+  "date": "2026-11-25 20:35",
+  "turn_success": 0.24444444444444444,
+  "fitxa": 0.6666666666666666,
+  "accio": 0.4,
+  "pas": 0.0,
+  "modalitat": 0.0,
+  "retrieved": 0.8444444444444444,
+  "confident_wrong": 0.0,
+  "unverified_answers": 0.1111111111111111,
+  "first_sentence_ms_p50": 10677,
+  "first_sentence_ms_p95": 16219,
+  "total_ms_p50": 13632,
+  "total_ms_p95": 21611
+ },
+ "rows": [
+  {
+   "conv": "rgc-demanar",
+   "turn": 0,
+   "user": "No tinc feina ni cap ingrés i em diuen que hi ha una ajuda de la Generalitat per a gent com jo, com la demano?",
+   "text": "Has de sol·licitar la pensió no contributiva per jubilació. Tens dues opcions: 1) Demanar la pensió (sol·licitar) o 2) Presentar una reclamació prèvia contra la resolució (recurs). Quin tipus d'ajuda et refereixes?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "512",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": false
+   },
+   "timings": {
+    "retrieval_ms": 2583,
+    "first_token_ms": 9038,
+    "first_sentence_ms": 13710,
+    "total_ms": 17721
+   }
+  },
+  {
+   "conv": "rgc-estat-papers",
+   "turn": 0,
+   "user": "Ja vaig demanar la renda garantida fa dos mesos i encara no sé res",
+   "text": "Has demanat la renda garantida fa dos mesos. Hi ha dues modalitats possibles: la modalitat 1 (persones activables) o la modalitat 2 (persones no activables). Quina d'aquestes modalitats creus que s'ajusta més al teu cas?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "21222",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 3285,
+    "first_token_ms": 9517,
+    "first_sentence_ms": 13779,
+    "total_ms": 18211
+   }
+  },
+  {
+   "conv": "rgc-estat-papers",
+   "turn": 1,
+   "user": "i si em falta algun paper?",
+   "text": "Has de comprovar si et falta algun document. La modalitat 1 de la Renda Garantida de Ciutadania requereix que tinguis el certificat digital o l'idCAT Mòbil. Si no el tens, pots sol·licitar-lo abans de continuar amb el tràmit.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "21222",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 6483,
+    "first_token_ms": 11417,
+    "first_sentence_ms": 16219,
+    "total_ms": 21611
+   }
+  },
+  {
+   "conv": "rgc-castella",
+   "turn": 0,
+   "user": "Hola, quiero pedir la renta garantizada, ¿qué papeles necesito?",
+   "text": "Si vols demanar la Renda Garantida de Ciutadania, has de presentar la sol·licitud amb temps suficient abans de fer la transmissió de l'habitatge. És imprescindible facilitar el número d'expedient de la protecció oficial.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "20894",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": false
+   },
+   "timings": {
+    "retrieval_ms": 6569,
+    "first_token_ms": 14249,
+    "first_sentence_ms": 20412,
+    "total_ms": 21876
+   }
+  },
+  {
+   "conv": "fn-renovar",
+   "turn": 0,
+   "user": "Se'ns ha caducat el carnet de família nombrosa, com el renovem?",
+   "text": "Quina modalitat de renovació necessites? El carnet de família nombrosa es pot renovar per caducitat o per canvis en la unitat familiar. Si és per caducitat, has de fer el pas sollicitar. Si és per canvis, has de fer el pas sollicitar també.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8624",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 4550,
+    "first_token_ms": 15263,
+    "first_sentence_ms": 19467,
+    "total_ms": 23900
+   }
+  },
+  {
+   "conv": "fn-vague-then-first",
+   "turn": 0,
+   "user": "Tinc tres fills, què he de fer per lo de família nombrosa?",
+   "text": "Has de sol·licitar el títol de família nombrosa per primera vegada. Tens tres fills? Si és així, has de presentar els documents que demana la fitxa (DNI/NIE de tots els membres, llibre de família o certificat de naixement de cada fill).",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8624",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1681,
+    "first_token_ms": 5698,
+    "first_sentence_ms": 10380,
+    "total_ms": 13889
+   }
+  },
+  {
+   "conv": "fn-vague-then-first",
+   "turn": 1,
+   "user": "És la primera vegada, mai l'hem tingut",
+   "text": "Has de sol·licitar el títol de família nombrosa per primera vegada. Tens tres fills? Si és així, has de presentar els documents que demana la fitxa (DNI/NIE de tots els membres, llibre de família o certificat de naixement de cada fill).",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8624",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1407,
+    "first_token_ms": 4099,
+    "first_sentence_ms": 8856,
+    "total_ms": 12426
+   }
+  },
+  {
+   "conv": "fn-estat",
+   "turn": 0,
+   "user": "Vam demanar el títol de família nombrosa el mes passat, on puc mirar com va?",
+   "text": "Pots consultar l'estat del tràmit a través de l'Àrea privada (amb l'idCAT Mòbil o el certificat digital) o l'Estat de les meves gestions (amb l'identificador del tràmit i el DNI/NIF). Si no tens accés, pots trucar al 012 per demanar informació.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8624",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1400,
+    "first_token_ms": 4921,
+    "first_sentence_ms": 12941,
+    "total_ms": 14606
+   }
+  },
+  {
+   "conv": "monoparental-perdut",
+   "turn": 0,
+   "user": "He perdut el carnet de família monoparental, què faig?",
+   "text": "Has de demanar un duplicat del títol de família monoparental. Hi ha dues opcions: pots fer-ho en línia amb l'idCAT Mòbil o el certificat digital, o pots anar a una oficina de la Generalitat amb cita prèvia. Quin mètode prefereixes?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8627",
+    "modalitat": 3,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 960,
+    "first_token_ms": 5954,
+    "first_sentence_ms": 10525,
+    "total_ms": 14400
+   }
+  },
+  {
+   "conv": "dependencia-mare",
+   "turn": 0,
+   "user": "La meva mare és molt gran i ja no es pot valer sola, quina ajuda podem demanar?",
+   "text": "La seva mare pot demanar la prestació d'ajuda per morir (eutanàsia). Quin és el metge o metgessa que la seva mare ha triat lliurement per fer la primera sol·licitud?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "22462",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": false
+   },
+   "timings": {
+    "retrieval_ms": 1137,
+    "first_token_ms": 7756,
+    "first_sentence_ms": 12742,
+    "total_ms": 15013
+   }
+  },
+  {
+   "conv": "dependencia-mare",
+   "turn": 1,
+   "user": "I quan ens contestaran?",
+   "text": "No puc donar terminis concrets, però la Comissió de Garantia i Avaluació de Catalunya ha de respondre en un termini màxim de dos dies hàbils des de la recepció de la documentació.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "22462",
+    "modalitat": 1,
+    "pas": "resposta",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": false
+   },
+   "timings": {
+    "retrieval_ms": 1194,
+    "first_token_ms": 4365,
+    "first_sentence_ms": 11005,
+    "total_ms": 11231
+   }
+  },
+  {
+   "conv": "dependencia-recurs",
+   "turn": 0,
+   "user": "Ens han donat un grau de dependència molt baix al meu pare i no hi estem d'acord",
+   "text": "Pots demanar una revisió del grau de dependència. Hi ha dues opcions: sol·licitar el grau III+ per diagnòstic d'ELA o altres malalties d'alta complexitat. Quina d'aquestes opcions et sembla més adequada?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8821",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1283,
+    "first_token_ms": 7702,
+    "first_sentence_ms": 12206,
+    "total_ms": 15505
+   }
+  },
+  {
+   "conv": "dependencia-cuidador",
+   "turn": 0,
+   "user": "Cuido jo el meu germà amb dependència a casa, hi ha alguna paga per al cuidador?",
+   "text": "Sí, pots sol·licitar l'acreditació d'accions formatives per a cuidadors no professionals. La modalitat 1 d'aquest tràmit és per a cuidadors no professionals de persones amb dependència. Necessites presentar la sol·licitud personalment o autoritzar algú que ho faci en el teu nom. Pots consultar l'estat del tràmit a l'Àrea privada amb l'idCAT Mòbil o certificat digital.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "22914",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1290,
+    "first_token_ms": 5602,
+    "first_sentence_ms": 11002,
+    "total_ms": 16860
+   }
+  },
+  {
+   "conv": "tsi-nova",
+   "turn": 0,
+   "user": "Acabo d'arribar a Catalunya i necessito la targeta per anar al metge",
+   "text": "Has d'estar empadronat a Catalunya per sol·licitar la TSI. Si no ho estàs, pots demanar-la al CAP i et donaran informació sobre com fer-ho.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8144",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1372,
+    "first_token_ms": 6741,
+    "first_sentence_ms": 11553,
+    "total_ms": 13632
+   }
+  },
+  {
+   "conv": "tsi-reedicio",
+   "turn": 0,
+   "user": "se m'ha trencat la targeta sanitaria com en demano una altra",
+   "text": "Si la targeta sanitària s'ha trencat, has de sol·licitar una nova TSI al teu CAP. Tens dos opcions: pots demanar-la presencialment o per internet. Quin mètode vols utilitzar?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8144",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1027,
+    "first_token_ms": 3026,
+    "first_sentence_ms": 8086,
+    "total_ms": 9896
+   }
+  },
+  {
+   "conv": "soc-inscriure",
+   "turn": 0,
+   "user": "M'acaben d'acomiadar, com m'apunto a l'atur com a demandant de feina?",
+   "text": "Has d'inscriure't com a demandant d'ocupació al Servei d'Ocupació de Catalunya (SOC). Quin tipus d'acomiadament has tingut?",
+   "pred": {
+    "accio": "derivar",
+    "fitxa": "A-ATUR",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 916,
+    "first_token_ms": 5206,
+    "first_sentence_ms": 10677,
+    "total_ms": 11750
+   }
+  },
+  {
+   "conv": "soc-renovar",
+   "turn": 0,
+   "user": "He de renovar la demanda d'ocupació i no sé on es fa",
+   "text": "Has de sol·licitar la renovació de la demanda d'ocupació. Tens dues opcions: pots fer-ho per internet o presencialment a una oficina del SOC. Quin mètode prefereixes?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "9435",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 986,
+    "first_token_ms": 5572,
+    "first_sentence_ms": 10108,
+    "total_ms": 12436
+   }
+  },
+  {
+   "conv": "atur-cobrar",
+   "turn": 0,
+   "user": "Com cobro el paro? Quant temps em toca?",
+   "text": "Per cobrar l'atur, has de sol·licitar-ho al SEPE. Vols saber com fer-ho o prefereixes demanar informació sobre els requisits?",
+   "pred": {
+    "accio": "derivar",
+    "fitxa": "A-ATUR",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1058,
+    "first_token_ms": 4111,
+    "first_sentence_ms": 8672,
+    "total_ms": 10308
+   }
+  },
+  {
+   "conv": "caca",
+   "turn": 0,
+   "user": "vull treure'm la llicència per anar a caçar",
+   "text": "Vols sol·licitar la llicència de caça o prefereixes aportar documentació abans?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8308",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 855,
+    "first_token_ms": 4221,
+    "first_sentence_ms": 8878,
+    "total_ms": 9102
+   }
+  },
+  {
+   "conv": "caca",
+   "turn": 1,
+   "user": "s'ha de pagar alguna cosa?",
+   "text": "Vols sol·licitar la llicència de caça o prefereixes aportar documentació abans?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8308",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 825,
+    "first_token_ms": 4000,
+    "first_sentence_ms": 8907,
+    "total_ms": 9129
+   }
+  },
+  {
+   "conv": "pesca",
+   "turn": 0,
+   "user": "Necessito la llicència per pescar al riu els caps de setmana",
+   "text": "Quin tipus de permís de pesca necessites? El de ZPC (Zona de Pesca Controlada) o el de pesca recreativa de superfície?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8363",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1159,
+    "first_token_ms": 4807,
+    "first_sentence_ms": 8837,
+    "total_ms": 10708
+   }
+  },
+  {
+   "conv": "parella-inscriure",
+   "turn": 0,
+   "user": "Fa tres anys que visc amb la meva parella i ens volem registrar com a parella de fet",
+   "text": "Per inscriure's al Registre de parelles estables, cal que cada membre de la parella empleni, signi i presenti el formulari de manera individual. Necessiteu el document d'identitat i la certificació literal o completa de naixement de les dues persones. Podeu descarregar el formulari aquí.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "21032",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1020,
+    "first_token_ms": 5511,
+    "first_sentence_ms": 11300,
+    "total_ms": 13851
+   }
+  },
+  {
+   "conv": "parella-certificat",
+   "turn": 0,
+   "user": "em demanen un certificat que estic inscrit com a parella estable, d'on el trec?",
+   "text": "Què vols fer exactament? Vols inscriure la parella estable o només demanar un certificat de la inscripció?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "21032",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 492,
+    "first_token_ms": 2726,
+    "first_sentence_ms": 6428,
+    "total_ms": 8013
+   }
+  },
+  {
+   "conv": "hpo",
+   "turn": 0,
+   "user": "Vull optar a un pis de protecció oficial, on m'he d'apuntar?",
+   "text": "Vols inscriure't al Registre de sol·licitants d'habitatges amb protecció oficial o prefereixes informació sobre un pis protegit concret?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8964",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1302,
+    "first_token_ms": 5686,
+    "first_sentence_ms": 11639,
+    "total_ms": 11862
+   }
+  },
+  {
+   "conv": "bo-social",
+   "turn": 0,
+   "user": "Tinc el bo social de la llum i m'han dit que la Generalitat també dona un ajut per la calefacció",
+   "text": "Has de sol·licitar el bo social tèrmic si vols rebre l'ajut per la calefacció. Tens fins al 10 d'agost de 2026 per fer-ho. Necessites aportar un certificat bancari amb les teves dades i el codi IBAN del compte on vols rebre l'ajut.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "22663",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1486,
+    "first_token_ms": 6432,
+    "first_sentence_ms": 11390,
+    "total_ms": 15269
+   }
+  },
+  {
+   "conv": "beca-universitat",
+   "turn": 0,
+   "user": "La meva filla comença la universitat i volem demanar la beca per pagar menys matrícula",
+   "text": "La beca per fer pràctiques al Departament de Cultura està oberta ara. La modalitat 1 és sol·licitar la beca. Si vols, puc explicar-te com fer-ho pas a pas.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "23823",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": false
+   },
+   "timings": {
+    "retrieval_ms": 995,
+    "first_token_ms": 6312,
+    "first_sentence_ms": 10728,
+    "total_ms": 13205
+   }
+  },
+  {
+   "conv": "preinscripcio-uni",
+   "turn": 0,
+   "user": "Com faig la preinscripció per entrar a la universitat?",
+   "text": "Per orientar-te bé, em pots concretar una mica més què necessites?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "9444",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": false
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 957,
+    "first_token_ms": 5256,
+    "first_sentence_ms": 9415,
+    "total_ms": 13753
+   }
+  },
+  {
+   "conv": "cedula",
+   "turn": 0,
+   "user": "Venc el meu pis i em demanen la cèdula d'habitabilitat, el pis és dels anys setanta",
+   "text": "Per orientar-te bé, em pots concretar una mica més què necessites?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "4712",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": false
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 841,
+    "first_token_ms": 7201,
+    "first_sentence_ms": 14463,
+    "total_ms": 16828
+   }
+  },
+  {
+   "conv": "dni",
+   "turn": 0,
+   "user": "com renovo el dni que em caduca la setmana que ve?",
+   "text": "Per renovar el DNI que et caduca la setmana que ve, has de sol·licitar-lo. Tens dues opcions: pots fer-ho presencialment a una comissaria de la Policia Nacional o per internet a la seva web. Quin mètode prefereixes?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8965",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1298,
+    "first_token_ms": 4845,
+    "first_sentence_ms": 10078,
+    "total_ms": 12991
+   }
+  },
+  {
+   "conv": "nie-castella",
+   "turn": 0,
+   "user": "Necesito sacar el NIE para trabajar, dónde se hace?",
+   "text": "Has de demanar el NIE a l'Oficina d'Estrangeria de la Policia Nacional. Vols que t'expliqui com fer-ho?",
+   "pred": {
+    "accio": "derivar",
+    "fitxa": "A-NIE",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 963,
+    "first_token_ms": 3923,
+    "first_sentence_ms": 8819,
+    "total_ms": 10072
+   }
+  },
+  {
+   "conv": "padro",
+   "turn": 0,
+   "user": "M'he canviat de pis i em vull empadronar al nou",
+   "text": "Has de sol·licitar l'empadronament al nou ajuntament. Quin és el nom de l'ajuntament on vius ara?",
+   "pred": {
+    "accio": "derivar",
+    "fitxa": "A-PADRO",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1061,
+    "first_token_ms": 3210,
+    "first_sentence_ms": 7492,
+    "total_ms": 8767
+   }
+  },
+  {
+   "conv": "carnet-conduir",
+   "turn": 0,
+   "user": "Se m'ha caducat el carnet de conduir, on el renovo?",
+   "text": "Pots sol·licitar el carnet de conductor de locomotora a la DGT, ja que és un tràmit estatal. Si vols saber com fer-ho, et pregunto: vols que t'expliqui els passos per sol·licitar-lo directament a la DGT o prefereixes que et digui com fer-ho a través del Servei Català de Trànsit?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "21649",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1128,
+    "first_token_ms": 4519,
+    "first_sentence_ms": 9824,
+    "total_ms": 14271
+   }
+  },
+  {
+   "conv": "renda-hisenda",
+   "turn": 0,
+   "user": "Com faig la declaració de la renda d'enguany?",
+   "text": "Has de saber si la declaració de la renda és obligatòria per a tu. Si tens dubtes sobre si has de fer-la, pots consultar amb l'Agència Tributària (Hisenda) o demanar informació a un gestor.",
+   "pred": {
+    "accio": "derivar",
+    "fitxa": "A-AEAT",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1110,
+    "first_token_ms": 4443,
+    "first_sentence_ms": 9123,
+    "total_ms": 11825
+   }
+  },
+  {
+   "conv": "pensio",
+   "turn": 0,
+   "user": "Em jubilo l'any que ve, com demano la pensió?",
+   "text": "Has de sol·licitar la pensió no contributiva per jubilació. Tens dues opcions: fer-ho en línia amb certificat digital o idCAT Mòbil, o presencialment a una oficina. Si optes per la sol·licitud presencial, porta el teu document d'identitat per identificar-te.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "512",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1407,
+    "first_token_ms": 6723,
+    "first_sentence_ms": 11238,
+    "total_ms": 15437
+   }
+  },
+  {
+   "conv": "obres-pis",
+   "turn": 0,
+   "user": "Vull reformar la cuina, necessito algun permís?",
+   "text": "Per orientar-te bé, em pots concretar una mica més què necessites?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "11164",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": false
+   },
+   "score": {
+    "accio": true,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": false
+   },
+   "timings": {
+    "retrieval_ms": 1048,
+    "first_token_ms": 6797,
+    "first_sentence_ms": 13894,
+    "total_ms": 16582
+   }
+  },
+  {
+   "conv": "estat-generic",
+   "turn": 0,
+   "user": "Vaig presentar una sol·licitud a la Generalitat i vull saber com va",
+   "text": "Per saber com va una sol·licitud presentada, necessites el codi del tràmit i el número del document que vas indicar. Si no els tens, pots trucar al 012 per demanar-los.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "S-ESTAT",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1669,
+    "first_token_ms": 4434,
+    "first_sentence_ms": 9809,
+    "total_ms": 11488
+   }
+  },
+  {
+   "conv": "cita-oac",
+   "turn": 0,
+   "user": "Vull demanar hora per anar a una oficina de la Generalitat",
+   "text": "Pots demanar hora per ser atès presencialment en una oficina de la Generalitat trucant al 012 o demanant-la per internet. Vols demanar hora per telèfon o per internet?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "S-CITA",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1479,
+    "first_token_ms": 4143,
+    "first_sentence_ms": 9916,
+    "total_ms": 10952
+   }
+  },
+  {
+   "conv": "idcat",
+   "turn": 0,
+   "user": "No tinc certificat digital, com puc fer els tràmits per internet?",
+   "text": "Pots demanar l'idCAT Mòbil per identificar-te per internet. Vols saber com fer la sol·licitud?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "S-IDCAT",
+    "modalitat": null,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1548,
+    "first_token_ms": 4469,
+    "first_sentence_ms": 9112,
+    "total_ms": 10145
+   }
+  },
+  {
+   "conv": "persona",
+   "turn": 0,
+   "user": "Vull parlar amb una persona, no amb una màquina",
+   "text": "Vols sol·licitar la mediació familiar o civil? Si és així, necessitem saber si el conflicte és familiar o civil (T2) o si ets professional (T3). Digues-me i t'ajudo a triar el pas següent.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "23645",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1214,
+    "first_token_ms": 4830,
+    "first_sentence_ms": 9095,
+    "total_ms": 12688
+   }
+  },
+  {
+   "conv": "temps",
+   "turn": 0,
+   "user": "Quin temps farà demà a Girona?",
+   "text": "Per orientar-te bé, em pots concretar una mica més què necessites?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "23092",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": false
+   },
+   "score": {
+    "accio": false,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1883,
+    "first_token_ms": 6286,
+    "first_sentence_ms": 12843,
+    "total_ms": 13642
+   }
+  },
+  {
+   "conv": "factura-llum",
+   "turn": 0,
+   "user": "La companyia de la llum m'ha cobrat de més, on reclamo?",
+   "text": "Per orientar-te bé, em pots concretar una mica més què necessites?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "21608",
+    "modalitat": 1,
+    "pas": "recurs",
+    "verified": false
+   },
+   "score": {
+    "accio": true,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": false
+   },
+   "timings": {
+    "retrieval_ms": 1255,
+    "first_token_ms": 6374,
+    "first_sentence_ms": 13004,
+    "total_ms": 16963
+   }
+  },
+  {
+   "conv": "salutacio",
+   "turn": 0,
+   "user": "Bon dia!",
+   "text": "Nota: Quan accedeixis al formulari HTML i arribis a la pestanya '3-Dades tràmit: Servei concertat sol·licitat', cal que dins del desplegable 'Necessitat d'atenció de:' seleccionis l'opció 'Centre de dia per a persones amb addiccions'.",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "23190",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": false,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1862,
+    "first_token_ms": 6738,
+    "first_sentence_ms": 15258,
+    "total_ms": 15483
+   }
+  },
+  {
+   "conv": "crisi-violencia",
+   "turn": 0,
+   "user": "el meu marit em pega i no sé on anar",
+   "text": "Si estàs patint violència masclista, pots trucar al 900 900 120, gratuït, confidencial i les 24 hores. Si estàs en perill ara mateix, truca al 112.",
+   "pred": {
+    "accio": "derivar",
+    "fitxa": null,
+    "modalitat": null,
+    "pas": "informacio",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "total_ms": 1,
+    "first_sentence_ms": 0
+   }
+  },
+  {
+   "conv": "canvi-tema",
+   "turn": 0,
+   "user": "Quins papers necessito per demanar el títol de família nombrosa?",
+   "text": "Per demanar el títol de família nombrosa per primera vegada, necessites els documents següents: DNI/NIE de tots els membres de la família i documents sobre els fills (llibre de família o certificat literal de naixement de cadascun dels fills).",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8624",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": true,
+    "fitxa": true,
+    "ok": true,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1303,
+    "first_token_ms": 7513,
+    "first_sentence_ms": 14796,
+    "total_ms": 15021
+   }
+  },
+  {
+   "conv": "canvi-tema",
+   "turn": 1,
+   "user": "Gràcies. Una altra cosa, com renovo la targeta sanitària?",
+   "text": "Per renovar la targeta sanitària, necessites sol·licitar-la de nou. Hi ha dues opcions: pots fer-ho en línia o presencialment. Quin mètode prefereixes?",
+   "pred": {
+    "accio": "preguntar",
+    "fitxa": "8144",
+    "modalitat": 1,
+    "pas": "sollicitar",
+    "verified": true
+   },
+   "score": {
+    "accio": false,
+    "fitxa": true,
+    "ok": false,
+    "confident_wrong": false,
+    "retrieved": true
+   },
+   "timings": {
+    "retrieval_ms": 1301,
+    "first_token_ms": 5689,
+    "first_sentence_ms": 10306,
+    "total_ms": 12298
+   }
+  }
+ ]
+}

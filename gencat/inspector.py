@@ -29,10 +29,10 @@ from mcp.client.stdio import stdio_client
 from pydantic import BaseModel
 
 from .engine import ACTIONS, CRISIS, Engine, STEPS, Session, _find_local_authority
-from .journeys import match as journey_match, plan as journey_plan
+from .journeys import plan as journey_plan
 from .llm import LLM
 from .mcp_chat import answer as mcp_answer
-from .server import LIVE_MCP_RE
+from .server import _pick_route, _run_housing_turn
 from .text import fold
 
 WEB_DIR = pathlib.Path(__file__).resolve().parent / "web"
@@ -80,15 +80,15 @@ def get_session(sid: str):
 
 
 def _pick_route_explained(message: str, mode: str) -> tuple[str, str]:
+    route = _pick_route(message, mode)
     if mode in ("tramits", "mcp"):
-        return mode, f"Forçat manualment a mode={mode}"
-    folded = fold(message)
-    m = LIVE_MCP_RE.search(folded)
-    if m:
-        return "mcp", f"Paraula clau de dades en viu detectada («{m.group(0)}»)"
-    if "fiscal" not in folded and journey_match(message):
-        return "journey", "Coincideix amb un fet vital multi-administració (data/fets-vitals.json)"
-    return "tramits", "Consulta de tràmit / atenció ciutadana → Motor 012 (ft-7b)"
+        return route, f"Mode manual: {mode}"
+    return route, {
+        "housing": "Convocatòries d’habitatge protegit a les fonts oficials",
+        "mcp": "Consulta a eines públiques del MCP",
+        "journey": "Pla de fet vital amb diverses administracions",
+        "tramits": "Motor de conversa amb catàleg i fonts oficials",
+    }[route]
 
 
 def _run_journey_traced(message: str, emit) -> dict:
@@ -238,27 +238,12 @@ def _run_tramits_traced(sess: Session, message: str, emit) -> dict:
         return result
 
     emit({"type": "stage", "node": "crisis", "status": "done", "ms": 0, "detail": "OK · cap alerta de crisi"})
-    emit({"type": "stage", "node": "retriever", "status": "active",
-          "detail": f"BM25 + {eng.retriever.embedder} (RRF) sobre {len(eng.by_id)} fitxes..."})
-
-    # Stream text while Engine.turn executes (also handles municipal fast-path if present in engine)
-    first_chunk_seen = False
-
-    def on_text(delta: str):
-        nonlocal first_chunk_seen
-        if not first_chunk_seen:
-            first_chunk_seen = True
-            emit({"type": "stage", "node": "llm", "status": "active",
-                  "detail": f"Streaming resposta des de {eng.llm.name}..."})
-        emit({"type": "text", "delta": delta})
-
-    result = eng.turn(sess, message, on_text=on_text)
+    result = eng.turn(sess, message, on_text=lambda delta: emit({"type": "text", "delta": delta}))
     timings = result.get("timings") or {}
 
     # Check if Engine took the municipal fast-path
     if result.get("route") == "municipal":
         ms = timings.get("total_ms", 0)
-        emit({"type": "stage", "node": "retriever", "status": "skipped", "detail": "Saltat (ruta municipal directa)"})
         emit({"type": "stage", "node": "municipal", "status": "done", "ms": ms,
               "detail": f"{(result.get('card') or {}).get('titol', 'Servei municipal')}"})
         emit({"type": "stage", "node": "output", "status": "done", "ms": ms, "detail": "Enllaç municipal directe"})
@@ -278,13 +263,14 @@ def _run_tramits_traced(sess: Session, message: str, emit) -> dict:
     ret_ids = result.get("retrieval") or []
     candidates_detail = []
     for idx, fid in enumerate(cand_ids):
-        f = eng.by_id.get(fid, {})
+        f = eng.by_id.get(fid) or (result.get("candidate_pages") or {}).get(fid, {})
         candidates_detail.append({
             "label": f"T{idx + 1}",
             "id": fid,
             "titol": f.get("titol", ""),
             "kind": f.get("kind", "tramit"),
-            "administracio": f.get("administracio", "Generalitat de Catalunya"),
+            "administracio": f.get("administracio") or ("Web oficial" if f.get("kind") == "pagina" else "Generalitat de Catalunya"),
+            "url": f.get("url"),
             "selected": fid == result.get("fitxa"),
             "from_active": fid == prev_active,
             "in_raw_hits": fid in ret_ids,
@@ -295,14 +281,20 @@ def _run_tramits_traced(sess: Session, message: str, emit) -> dict:
     total_ms = timings.get("total_ms", 0)
     ttfs_ms = timings.get("first_sentence_ms", total_ms)
     ttft_ms = timings.get("first_token_ms", ttfs_ms)
-    llm_ms = max(0, total_ms - ret_ms)
+    planning_ms = timings.get("planning_ms", 0)
+    llm_ms = timings.get("answer_ms", 0)
+    validation_ms = timings.get("validation_ms", 0)
+    catalogue = f"BM25 + {eng.retriever.embedder}" if eng.retriever.embedder else "BM25"
 
+    emit({"type": "stage", "node": "planner", "status": "done", "ms": planning_ms,
+          "detail": f"{eng.planner.name} · {result.get('relacio')} · {result.get('search_query')}"})
     emit({"type": "stage", "node": "retriever", "status": "done", "ms": ret_ms,
-          "detail": f"{len(candidates_detail)} candidates (BM25 + {eng.retriever.embedder})"})
+          "detail": f"{len(candidates_detail)} fonts · catàleg {catalogue} · web oficial si escau"})
     emit({"type": "stage", "node": "llm", "status": "done", "ms": llm_ms,
           "detail": f"{eng.llm.name} · accio={result.get('accio')} · pas={result.get('pas')}"})
-    emit({"type": "stage", "node": "verify", "status": "done", "ms": 0,
-          "detail": "Xifres verificades · enllaços del catàleg" if result.get("verified") else "Fallback segur aplicat (xifra no verificada)"})
+    emit({"type": "stage", "node": "verify", "status": "done", "ms": validation_ms,
+          "detail": "Comprovació de l’encaix i de les xifres; resposta o font d’orientació"
+                    if result.get("verified") else "Resposta substituïda per una comprovació de xifres"})
     emit({"type": "stage", "node": "output", "status": "done", "ms": total_ms,
           "detail": f"TTFS {ttfs_ms} ms · Total {total_ms} ms"})
 
@@ -315,6 +307,9 @@ def _run_tramits_traced(sess: Session, message: str, emit) -> dict:
         "catalog_size": len(eng.by_id),
         "candidates": candidates_detail,
         "prompt_chars": result.get("prompt_chars"),
+        "search_query": result.get("search_query"),
+        "continuity": result.get("relacio"),
+        "planner": eng.planner.name,
         "schema_enums": {
             "accio": ACTIONS,
             "fitxa": labels + ["cap"],
@@ -325,7 +320,9 @@ def _run_tramits_traced(sess: Session, message: str, emit) -> dict:
         "municipi_detected": auth.get("municipi") if auth else None,
         "authority": auth,
         "timings": {
+            "planning_ms": planning_ms,
             "retrieval_ms": ret_ms,
+            "validation_ms": validation_ms,
             "first_token_ms": ttft_ms,
             "first_sentence_ms": ttfs_ms,
             "llm_ms": llm_ms,
@@ -353,6 +350,7 @@ def health():
     return {
         "ok": True,
         "llm": eng.llm.name,
+        "planner": eng.planner.name,
         "mcp_llm": os.environ.get("GENCAT_MCP_LLM") or eng.llm.name,
         "embedder": eng.retriever.embedder,
         "catalog_size": len(eng.by_id),
@@ -385,6 +383,14 @@ def inspect_stream(req: InspectRequest):
                 result = _run_journey_traced(req.message, emit)
             elif route == "mcp":
                 result = asyncio.run(_run_mcp_traced(req.message, mcp_hist, emit))
+            elif route == "housing":
+                result = _run_housing_turn(req.message)
+                ms = result["timings"]["total_ms"]
+                result["trace"] = {"route": "housing", "card": result.get("card")}
+                emit({"type": "text", "delta": result["text"]})
+                emit({"type": "stage", "node": "housing", "status": "done", "ms": ms,
+                      "detail": "Registre HPO i fonts locals disponibles"})
+                emit({"type": "stage", "node": "output", "status": "done", "ms": ms})
             else:
                 result = _run_tramits_traced(sess, req.message, emit)
             result.setdefault("trace", {})["route_reason"] = reason

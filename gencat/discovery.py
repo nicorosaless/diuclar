@@ -262,10 +262,10 @@ def _plain(value):
     return " ".join(BeautifulSoup(value or "", "html.parser").get_text(" ", strip=True).split())
 
 
-def search_web(q):
+def search_web(q, *, timeout=7):
     """Return only public-index results with terms from the query in their titles."""
     short_query = " ".join(token for token in re.findall(r"[^\W_]+", q) if keywords(token))
-    _, _, content = _download(WEB_SEARCH, params={"q": short_query or q, "num": 20}, max_bytes=400_000)
+    _, _, content = _download(WEB_SEARCH, params={"q": short_query or q, "num": 20}, max_bytes=400_000, timeout=timeout)
     root = ElementTree.fromstring(content)
     if root.tag != "GSP":
         raise ValueError("Format inesperat del cercador de Gencat.")

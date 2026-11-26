@@ -372,7 +372,7 @@
       <div class="metric">
         <div class="label">Verificació</div>
         <div class="val" id="m-ver">—</div>
-        <div class="sub" id="m-ver-sub">0 links inventats</div>
+        <div class="sub" id="m-ver-sub">encaix i xifres</div>
       </div>
     </div>
 
@@ -382,7 +382,7 @@
         <span id="route-reason" style="font-family:var(--mono);color:var(--accent)">esperant consulta…</span>
       </div>
       <div class="graph-wrap">
-        <svg class="arch" viewBox="0 0 920 315" xmlns="http://www.w3.org/2000/svg">
+        <svg class="arch" viewBox="0 0 1120 315" xmlns="http://www.w3.org/2000/svg">
           <!-- Edges -->
           <path id="e-in-router" class="edge" d="M 130 155 L 175 155" />
 
@@ -393,19 +393,20 @@
           <path id="e-r-ret" class="edge" d="M 295 155 C 325 155, 325 250, 360 250" />
 
           <!-- Crisis -> Municipal fast-path / Output -->
-          <path id="e-crisis-out" class="edge" d="M 525 38 C 740 38, 740 155, 780 155" />
-          <path id="e-journey-out" class="edge" d="M 525 102 C 725 102, 735 155, 780 155" />
-          <path id="e-mcp-out" class="edge" d="M 525 166 L 780 155" />
+          <path id="e-crisis-out" class="edge" d="M 525 38 C 900 38, 930 155, 980 155" />
+          <path id="e-journey-out" class="edge" d="M 525 102 C 880 102, 925 155, 980 155" />
+          <path id="e-mcp-out" class="edge" d="M 525 166 L 980 155" />
 
-          <!-- Tramits pipeline: Retriever -> LLM -> Verify -> Output -->
-          <path id="e-ret-llm" class="edge" d="M 525 250 L 560 250" />
-          <path id="e-llm-ver" class="edge" d="M 725 250 C 755 250, 755 155, 780 155" />
+          <!-- Tràmits pipeline -->
+          <path id="e-plan-ret" class="edge" d="M 525 250 L 560 250" />
+          <path id="e-ret-llm" class="edge" d="M 725 250 L 760 250" />
+          <path id="e-llm-ver" class="edge" d="M 925 250 C 955 250, 955 155, 980 155" />
 
           <!-- Nodes -->
           <g class="node" id="n-input" transform="translate(10, 128)">
             <rect width="120" height="54" />
             <text class="ntitle" x="12" y="22">Ciutadà</text>
-            <text class="nsub" x="12" y="38">text / veu STS</text>
+            <text class="nsub" x="12" y="38">consulta de text</text>
           </g>
 
           <g class="node" id="n-router" transform="translate(175, 128)">
@@ -433,31 +434,38 @@
           <!-- Branch 3: MCP -->
           <g class="node" id="n-mcp" transform="translate(360, 140)">
             <rect width="165" height="52" />
-            <text class="ntitle" x="12" y="21">Gencat MCP (~66)</text>
-            <text class="nsub" x="12" y="37" id="sub-mcp">base-7b + APIs vives</text>
+            <text class="ntitle" x="12" y="21">Gencat MCP</text>
+            <text class="nsub" x="12" y="37" id="sub-mcp">eines i fonts públiques</text>
             <text class="nms" x="122" y="21" id="ms-mcp"></text>
           </g>
 
-          <!-- Branch 4: Tramits (Retriever -> Salamandra ft-7b) -->
-          <g class="node" id="n-retriever" transform="translate(360, 222)">
+          <!-- Branch 4: conversational retrieval -->
+          <g class="node" id="n-planner" transform="translate(360, 222)">
+            <rect width="165" height="56" />
+            <text class="ntitle" x="12" y="22">Planificador</text>
+            <text class="nsub" x="12" y="38">context i cerca</text>
+            <text class="nms" x="118" y="22" id="ms-planner"></text>
+          </g>
+
+          <g class="node" id="n-retriever" transform="translate(560, 222)">
             <rect width="165" height="56" />
             <text class="ntitle" x="12" y="22">Retriever Híbrid</text>
-            <text class="nsub" x="12" y="38" id="sub-retriever">BM25 + bge-m3 (RRF)</text>
+            <text class="nsub" x="12" y="38" id="sub-retriever">BM25 + dens + web</text>
             <text class="nms" x="118" y="22" id="ms-retriever"></text>
           </g>
 
-          <g class="node" id="n-llm" transform="translate(560, 222)">
+          <g class="node" id="n-llm" transform="translate(760, 222)">
             <rect width="165" height="56" />
-            <text class="ntitle" x="12" y="22">Salamandra ft-7b</text>
-            <text class="nsub" x="12" y="38" id="sub-llm">JSON Schema enums</text>
+            <text class="ntitle" x="12" y="22">Resposta LLM</text>
+            <text class="nsub" x="12" y="38" id="sub-llm">JSON amb fonts</text>
             <text class="nms" x="118" y="22" id="ms-llm"></text>
           </g>
 
           <!-- Output / Verify -->
-          <g class="node" id="n-output" transform="translate(780, 124)">
+          <g class="node" id="n-output" transform="translate(980, 124)">
             <rect width="130" height="62" />
             <text class="ntitle" x="12" y="22">Verificació</text>
-            <text class="nsub" x="12" y="38" id="sub-output">xifres + fitxa</text>
+            <text class="nsub" x="12" y="38" id="sub-output">abast, font i resposta</text>
             <text class="nms" x="12" y="53" id="ms-output"></text>
           </g>
         </svg>
@@ -538,13 +546,13 @@ $("form").addEventListener("submit", (e) => {
   if (q) sendQuery(q);
 });
 
-const ALL_NODES = ["n-input", "n-router", "n-crisis", "n-journey", "n-mcp", "n-retriever", "n-llm", "n-output"];
-const ALL_EDGES = ["e-in-router", "e-r-crisis", "e-r-journey", "e-r-mcp", "e-r-ret", "e-crisis-out", "e-journey-out", "e-mcp-out", "e-ret-llm", "e-llm-ver"];
+const ALL_NODES = ["n-input", "n-router", "n-crisis", "n-journey", "n-mcp", "n-planner", "n-retriever", "n-llm", "n-output"];
+const ALL_EDGES = ["e-in-router", "e-r-crisis", "e-r-journey", "e-r-mcp", "e-r-ret", "e-crisis-out", "e-journey-out", "e-mcp-out", "e-plan-ret", "e-ret-llm", "e-llm-ver"];
 
 function resetGraph() {
   ALL_NODES.forEach((id) => $(id).setAttribute("class", "node"));
   ALL_EDGES.forEach((id) => $(id).setAttribute("class", "edge"));
-  ["ms-crisis", "ms-journey", "ms-mcp", "ms-retriever", "ms-llm", "ms-output"].forEach((id) => $(id).textContent = "");
+  ["ms-crisis", "ms-journey", "ms-mcp", "ms-planner", "ms-retriever", "ms-llm", "ms-output"].forEach((id) => $(id).textContent = "");
   $("title-journey").textContent = "Fet Vital / Municat";
   $("sub-journey").textContent = "multi-admin · seu-e";
   $("timeline").innerHTML = "";
@@ -653,7 +661,7 @@ function handleEvent(ev, bot, getStreamed, setStreamed) {
       $("n-router").classList.add("done-accent");
       $("route-reason").textContent = ev.detail;
       addTimeline("router", ev.detail, ev.ms);
-      if (ev.route === "journey") $("e-r-journey").classList.add("lit-green");
+      if (ev.route === "journey" || ev.route === "housing") $("e-r-journey").classList.add("lit-green");
       if (ev.route === "mcp") $("e-r-mcp").classList.add("lit-purple");
       if (ev.route === "tramits") {
         $("e-r-crisis").classList.add("lit");
@@ -673,8 +681,11 @@ function handleEvent(ev, bot, getStreamed, setStreamed) {
         }
         addTimeline("crisis", ev.detail, ev.ms);
       }
-    } else if (ev.node === "journey" || ev.node === "municipal") {
-      if (ev.node === "municipal") {
+    } else if (["journey", "municipal", "housing"].includes(ev.node)) {
+      if (ev.node === "housing") {
+        $("title-journey").textContent = "Habitatge protegit";
+        $("sub-journey").textContent = "registre HPO i municipi";
+      } else if (ev.node === "municipal") {
         $("title-journey").textContent = "Municipal directe";
         $("sub-journey").textContent = "Municat / seu-e.cat";
         $("e-r-journey").setAttribute("class", "edge lit-amber");
@@ -697,6 +708,11 @@ function handleEvent(ev, bot, getStreamed, setStreamed) {
         $("e-mcp-out").setAttribute("class", "edge lit-purple");
         addTimeline("mcp", ev.detail, ev.ms);
       }
+    } else if (ev.node === "planner") {
+      $("n-planner").classList.add("done-accent");
+      $("ms-planner").textContent = (ev.ms ?? 0) + "ms";
+      $("e-plan-ret").classList.add("lit");
+      addTimeline("planificador", ev.detail, ev.ms);
     } else if (ev.node === "retriever") {
       if (ev.status === "active") $("n-retriever").classList.add("active");
       else if (ev.status === "done") {
@@ -735,7 +751,7 @@ function handleEvent(ev, bot, getStreamed, setStreamed) {
     if (ev.card && (ev.card.url || (ev.card.sources && ev.card.sources.length))) {
       const c = document.createElement("div");
       c.className = "card-mini";
-      const url = ev.card.url || ev.card.sources[0];
+      const url = ev.card.url_tramitar || ev.card.url_estat || ev.card.url || ev.card.sources[0];
       c.innerHTML = `<div class="ctitle">${escapeHtml(ev.card.titol || "Fitxa oficial")}</div><a href="${escapeHtml(url)}" target="_blank">${escapeHtml(url)} ↗</a>`;
       bot.wrap.appendChild(c);
     }
@@ -743,9 +759,9 @@ function handleEvent(ev, bot, getStreamed, setStreamed) {
 
     // Dim unused branches
     if (route === "crisis") dimUnused(["n-input", "n-router", "n-crisis", "n-output"]);
-    else if (route === "journey" || route === "municipal") dimUnused(["n-input", "n-router", "n-journey", "n-output"]);
+    else if (["journey", "municipal", "housing"].includes(route)) dimUnused(["n-input", "n-router", "n-journey", "n-output"]);
     else if (route === "mcp") dimUnused(["n-input", "n-router", "n-mcp", "n-output"]);
-    else dimUnused(["n-input", "n-router", "n-crisis", "n-retriever", "n-llm", "n-output"]);
+    else dimUnused(["n-input", "n-router", "n-crisis", "n-planner", "n-retriever", "n-llm", "n-output"]);
 
     // Metrics
     const t = ev.timings || {};
@@ -761,7 +777,7 @@ function handleEvent(ev, bot, getStreamed, setStreamed) {
     $("m-total").textContent = total + " ms";
     $("m-route-sub").textContent = `ruta: ${route}`;
     $("m-ver").textContent = ev.verified ? "OK ✓" : "FALLBACK";
-    $("m-ver-sub").textContent = ev.verified ? "xifres i enllaços oficials" : "xifra no verificada → fallback";
+    $("m-ver-sub").textContent = ev.verified ? "sense incidència de xifres" : "xifra no verificada → fallback";
 
     // Session state
     const sa = ev.trace?.session_after;
@@ -783,7 +799,7 @@ function renderDetails(ev) {
   $("prompt-chars").textContent = tr.prompt_chars ? `prompt: ${tr.prompt_chars} chars` : "";
 
   if (tr.candidates && tr.candidates.length) {
-    $("cand-count").textContent = `${tr.candidates.length} / ${tr.catalog_size} fitxes`;
+    $("cand-count").textContent = `${tr.candidates.length} fonts · catàleg: ${tr.catalog_size}`;
     tr.candidates.forEach((c) => {
       const div = document.createElement("div");
       div.className = "cand" + (c.selected ? " selected" : "");
@@ -828,6 +844,9 @@ function renderDetails(ev) {
   } else if (tr.route === "crisis") {
     $("cand-count").textContent = "0 ms guardrail";
     body.innerHTML = `<div class="cand selected"><div class="clabel">SOS</div><div><div class="ctit">Telèfon d'emergència ${escapeHtml(tr.crisis_phone)}</div><div class="csub">Aturat abans del retriever i del LLM</div></div><span class="tag-sm win">0 ms</span></div>`;
+  } else if (tr.route === "housing" && tr.card) {
+    $("cand-count").textContent = "Fonts d’habitatge";
+    body.textContent = tr.card.titol || "Habitatge protegit";
   } else if (tr.route === "municipal") {
     $("cand-count").textContent = "Municat / seu-e";
     body.innerHTML = `<div class="cand selected"><div class="clabel">AJT</div><div><div class="ctit">${escapeHtml(tr.card?.titol || "Servei municipal")}</div><div class="csub">${escapeHtml(tr.card?.url || "")}</div></div><span class="tag-sm win">DIRECTE</span></div>`;
@@ -846,6 +865,9 @@ function renderDetails(ev) {
     verified: ev.verified,
     raw_llm_json: tr.raw_decision || null,
     schema_enums: tr.schema_enums || null,
+    search_query: tr.search_query || null,
+    continuity: tr.continuity || null,
+    timings: tr.timings || ev.timings,
     municipi_detected: tr.municipi_detected || tr.municipi || null,
     last_tool: tr.last_tool || null,
     card: ev.card || null,
