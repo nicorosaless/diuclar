@@ -64,7 +64,7 @@ Lo que sacamos de aquí:
 
 ### F1 · MCP del teléfono (Àlex)
 
-`gencat/telefon_mcp.py` reutiliza las funciones de `mcp_server.py`. El contrato se reescribe en [mcp.md](mcp.md) para Python.
+`gencat/telefon_mcp.py` reutiliza las funciones de `mcp_server.py`. El contrato está en [mcp.md](mcp.md).
 
 - **Herramientas (≤10, menos de 4k tokens de esquema en total):**
   - `buscar_tramit`.
@@ -77,7 +77,7 @@ Lo que sacamos de aquí:
   - `derivar_a_huma`.
 - **Estado:** `POST /mcp/:session`, `/admin/:session/reset|state|log` con token, SSE `/events/:session` y fixtures.
 - **Respuestas:** cada una lleva `simulat:true` y `canal_real`.
-- **Contrato:** `schemas.json` congelado. El benchmark y el agente dependen de él.
+- **Contrato:** `gencat/telefon_schemas.json` congelado (ver [mcp.md](mcp.md)). El benchmark y el agente dependen de él.
 - **Arreglos en su código:**
   - Arreglar el evaluador para que una aclaración permitida no falle por falta de ficha, y volver a puntuar las 10 ejecuciones.
   - Encontrar por qué la web pregunta tanto: comparar con el motor directo con el mismo modelo y, si es el planificador, desactivarlo o dejarlo solo para seguimientos.

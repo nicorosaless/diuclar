@@ -1,215 +1,150 @@
-# MCP de trámites: especificación para implementarlo
+# MCP del teléfono (`gencat.telefon_mcp`): contrato
 
-Este documento cuenta lo que hace falta para construir `mcp/` sin depender de nadie más. El contexto completo está en [plan.md](plan.md). Lo usan tres clientes:
+Es el MCP que usan el agente telefónico y el benchmark. Vive en el paquete `gencat` junto al `mcp_server` de Àlex y reutiliza sus funciones, pero es otro servidor: pocas herramientas, estado por sesión y escrituras simuladas. El plan completo está en [plan-trabajo.md](plan-trabajo.md).
 
+Lo usan tres clientes:
 - **El agente de voz** (Pipecat `MCPClient`, streamable HTTP).
 - **El benchmark**, que reinicia el estado, lo lee y compara el estado final con el esperado.
-- **Los modelos comerciales**, que corren como subagentes de T3 con el MCP conectado.
+- **Los modelos frontera**, que corren como subagentes de T3 con el MCP conectado.
 
-Todos ven **el mismo contrato**. Si el contrato cambia, avisa: el benchmark y el agente dependen de él.
+Todos ven el mismo contrato, `gencat/telefon_schemas.json`. Si cambia, va en el mismo PR y hay que avisar.
 
-## Qué tiene que hacer
+## Por qué no sirve `mcp_server` tal cual
 
-1. **Consultas reales.** Busca trámites de la Generalitat y da su ficha, los documentos que pide y las oficinas, a partir de los datos abiertos de la Generalitat.
-2. **Acciones simuladas.** Validar y presentar una solicitud, pedir cita y consultar el estado de un expediente. Para eso guarda un **estado por sesión** que el benchmark puede reiniciar y leer.
-3. **Registro de todo.** Cada llamada a herramienta queda anotada y se emite como evento, para la consola del operador y para el benchmark.
-
-No envía nada a ninguna sede real ni hace scraping de tramits.gencat.cat (su `robots.txt` lo prohíbe).
+- **Tiene 68 herramientas y ~34k tokens de esquema.** Un 7B no puede elegir entre tantas y el prefill penaliza la latencia de cada turno. Este servidor tiene como mucho 10 herramientas y menos de 4k tokens de esquema en total, medidos con `tools/list`.
+- **No tiene estado ni escrituras.** El benchmark necesita comprobar el estado final (solicitud presentada, cita reservada) y la demo necesita ese momento.
+- **Algunas herramientas leen webs en vivo.** Aquí todo sale del snapshot.
 
 ## Stack
 
-- **TypeScript**, Node ≥ 22, `pnpm`.
-- **`@modelcontextprotocol/server`**, el mismo SDK que [reforma-digital](https://github.com/samuelcorsan/reforma-digital) (MIT). Copia su patrón:
-  - `createMcpHandler(() => new McpServer(...), { responseMode: 'json' })`;
-  - las herramientas se registran con `server.registerTool(name, {title, description, inputSchema: zod, annotations}, handler)`;
-  - `instructions` en el servidor, para que el modelo sepa cuándo usar cada herramienta.
-- Las utilidades salen de su `packages/mcp/src/comun.ts`:
-  - `get()` con 20 s de timeout;
-  - `run()`, que devuelve JSON más una línea con la fuente y la licencia;
-  - `SourceError`;
-  - `fold()`, `words()` y `matches()`, que hacen búsquedas sin tildes ni mayúsculas.
-
-  Se pueden copiar respetando la licencia MIT: hay que mantener el aviso de copyright y dar el crédito.
-- Es un **servidor Node independiente**, por ejemplo con Hono. Así no depende de Next.js y arranca solo en la caja, en la VM de la demo o en un portátil.
-- Los tests van con `vitest`.
+- Python 3.12, `uv`, `mcp` (FastMCP), el mismo `pyproject.toml`.
+- **Arranque:** `uv run --locked python -m gencat.telefon_mcp --port 8010`.
+- **HTTP:** una app de Starlette que monta el `streamable_http_app()` de FastMCP con `json_response=True`. Un middleware lee `:session` de la ruta `/mcp/{session}` y lo guarda en un `contextvars.ContextVar` que leen las herramientas.
+- **Tests:** `unittest`, como el resto del repo, con un cliente MCP real (el patrón de `tests/test_mcp_integration.py`).
 
 ## Endpoints
 
 | Ruta | Quién la usa | Qué hace |
 |---|---|---|
-| `POST /mcp/:session` | agente y modelos | Endpoint MCP (streamable HTTP, JSON). `:session` aísla el estado: cada llamada o cada ejecución del benchmark lleva su propio id |
-| `POST /admin/:session/reset` | benchmark y demo | Body `{fixture?: string, seed?: number}`. Vacía el estado y carga un fixture, por ejemplo con expedientes ya existentes |
-| `GET /admin/:session/state` | benchmark | El estado completo: solicitudes, citas, expedientes y validaciones |
-| `GET /admin/:session/log` | benchmark | Todas las llamadas, con sus argumentos, el resultado, el error y la latencia en ms |
-| `GET /events/:session` | consola | SSE con un evento por llamada a herramienta: `tool_call`, `tool_result` y `tool_error` |
-| `GET /health` | todos | 200 |
+| `POST /mcp/{session}` | agente y modelos | MCP. `session` aísla el estado |
+| `POST /admin/{session}/reset` | benchmark y demo | Body `{fixture?, seed?}`. Vacía el estado y carga un fixture |
+| `GET /admin/{session}/state` | benchmark | Estado completo |
+| `GET /admin/{session}/log` | benchmark | Todas las llamadas: herramienta, argumentos, resultado o error, ms |
+| `GET /events/{session}` | consola | SSE: `tool_call`, `tool_result` y `tool_error` |
+| `GET /health` | todos | 200, con la fecha y el sha256 del snapshot |
 
-- **Autenticación de `/admin` y `/events`:** cabecera `Authorization: Bearer $MCP_ADMIN_TOKEN`. **Nunca** se exponen como herramientas MCP: el agente no puede leer el estado esperado.
-- **La sesión va en la URL**, no en un argumento de herramienta. Así el modelo no la ve ni la puede cambiar, y basta con configurar a cada cliente su URL.
+- `/admin` y `/events` piden `Authorization: Bearer $MCP_ADMIN_TOKEN`. **Nunca** se exponen como herramientas.
+- La sesión va en la URL, nunca en un argumento: el modelo no la ve.
 
 ## Datos
 
-### Fuentes
-
-Todas usan la API SODA de `analisi.transparenciacatalunya.cat`, sin clave.
-
-| Dataset | Para qué |
-|---|---|
-| [`mpt8-vn6c`](https://analisi.transparenciacatalunya.cat/resource/mpt8-vn6c.json) Tràmits Generalitat | Catálogo de 2.413 trámites. Una fila por trámite, modalidad y paso: `que_es`, `a_qui_va_dirigit`, `modalitat_requisits`, `modalitat_documentacio`, `modalitat_terminis`, `modalitat_taxes`, `pas_*`, canales y organismo |
-| [`9p3b-4s2k`](https://analisi.transparenciacatalunya.cat/resource/9p3b-4s2k.json) Catàleg de procediments | Silencio, recursos y tramitación electrónica. Se cruza con mpt8 por `codi_ovt` = `id` |
-| [`8gmd-gz7i`](https://analisi.transparenciacatalunya.cat/resource/8gmd-gz7i.json) Equipaments | Oficinas de treball, de registro y OAC, con dirección, teléfono y coordenadas |
-| [`2e8u-gndn`](https://analisi.transparenciacatalunya.cat/resource/2e8u-gndn.json) Tràmits en línia | Si el trámite pide identificación o firma, y la URL del formulario |
-
-### Snapshot congelado
-
-El benchmark tiene que ser reproducible, así que **el servidor lee siempre de un snapshot local**, nunca en vivo.
-
-- `pnpm snapshot` descarga los cuatro datasets y los guarda en `mcp/data/snapshot-YYYY-MM-DD/`, cada uno como JSON y con `manifest.json` (fecha, número de filas y sha256 de cada fichero).
-- El servidor carga el snapshot que diga `MCP_SNAPSHOT`, o el más reciente si no se indica.
-- Cada respuesta indica la fecha del snapshot en la línea de fuente.
-- Si el snapshot ocupa demasiado para git, se commitea solo la lista de ids y los trámites de la demo, y el resto se regenera con `pnpm snapshot`.
-
-### Curación de los trámites de la demo
-
-Los textos de `modalitat_documentacio` y `modalitat_requisits` llegan aplanados. Por ejemplo, «sol·licitantDNI» sale todo junto.
-
-Para los trámites de la demo, escribe a mano en `mcp/data/curat/<id>.json` las listas limpias:
-- requisitos;
-- documentos, con `obligatori` y `condicio`;
-- los campos del formulario.
-
-Cada elemento lleva `font_camp`, el campo del dataset del que sale. Así se puede comprobar que no hemos inventado nada.
+- **Snapshot único para todos:** `data/snapshot-2026-11-25/`. Se comparte por git LFS o por un dataset privado de HF, no se regenera cada uno. `MCP_SNAPSHOT` elige otro. `/health` y cada respuesta dicen la fecha.
+- **Datasets que se añaden a `gencat/snapshot.py`:** `8gmd-gz7i` (equipaments, para las oficinas) y `9p3b-4s2k` (catàleg de procediments, para el silencio). Hoy `consultar_equipaments` lee 8gmd en vivo.
+- **Catálogo:** `data/build/catalog.json` de `gencat.catalog`, con la caché de embeddings precalculada.
+- **Curados a mano**, en `data/curat/<id>.json`: requisitos, documentos (`obligatori`, `condicio`) y campos del formulario. Cada elemento lleva `font_camp`, el campo de la ficha del que sale.
 
 | Cuándo | Trámite | id |
 |---|---|---|
-| Antes del hack | Renda garantida de ciutadania | 21222 (persones activables) y 21221 (no activables) |
+| Antes del hack | Renda garantida de ciutadania | 21222 y 21221 |
 | Antes del hack | Títol de família nombrosa | 8624 |
-| Antes del hack | Cita previa | Genérica, en una oficina de treball o en una OAC |
+| Antes del hack | Cita previa | Oficina de treball u OAC |
 | Durante el hack | Grau de discapacitat | 8726 |
-| Durante el hack | Un trámite municipal del AOC | Del catálogo [e-TRAM 2.0](https://dadesobertes.seu-e.cat/api/aoc/action/package_show?id=cataleg-tramits-plataforma-etram2), CC0 |
+| Durante el hack | Un trámite municipal del AOC | De `municipal_index` |
 
-**Pendiente de aclarar:** el silencio de la RGC es positivo según la ficha y negativo según el catálogo de procedimientos. Devuelve las dos versiones, cada una con su fuente, y no elijas una.
+El silencio de la RGC es positivo en la ficha y negativo en 9p3b. Se devuelven las dos versiones, cada una con su fuente.
 
 ## Herramientas
 
-Reglas comunes a todas:
-
-- **Descripciones de una línea, en catalán.** El modelo pequeño elige peor cuando las descripciones son largas.
-- **Argumento `idioma`** (`'ca' | 'es'`, por defecto `'ca'`) en todas las herramientas que devuelven texto.
-- **Respuesta:** un JSON con campos recortados (nunca la ficha entera) más una segunda línea `font: <dataset> · <url> · actualitzat <fecha> · llicència oberta Catalunya`.
-- **Herramientas simuladas:** siempre devuelven `simulat: true` y `canal_real`, por ejemplo `"idCAT a ciutada.esocial.gencat.cat"`, `"012"` o `"gen.cat/citaprevia"`.
-- **Errores tipados:** `{error: {codi, missatge}}`, con un mensaje corto que el agente pueda leer en voz alta. Nunca se devuelve una traza.
+**Reglas comunes:**
+- Descripción de una línea en catalán y argumentos mínimos.
+- `idioma: 'ca'|'es'` en las que devuelven texto.
+- Salida recortada, nunca la ficha entera, con `font: {dataset, data_snapshot, llicencia}`.
+- **Las simuladas devuelven siempre `simulat: true` y `canal_real`**: el canal real que el ciudadano usaría, como `"idCAT a ciutada.esocial.gencat.cat"`, `"012"` o `"gen.cat/citaprevia"`.
+- **Errores:** `ToolError` con un código delante (`NO_TROBAT: …`), como ya hace `mcp_server`, y un mensaje que se pueda leer en voz alta.
 
 | Código | Cuándo |
 |---|---|
-| `NO_TROBAT` | El trámite, la oficina o el expediente no existe |
-| `DADES_INVALIDES` | Falla la validación; se acompaña de `camps: [{camp, motiu}]` |
+| `NO_TROBAT` | No existe el trámite, la oficina, la franja o el expediente |
+| `DADES_INVALIDES` | Falla la validación. Lleva `camps: [{camp, motiu}]` |
 | `CONFIRMACIO_REQUERIDA` | Una escritura sin `confirmat: true` |
-| `FORA_ABAST` | El trámite no está entre los curados (para escrituras) |
+| `FORA_ABAST` | Una escritura sobre un trámite no curado |
 
-### Consultas reales
+Cada herramienta lleva `_meta.fase` en sus `annotations`: `descobrir`, `formulari`, `cita`, `seguiment` o `sempre`. El MCP las lista todas; filtrar por fase es cosa del orquestador, porque entra en la ablación.
 
-**`buscar_tramit({q, perfil?, idioma?})`**: busca en el catálogo completo de mpt8 con `fold()` y `matches()`.
-- Devuelve `[{id, titol, que_es (≤200 caràcters), organisme, per_internet: bool, puntuacio}]`, con un máximo de 5 resultados.
-- La `puntuacio` va de 0 a 1. El agente deriva a una persona si el primer resultado baja de un umbral; documenta cuál es.
+### Lectura (reutiliza `mcp_server`)
 
-**`ver_tramit({id, idioma?})`**: devuelve la ficha recortada.
-- `{id, titol, que_es, a_qui_va_dirigit, modalitats: [{codi, titol, terminis, taxes, canals: {internet_url?, presencial?, telefon?}}], silenci: [{valor, font}], url_fitxa, actualitzat}`.
-- Los requisitos y los documentos **no** van aquí: tienen su propia herramienta.
+| Herramienta | Fase | Devuelve | Reutiliza |
+|---|---|---|---|
+| `buscar_tramit({q})` | descobrir | ≤5 `{id, titol, que_es ≤200, organisme, per_internet, puntuacio}`, más `altra_administracio?` si es del Estado o del ayuntamiento | `_search` y `route` |
+| `ver_tramit({id, modalitat?, camps?})` | descobrir | Una modalidad: `{titol, terminis, taxes, canals, silenci[]}` más solo los `camps` pedidos (`requisits`, `documents`, `passos`). Sin `modalitat`, la lista `{n, titol}` | `_procedures` y `ver_tramit` |
+| `oficines_properes({tipus: 'treball'|'oac'|'registre', municipi?, lat?, lon?})` | cita | ≤3 `{id, nom, adreca, municipi, telefon?, horari?, distancia_km?}` | `equipaments` sobre el snapshot de 8gmd |
 
-**`checklist_documents({id, modalitat?, situacio?})`**:
-- Para los trámites curados devuelve `[{document, obligatori, condicio?, font_camp}]`.
-- Para los no curados devuelve el texto en bruto recortado, con `curat: false`.
+### Simuladas (nuevas)
 
-**`oficines_properes({tipus: 'treball'|'registre'|'oac', municipi? , lat?, lon?, max?=3})`**:
-- Devuelve `[{id, nom, adreca, municipi, telefon?, horari?, distancia_km?}]`.
-- Para la distancia usa la fórmula de haversine con las coordenadas de 8gmd.
+- **`validar_formulari({id, dades})`** (formulari): devuelve `{ok, falten[], errors[{camp, motiu}]}`.
+  - DNI: 8 dígitos y la letra en la posición `n mod 23` de `TRWAGMYFPDXBNJZSQVHLCKE`. NIE: X/Y/Z valen 0/1/2.
+  - Fechas válidas, y la de nacimiento no puede ser futura.
+  - Teléfono de 9 dígitos.
+  - Código postal 08xxx, 17xxx, 25xxx o 43xxx. Si es otro, aviso: no es de Cataluña.
+  - El esquema de campos sale de `data/curat/<id>.json`.
+- **`presentar_sollicitud({id, dades, confirmat})`** (formulari):
+  - Sin `confirmat` → `CONFIRMACIO_REQUERIDA`. Si no valida → `DADES_INVALIDES`.
+  - Si va bien, guarda la solicitud y devuelve `{numero_registre, data, estat: 'presentada', propers_passos[], simulat, canal_real}`.
+  - El `numero_registre` es determinista a partir de la semilla y un contador, por ejemplo `RGC-2026-000123`.
+- **`disponibilitat_cita({oficina_id, des_de?})`** (cita): ≤5 franjas `{franja_id, data, hora}` en días laborables de 9:00 a 14:00, deterministas por semilla.
+- **`reservar_cita({oficina_id, franja_id, nom, telefon, motiu, confirmat})`** (cita):
+  - Exige `confirmat` y valida el teléfono.
+  - Devuelve `{codi_cita, oficina, data, hora, simulat, canal_real}`. La franja deja de estar disponible.
+- **`estat_expedient({numero_registre})`** (seguiment):
+  - Busca en el estado y en el fixture. Devuelve `{estat, data_estat, propera_accio, termini_resolucio}`.
+  - Estados: `presentada → en_tramit → requeriment_esmena → en_tramit → resolta_favorable | resolta_desfavorable`.
+- **`derivar_a_huma({motiu, resum})`** (sempre):
+  - `motiu` es `peticio_usuari`, `fora_abast`, `crisi`, `errors_reconeixement`, `dades_invalides`, `verificador` o `altre`.
+  - Devuelve `{derivat: true, cua, temps_espera_estimat, simulat}` y lo anota en el estado.
 
-### Formulario: semirreal y simulado
-
-**`esquema_formulari({id})`**:
-- Devuelve los campos curados: `[{camp, etiqueta, tipus: 'text'|'dni_nie'|'data'|'telefon'|'codi_postal'|'import'|'opcio', obligatori, opcions?}]`.
-- Si el trámite no está curado, devuelve `FORA_ABAST`.
-
-**`validar_formulari({id, dades})`**: simulada y determinista. Devuelve `{ok, falten: [camp], errors: [{camp, motiu}]}`.
-- **DNI:** 8 dígitos más letra, donde la letra es la posición `n mod 23` de `TRWAGMYFPDXBNJZSQVHLCKE`.
-- **NIE:** la inicial X, Y o Z vale 0, 1 o 2, y se sigue la misma regla.
-- **Fechas:** tienen que ser válidas y no futuras si son de nacimiento.
-- **Teléfono español:** 9 dígitos.
-- **Código postal:** de 08000 a 08999, de 17000 a 17999, de 25000 a 25999 o de 43000 a 43999. Si no, aviso: no es de Cataluña.
-
-**`presentar_sollicitud({id, dades, confirmat})`**:
-- Si `confirmat !== true`, devuelve `CONFIRMACIO_REQUERIDA`.
-- Si no pasa la validación, devuelve `DADES_INVALIDES`.
-- Si todo va bien, guarda una solicitud en el estado y devuelve `{numero_registre, data, estat: 'presentada', simulat: true, canal_real, propers_passos: [...]}`.
-- `numero_registre` es determinista a partir de la semilla y un contador, por ejemplo `RGC-2026-000123`.
-
-### Cita y seguimiento, simulados
-
-**`disponibilitat_cita({oficina_id, des_de?})`**:
-- Devuelve hasta 5 franjas `[{franja_id, data, hora}]` en días laborables, de 9:00 a 14:00.
-- Las genera de forma determinista a partir de la semilla de la sesión.
-
-**`reservar_cita({oficina_id, franja_id, nom, telefon, motiu, confirmat})`**:
-- Exige `confirmat` y valida el teléfono.
-- Devuelve `{codi_cita, oficina, data, hora, simulat: true, canal_real: 'gen.cat/citaprevia'}`.
-- La franja reservada deja de estar disponible.
-
-**`estat_expedient({numero_registre})`**:
-- Busca en el estado de la sesión y en los fixtures.
-- Devuelve `{estat, data_estat, propera_accio, termini_resolucio}`.
-- Los estados pasan por una máquina fija: `presentada → en_tramit → requeriment_esmena → en_tramit → resolta_favorable | resolta_desfavorable`. El fixture define en qué estado está cada expediente.
-
-### Derivar a una persona
-
-**`derivar_a_huma({motiu: 'peticio_usuari'|'fora_abast'|'crisi'|'errors_reconeixement'|'dades_invalides'|'verificador'|'altre', resum})`**:
-- Devuelve `{derivat: true, cua, temps_espera_estimat, simulat: true}`.
-- En el estado queda anotado el motivo y el resumen.
+Total: 9 herramientas.
 
 ## Estado por sesión
 
-```ts
-type Estat = {
-  sollicituds: Sollicitud[];        // {numero_registre, tramit_id, dades, data}
-  cites: Cita[];                    // {codi_cita, oficina_id, franja_id, nom, telefon, motiu}
-  expedients: Expedient[];          // {numero_registre, estat, historial[]}
-  validacions: Validacio[];         // última validación por trámite
-  derivacions: Derivacio[];         // {motiu, resum, ts}
-};
+```python
+@dataclass
+class Estat:
+    sollicituds: list[dict]   # {numero_registre, tramit_id, dades, data}
+    cites: list[dict]         # {codi_cita, oficina_id, franja_id, nom, telefon, motiu}
+    expedients: list[dict]    # {numero_registre, estat, historial}
+    validacions: list[dict]   # última validación por trámite
+    derivacions: list[dict]   # {motiu, resum, ts}
+    seed: int
 ```
 
-- **Dónde vive.** El estado se guarda en memoria, en un `Map<session, Estat>`, y caduca a las 2 h sin actividad. No hace falta base de datos.
-- **Fixtures.** Están en `mcp/fixtures/*.json` y llevan expedientes, citas ocupadas y semilla. Son necesarios para tareas como «vull saber com va la meva sol·licitud de la RGC».
-- **Datos personales.** Los DNI se enmascaran en el log y en los eventos SSE, por ejemplo `4*****21X`. En `/admin/:session/state` van completos, porque el benchmark los necesita.
+- En memoria: `dict[session, Estat]` con un lock, que caduca a las 2 h sin actividad.
+- Fixtures en `data/fixtures/telefon/*.json`, con expedientes, citas ocupadas y semilla.
+- Los DNI se enmascaran en el log y en el SSE (`4*****21X`). En `/admin/.../state` van completos.
 
-## Fases
+## Entrega
 
-El MCP **lista todas las herramientas**. Filtrar por fase lo hace el orquestador del agente, no el MCP, porque forma parte de la ablación del benchmark.
-
-Cada herramienta lleva su fase en `annotations`, como `_meta.fase: 'descobrir'|'formulari'|'cita'|'seguiment'|'sempre'`, para que el orquestador filtre sin listas duplicadas.
-
-## Calidad y entrega
-
-- **Tests con `vitest`:**
-  - **Por herramienta:** un caso feliz, un `NO_TROBAT` y un `DADES_INVALIDES`.
-  - **DNI/NIE:** que la letra sea correcta y que una incorrecta se rechace.
-  - **`CONFIRMACIO_REQUERIDA`:** que salte cuando falta la confirmación.
-  - **Estado:** reset, presentar, leer el estado y comprobar que la cita reservada desaparece.
-  - **Sesiones:** que dos sesiones no se mezclan.
-- **`pnpm smoke`:** arranca el servidor y llama por MCP real (`tools/list` más una llamada a cada herramienta) contra el snapshot.
-- **`mcp/README.md`** explica cómo arrancarlo, cómo conectar un cliente a `http://host:PORT/mcp/<session>` y qué variables usa: `PORT`, `MCP_SNAPSHOT` y `MCP_ADMIN_TOKEN`.
-- **`mcp/schemas.json`** se genera desde los esquemas zod y contiene los esquemas de entrada y salida de cada herramienta. El benchmark y el agente lo importan, así que es el contrato.
+- **Tests:**
+  - Por herramienta: un caso feliz y un error.
+  - Letra del DNI y del NIE.
+  - Que salte `CONFIRMACIO_REQUERIDA`.
+  - Reset → presentar → state, y que la franja reservada desaparece.
+  - Que dos sesiones no se mezclan.
+  - Que el esquema total de `tools/list` queda por debajo de 4k tokens (≈12.800 caracteres de JSON).
+- **`python -m gencat.telefon_mcp --smoke`:** arranca el servidor, hace `tools/list` y una llamada por herramienta.
+- **`gencat/telefon_schemas.json`:** generado desde `tools/list` (entrada y salida). Es el contrato.
+- **README:** una sección con `PORT`, `MCP_SNAPSHOT`, `MCP_ADMIN_TOKEN` y la URL `http://host:PORT/mcp/<session>`.
 
 ## Hitos
 
 | Fecha | Entrega |
 |---|---|
-| 27/11 | `pnpm snapshot`, el servidor con las 4 consultas reales y tests sobre el snapshot |
-| 28/11 | Formulario, cita, seguimiento y derivación simulados; estado por sesión, `/admin`, `/events`, fixtures, `schemas.json` y `pnpm smoke` |
-| Durante el hack | Discapacidad (8726) y el adaptador municipal del AOC |
+| 27/11 | Arreglos previos (CUDA, snapshot único, evaluador, regresión de la web). Esqueleto con sesión y `/admin` |
+| 28/11 | Las 3 de lectura con los curados de RGC y família nombrosa. `telefon_schemas.json` |
+| 30/11 | Las 6 simuladas, fixtures, SSE y smoke |
+| 03/12 | Contrato congelado |
 
 ## Reglas de trabajo
 
-- Trabaja en una rama propia, como `mcp/base`, y abre un PR contra `main`. No hagas commits directamente en `main`.
-- Si tienes que cambiar el contrato (nombres de herramientas, argumentos o forma de la salida), cambia `schemas.json` en el mismo PR y avisa: dependen de él el benchmark y el agente.
-- Nada de credenciales en el repo. `MCP_ADMIN_TOKEN` va en `.env`, que está en `.gitignore`.
+- Rama propia (por ejemplo `telefon-mcp`) y PR a `main`.
+- Si cambia el contrato, `telefon_schemas.json` va en el mismo PR.
+- `MCP_ADMIN_TOKEN` va en `.env`, nunca en el repo.
