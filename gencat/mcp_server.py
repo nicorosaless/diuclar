@@ -1269,13 +1269,16 @@ def consultar_centres_salut(
     """Cerca centres, farmàcies o clíniques dentals. Dona accés a la consulta de CAP assignat, cites, guàrdies i CUAP."""
     if mode not in HEALTH_DATASETS:
         if municipi or q or tipus or inici:
-            raise ToolError("FILTRE_NO_ADMES: obre el portal oficial per introduir les dades de la consulta.")
+            raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» només retorna l’enllaç al portal oficial. Torna a cridar-lo sense municipi, q, tipus ni inici.")
         return health_handoff(mode)
     if not all(value is None or public_query(value) for value in (municipi, q, tipus)):
         raise ToolError("CONSULTA_PRIVADA: indica només el municipi o el nom del centre.")
     types = {"centres": CENTRE_TYPES, "establiments": ESTABLISHMENT_TYPES}
-    if tipus and tipus not in types.get(mode, {}):
-        raise ToolError("FILTRE_NO_ADMES: tipus de centre o establiment desconegut.")
+    if tipus:
+        tipus = fold(tipus).strip().replace(" ", "_").replace("-", "_")
+        if tipus not in types.get(mode, {}):
+            valid = ", ".join(types.get(mode, {})) or "cap (aquest mode no filtra per tipus)"
+            raise ToolError(f"FILTRE_NO_ADMES: tipus desconegut per al mode «{mode}». Valors admesos: {valid}.")
     try:
         return health_lookup(mode, municipi, q, tipus, inici, limit)
     except (httpx.HTTPError, ValueError, TypeError, KeyError):
@@ -1404,7 +1407,7 @@ def consultar_contractacio(
     q: Query | None = None, codi: Query | None = None, organ: Query | None = None,
     cpv: Annotated[str, Field(pattern=r"^[0-9]{8}(?:-[0-9])?$")] | None = None,
     en_termini: bool = False, detall: bool = False, fase: Query | None = None,
-    inici: Annotated[int, Field(ge=0)] = 0, limit: Annotated[int, Field(ge=1, le=50)] = 10,
+    inici: Annotated[int, Field(ge=0)] = 0, limit: Annotated[int, Field(ge=1, le=20)] = 10,
 ) -> dict[str, Any]:
     """Cerca contractació pública, terminis, fases, plecs publicats i enllaços oficials."""
     if any(value and not public_query(value) for value in (q, codi, organ, fase)):
@@ -1445,7 +1448,7 @@ def consultar_activitats_civiques(
             or mode != "activitats" and (inscripcio_oberta or any(
                 value is not None for value in (equipament, tematica, des_de, fins_a)
             ))):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if q and ("|" in q or any(ord(c) < 32 for c in q)):
         raise ToolError("FILTRE_NO_ADMES: indica un nom o una paraula del títol.")
     if des_de and fins_a and des_de > fins_a:
@@ -1500,7 +1503,7 @@ def consultar_voluntariat(
             or (organitzador or public or espai_natural or categoria) and mode not in ambient
             or incloure_llarga_durada is not None and mode != "ambient_activitats"
             or mode in details and inici):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if des_de and fins_a and des_de > fins_a:
         raise ToolError("DATES_NO_ADMESES: la data inicial ha de ser anterior o igual a la data final.")
     try:
@@ -1530,7 +1533,7 @@ def consultar_accio_comunitaria(
     if (capa is not None and mode != "cobertura"
             or mode == "cobertura" and any(value is not None for value in (municipi, comarca, servei, programa, q))
             or mode in {"ludoteques", "casals_gent_gran"} and (servei is not None or programa is not None)):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     try:
         return community(mode, municipi, comarca, servei, programa, q, capa, inici, limit)
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
@@ -1851,7 +1854,7 @@ def consultar_activitat_ambiental(
             or (mode != "emissions_prtr" and substancia_prtr)
             or (mode == "programes" and q)
             or (not spatial and (punt or bbox)) or (punt and bbox)):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if codi and not (INSPECTION_CODE if mode == "inspeccions" else FILE_CODE).fullmatch(codi):
         raise ToolError("FILTRE_NO_ADMES: comprova el codi de la inspecció o de l’expedient.")
     if bbox and not (0 < bbox[2] - bbox[0] <= 0.5 and 0 < bbox[3] - bbox[1] <= 0.5):
@@ -1905,7 +1908,7 @@ def consultar_caca(
             or (mode not in {"batudes", "calendari_ports"} and dia)
             or (mode not in {"temporada", "sortejos"} and any is not None)
             or (mode in {"batudes", "temporada"} and q) or (punt and bbox)):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if bbox and not (0 < bbox[2] - bbox[0] <= 0.5 and 0 < bbox[3] - bbox[1] <= 0.5):
         raise ToolError("EXTENSIO_NO_ADMESA: usa una caixa amb costats de fins a 0,5 graus.")
     if dia and not 2000 <= dia.year <= 2099:
@@ -1941,7 +1944,7 @@ def consultar_fauna(
             or (mode != "centres" and tipus_centre)
             or (mode != "animal_ferit" and situacio)
             or (mode == "animal_ferit" and (q or inici))):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     try:
         return wildlife_lookup(mode, q, categoria, classe, ordre, tipus_centre, situacio or "general", inici, limit)
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
@@ -1980,7 +1983,7 @@ def consultar_cartografia(
             or q is not None and (mode not in {"capes", "auditoria"} or capa is not None)
             or mode != "elements" and (bbox is not None or punt is not None or geometria or filtres is not None)
             or bbox is not None and punt is not None):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if bbox and not (0 < bbox[2] - bbox[0] <= 0.5 and 0 < bbox[3] - bbox[1] <= 0.5):
         raise ToolError("EXTENSIO_NO_ADMESA: usa una caixa amb costats de fins a 0,5 graus.")
     if geometria and limit > 5:
@@ -2035,7 +2038,7 @@ def consultar_planejament(
             or mode != "descarregues" and (planejament is not None or format_dades is not None)
             or mode != "mapes" and ambit is not None
             or mode != "cercar" and (municipi is not None or categoria is not None or any is not None)):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if referencia and not PLANNING_REFERENCE.fullmatch(referencia):
         raise ToolError("REFERENCIA_NO_ADMESA: indica any, número i àmbit del registre.")
     try:
@@ -2073,7 +2076,7 @@ def consultar_mapa_moute(
             or bbox is not None and mode != "elements"
             or (mode == "zbe") != (punt is not None)
             or geometria and mode != "elements"):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if bbox and not (0 < bbox[2] - bbox[0] <= 0.5 and 0 < bbox[3] - bbox[1] <= 0.5):
         raise ToolError("EXTENSIO_NO_ADMESA: cada costat del bbox ha de ser superior a 0 i fins a 0,5 graus.")
     if geometria and limit > 5:
@@ -2128,7 +2131,7 @@ def consultar_moute(
             or mode != "itineraris" and any(value is not None for value in (
                 origen_id, dia, hora, criteri_hora, mobilitat, preferencia_bici,
             ))):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if hora is not None and hora.tzinfo is not None:
         raise ToolError("HORA_NO_ADMESA: indica l’hora local sense zona horària.")
     if criteri_hora == "arribada" and hora is None:
@@ -2208,7 +2211,7 @@ def consultar_meteocat(
             or dia and mode not in {"avisos", "uvi", "prediccio_general", "prediccio_comarcal", "platges", *observations, *mountains}
             or (des_de or fins_a) and mode not in observations or actius_ara and mode != "avisos"
             or dia and (des_de or fins_a) or estacio and mode in observations and (municipi or comarca)):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if (des_de and fins_a and des_de > fins_a) or fins_a == date.max or dia == date.max:
         raise ToolError("INTERVAL_NO_ADMES: revisa les dates de la consulta.")
     try:
@@ -2242,7 +2245,7 @@ def consultar_inundacions(
             or bbox and mode not in {"cartografia", "pap"} or (bbox and punt)
             or capa and not (mode == "cartografia" and capa in FLOOD_LAYERS or mode == "periodes_retorn" and capa in FLOOD_PERIODS)
             or inici and mode == "periodes_retorn"):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if bbox and (bbox[0] >= bbox[2] or bbox[1] >= bbox[3]):
         raise ToolError("BBOX_NO_ADMESA: indica oest, sud, est i nord.")
     if (des_de and fins_a and des_de > fins_a) or fins_a == date.max:
@@ -2282,7 +2285,7 @@ def consultar_proteccio_civil(
             or dia and mode not in ALFA_LAYERS
             or espai and mode != "alfa_tancaments"
             or nivell is not None and mode not in {"alfa_municipi", "alfa_comarca"}):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     try:
         return civil_protection_lookup(mode, municipi, comarca, pla, fase, risc, vigencia, any, dia, espai, nivell, q, inici, limit)
     except (httpx.HTTPError, KeyError, ValueError, TypeError, OverflowError):
@@ -2333,7 +2336,7 @@ def consultar_energia(
             or (potencia_minima_kw is not None or connector) and mode not in {"recarrega", "recarrega_directe"}
             or qualificacio and mode != "certificats"
             or nomes_lliures and mode != "recarrega_directe"):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     try:
         return energy_lookup(mode, municipi, q, codi, any, potencia_minima_kw, connector, qualificacio, nomes_lliures, inici, limit)
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
@@ -2406,9 +2409,9 @@ def consultar_residus(
             or subcamp_res and mode != "entitats_control_residus"
             or (detall_annex_res or metode_res) and mode != "laboratoris_residus"
             or codi_residu and mode not in {"agents", "negociants", "operadors"}):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if mode in WASTE_PLANTS and codi and (q or municipi or comarca or tipus_planta or estat_planta):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     doc_options = {"tipus_productor": tipus_productor, "tractament": tractament, "quantitat": quantitat, "unitat": unitat,
                    "transport": transport, "origen_construccio": origen_construccio}
     if mode != "documents_trasllat" and not all(value is None for value in doc_options.values()):
@@ -2547,7 +2550,7 @@ def consultar_boscos(
             or municipi and not (historical or mode in {"forests", "lots", "adf", "perimetres", "camins_classificacio", "camins_trams"})
             or comarca and not (historical or mode in {"forests", "lots", "camins_classificacio"})
             or mode == "perimetres" and any is None and (q or codi or municipi)):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if codi and mode in {"forests", "iof"} and not re.fullmatch(r"[0-9]{1,10}", codi):
         raise ToolError("CODI_NO_ADMES: indica el codi numèric publicat per la capa.")
     if not all(not value or public_query(value) for value in (q, codi, cup, municipi, comarca)):
@@ -2605,7 +2608,7 @@ def consultar_sanitat_vegetal(
     if (periode and mode not in {"mesos", "avisos"} or grup and mode != "avisos"
             or (municipi or comarca) and mode not in {"ropveg", "adv"} or codi and mode != "ropveg"
             or q and mode == "mesos"):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if not all(not value or public_query(value) for value in (q, municipi, comarca)):
         raise ToolError("CONSULTA_PRIVADA: indica només termes i ubicacions públiques.")
     try:
@@ -2632,7 +2635,7 @@ def consultar_maquinaria_agricola(
             or periode and mode not in {"informes", "tractors_mensuals"}
             or dia and mode not in {"informes", "equips_inspeccio"}
             or any is not None and mode == "estacions_iteaf" or periode and dia):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if q and not public_query(q):
         raise ToolError("CONSULTA_PRIVADA: indica només una demarcació o un terme públic.")
     try:
@@ -2670,7 +2673,7 @@ def consultar_agricultura(
             or municipi and not (vineyard or register) or not spatial and (punt or bbox or geometria)
             or any is not None and mode in {"campanyes", "capes", "recintes_fertilitzables", "regadius", "registre_ramader"}
             or punt is not None and bbox is not None or spatial and codi and (punt or bbox)):
-        raise ToolError("FILTRE_NO_ADMES: comprova els arguments del mode triat.")
+        raise ToolError(f"FILTRE_NO_ADMES: el mode «{mode}» no admet aquesta combinació d’arguments. Revisa quins arguments accepta cada mode a la descripció de l’eina.")
     if not all(not value or public_query(value) for value in location_filters):
         raise ToolError("CONSULTA_PRIVADA: indica només criteris públics del registre.")
     if bbox and not (0 < bbox[2] - bbox[0] <= 0.25 and 0 < bbox[3] - bbox[1] <= 0.25):
