@@ -4,7 +4,7 @@ Este plan sustituye al calendario de [plan.md](plan.md). La arquitectura, las sa
 
 ## Dónde estamos (26/11)
 
-**Lo que ya existe** (rama `Latorre`, que contiene casi todo `Architecture`):
+**Lo que ya existe** (rama `Latorre` en `bd3906e`, que contiene casi todo `Architecture`):
 - MCP en Python (FastMCP) con 68 herramientas de solo lectura. Cubre los 2.413 trámites del catálogo, con modalidades, pasos, canales y documentos, y muchas fuentes públicas más.
 - Snapshot con manifiesto y sha256, errores tipados, derivación a otras administraciones, detector de crisis y rechazo de consultas con datos personales.
 - Motor de texto (`gencat/engine.py`): recuperación BM25 más bge-m3, una sola llamada a Salamandra 7B instruct con JSON restringido y comprobación de cifras.
@@ -18,10 +18,25 @@ Este plan sustituye al calendario de [plan.md](plan.md). La arquitectura, las sa
 - Forzando CUDA, la búsqueda acierta 5 de 6 frases coloquiales (TSI, família nombrosa en castellano, discapacidad, RGC, prestación por hijos) en unos 20 ms. El arranque en frío cuesta ~60 s.
 - Las 68 herramientas ocupan ~34k tokens de esquema, mientras que el Modelfile de Ollama usa `num_ctx 4096`.
 
-**Salamandra ya se ha probado y sale mal.** Los números están en `eval/results/`, que está en `.gitignore`, así que no están en el repo. Las hipótesis, de más a menos probable:
-1. `salamandra-7b-instruct-2606` no tiene function calling. Las reglas deciden casi todo y el modelo solo rellena un JSON.
-2. Contexto de 4k en Q5 con Ollama: las fichas y el historial se recortan.
-3. El LoRA (ft-2b y ft-7b) se entrenó con etiquetas sintéticas de un teacher (Nemotron-49B) sobre la tarea del motor, no sobre tool calling.
+**Resultados de Salamandra** ([results.md](../results.md), commit `bd3906e` de `Latorre`):
+
+Las 40 conversaciones y 45 turnos están anotados por Àlex. Un turno pasa si coinciden la acción y, cuando toca, la ficha, la modalidad y el paso. No es tool calling: el motor elige entre las fichas recuperadas.
+
+| Configuración | Turnos que pasan | Primera frase p50 / p95 |
+|---|---:|---:|
+| 7B base, H100 | 4/45 (9 %) | 2,59 / 2,77 s |
+| **7B con LoRA, H100** | **28/45 (62 %)** | **0,81 / 1,13 s** |
+| 2B con LoRA, H100 | 26/45 (58 %) | 0,41 / 0,52 s |
+| 7B con LoRA Q5, Mac | 33/45 (73 %) | 14,8 / 25,3 s |
+| Web actual (planificador 7B base más 7B con LoRA), MN5 | 13/45 (29 %) | 2,08 / 3,72 s |
+
+Lo que sacamos de aquí:
+1. **El LoRA funciona.** Lleva el 7B de 4 a 28 sobre 45 y lo deja en 0,8 s. Ya es una ablación para el pitch.
+2. **La web actual empeora por el planificador, no por el modelo.** La ficha correcta está entre los candidatos en el 95 % de los turnos, frente al 87 % del motor directo. Aun así solo acierta 13. De sus 32 fallos, 22 son aclaraciones: 13 en turnos donde no tocaba preguntar y 9 permitidas.
+3. **El evaluador castiga aclaraciones válidas.** En 9 turnos de la web, y en 3 de cada ejecución con LoRA, la anotación permite `preguntar` pero el turno falla porque exige la ficha. Hay que corregirlo antes de comparar nada.
+4. **El conjunto es pequeño y está dentro de la distribución del entrenamiento.** `synth.py` genera datos para todas las fichas, así que las del eval también salen en el entrenamiento, con otras frases. Con 45 turnos, el IC al 95 % es de unos ±14 puntos.
+5. **El tool calling de Salamandra sigue sin medirse.** El chat por MCP se probó con 6 comprobaciones sobre 5 preguntas, usando `instruct` sin function calling.
+6. **Sigue el fallo de `mps` en `retrieve.py`.** En Linux y en la H100 de la demo, los embeddings se apagan sin avisar.
 
 **Lo que falta para nuestro producto:**
 - Escrituras simuladas.
@@ -38,8 +53,12 @@ Este plan sustituye al calendario de [plan.md](plan.md). La arquitectura, las sa
    - `gencat.mcp_server`: el de Àlex, tal cual, para la web y para las preguntas abiertas.
    - `gencat.telefon_mcp`: nuevo, con estado. Es el que usan el agente telefónico y el benchmark.
 3. **El agente telefónico usa tool calling nativo.** `mcp_chat.py` no entra en el producto. El motor de una llamada (`engine.py`) entra en el benchmark como línea base («reglas más recuperación»).
-4. **Salamandra se vuelve a probar con su variante de function calling:** `salamandra-7b-fc-2607` y `ALIA-40b-fc-2606` en vLLM con su parser, contexto completo y ≤10 herramientas. No damos a Salamandra por descartado hasta medirlo así.
-5. **Si el mejor modelo Aina sigue lejos el 3/12,** el producto usa el mejor abierto (Qwen3.5-9B o Gemma 4 E4B). Aina queda en ASR, TTS, guard y traducción, lo que cumple §8.8, y Salamandra pasa al LoRA como mejora medida.
+4. **Hay dos agentes candidatos y el benchmark decide:**
+   - **Pipeline:** el `engine.py` de Àlex con el 7B con LoRA. Sabemos que da 62 % y 0,8 s en su conjunto.
+   - **Tool calling nativo:** `salamandra-7b-fc-2607`, `ALIA-40b-fc-2606`, Qwen3.5-9B y Gemma 4 E4B en vLLM, con el MCP del teléfono.
+
+   Los dos se miden con nuestras tareas, con el estado final y el ciudadano simulado. El pipeline no sabe hacer escrituras (presentar, cita); si gana en lectura, la fase de gestión pasa a herramientas deterministas que dirige el orquestador.
+5. **Salamandra se queda en el producto si lo merece en nuestro benchmark.** Con estos números es probable, sea vía pipeline con LoRA o vía fc con LoRA de tool calling (F5). Si no, el agente usa el mejor abierto, y Aina se queda en ASR, TTS, guard y traducción, lo que cumple §8.8.
 
 ## Frentes y responsables
 
@@ -60,10 +79,11 @@ Este plan sustituye al calendario de [plan.md](plan.md). La arquitectura, las sa
 - **Respuestas:** cada una lleva `simulat:true` y `canal_real`.
 - **Contrato:** `schemas.json` congelado. El benchmark y el agente dependen de él.
 - **Arreglos en su código:**
+  - Arreglar el evaluador para que una aclaración permitida no falle por falta de ficha, y volver a puntuar las 10 ejecuciones.
+  - Encontrar por qué la web pregunta tanto: comparar con el motor directo con el mismo modelo y, si es el planificador, desactivarlo o dejarlo solo para seguimientos.
   - Elegir `cuda`/`mps`/`cpu` de forma automática y dar error si no carga el modelo de embeddings.
   - Precalcular y guardar la caché de embeddings.
   - Fijar un snapshot único (`2026-11-25`) en git LFS o en un dataset privado de HF.
-  - Subir sus resultados de Salamandra a `eval/baseline-salamandra/`.
 
 ### F2 · Benchmark (Claude con Nico)
 
@@ -77,7 +97,7 @@ Los mismos 3 niveles de [plan.md](plan.md#benchmark). Lo nuevo es el orden:
    - `ALIA-40b-fc-2606`, en MN5 por lotes.
    - `Qwen3.5-9B`.
    - `Gemma 4 E4B`.
-   - Línea base: `engine.py` con `salamandra-7b-instruct-2606`.
+   - Pipeline de Àlex: `engine.py` con el 7B y el 2B con LoRA, y el 7B base como línea base.
 5. **Métricas:**
    - pass^k sobre el estado final.
    - Herramienta y argumentos correctos.
@@ -102,7 +122,7 @@ Parte del inspector de Àlex y se conecta al SSE de F1: transcripción en vivo, 
 
 ### F5 · Post-training (condicional)
 
-Compuerta el 3/12. Solo se hace SFT LoRA sobre `salamandra-7b-fc-2607` si su resultado en la capa A está a ≥15 puntos del mejor abierto y por debajo del 70 % de pass^1. Se entrena con 300–600 trayectorias de los modelos frontera que pasen el verificador, usando solo tareas de desarrollo. Sin RL.
+La infraestructura ya existe: `synth.py`, `build_sft.py`, `train_lora.py` y los sbatch de MN5. Compuerta el 3/12. Solo se hace un LoRA de tool calling sobre `salamandra-7b-fc-2607` si su resultado en la capa A está a ≥15 puntos del mejor abierto y por debajo del 70 % de pass^1. Se entrena con 300–600 trayectorias de los modelos frontera que pasen el verificador, usando solo tareas de desarrollo, con su `train_lora.py` adaptado a mensajes con herramientas. Sin RL.
 
 ### F6 · Pitch y business case (Nico, desde el 5/12)
 
@@ -112,7 +132,7 @@ Las cifras del 012, el benchmark (la tabla de modelos y la ablación), la arquit
 
 | Fecha | F1 MCP (Àlex) | F2 Benchmark | F3 Voz (Nico) |
 |---|---|---|---|
-| **27/11 (vie)** | Fusión en `main`. Arreglos de CUDA, caché y snapshot. Sube los resultados de Salamandra | Esquema de tareas y generador. Harness T3 para frontera sobre `mcp_server` de lectura | Twilio con KYC. Llamada de eco |
+| **27/11 (vie)** | Fusión en `main`. Arreglos de CUDA, caché, snapshot y evaluador. Causa de la regresión de la web | Esquema de tareas y generador. Harness T3 para frontera sobre `mcp_server` de lectura | Twilio con KYC. Llamada de eco |
 | **28/11 (sáb)** | `telefon_mcp` con lectura, ≤10 herramientas y `schemas.json` | 40 tareas de desarrollo de lectura. Primera tanda frontera | Twilio → Pipecat → Whisper-ca → Matxa |
 | **30/11 (lun)** | Escrituras simuladas, estado, `/admin`, SSE y smoke | Salamandra-fc y Qwen en vLLM en Colab (L4 o A100). Línea base `engine.py` | ASR y TTS en streaming, con medida de latencia |
 | **01/12 (mar) 12:00** | Inscripción del equipo | Tareas de estado. Test congelado y cifrado | Inscripción |
@@ -142,7 +162,7 @@ En este orden:
 
 ## Pendiente
 
-- **Àlex:** los resultados de Salamandra y los arreglos del 27/11.
+- **Àlex:** los arreglos del 27/11 (CUDA, snapshot, evaluador y regresión de la web).
 - **Nico:**
   - Twilio.
   - Inscripción antes del 1/12 a las 12:00.
