@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+data/snapshot-*/*.json
+!data/snapshot-*/manifest.json
+data/build/
+eval/results/
+.env
