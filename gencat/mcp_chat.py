@@ -56,7 +56,7 @@ from .meteocat import SOURCES as WEATHER_SOURCES, chat_args as weather_args
 from .beaches import SOURCES as BEACH_SOURCES, chat_args as beach_args
 from .energy import SOURCES as ENERGY_SOURCES, chat_args as energy_args
 from .waste import (SOURCES as WASTE_SOURCES, PLANT_TYPES as WASTE_PLANTS, ENTITY_FORMS as WASTE_ENTITIES,
-                    ACCREDITATION as WASTE_ACCREDITATION, chat_args as waste_args, document_args)
+                    ACCREDITATION as WASTE_ACCREDITATION, POINT_GUIDANCE, chat_args as waste_args, document_args)
 from .volunteering import SOURCES as VOLUNTEER_SOURCES, chat_args as volunteer_args
 from .water import ACA, water_mode, reservoir_query
 from .sports import SPORTS
@@ -157,6 +157,9 @@ async def answer(client, llm, tools, question, history, debug=False):
                      and re.fullmatch(r"\d{10}", question.strip()))
     ctx = {"avui": date.today().isoformat(), "conversa": history[-1:], "pregunta": question, "resultats": []}
     name, args = "cercar_gencat", {"q": question}
+    waste = waste_args(question)
+    if waste and waste["mode"] in {"deixalleries", "on_va"} and "consultar_residus" in tools:
+        name, args = "consultar_residus", {**waste, "limit": 8}
     if (previous.get("eina") in {"consultar_acords_climatics", "consultar_compensacio_emissions",
                                  "consultar_seus_judicials", "consultar_serveis_mediacio", "consultar_organigrama"}
             and fold(question).strip(" ?!.") in {"mes", "mes resultats", "mas", "more"}):
@@ -1336,6 +1339,12 @@ async def answer(client, llm, tools, question, history, debug=False):
             if value.get("seguent") is not None:
                 last_tool["seguent"] = value["seguent"]
             lines = []
+            if mode == "deixalleries" and value["resultats"] and re.search(
+                r"\b(?:runa|runes|escombros|ferralla|metalls?|chatarra)\b", fold(question)
+            ):
+                lines.append("Les deixalleries recullen ferralla i metalls i runa d’obres menors. "
+                             "Consulta el centre per confirmar les condicions d’admissió.")
+                links.append(POINT_GUIDANCE)
             if mode == "nima" and value["resultats"] and not value["coincidencia_exacta"]:
                 lines.append(f'L’SDR retorna altres registres i cap coincidència exacta per al NIMA {value["nima_cercat"]}.')
             if mode in WASTE_ACCREDITATION:

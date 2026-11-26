@@ -7,16 +7,18 @@ Population nuclei carry their municipality, so a village name resolves to the ri
 import json
 import re
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
 
-from .text import fold
+from .text import fold, terms
 
 DATASET = "https://analisi.transparenciacatalunya.cat/resource/6nei-4b44.json"
 SOURCE = "https://analisi.transparenciacatalunya.cat/d/6nei-4b44"
 PATH = Path(__file__).resolve().parents[1] / "data" / "local-authorities.json"
+SERVICE_PATH = PATH.with_name("municipal-services.json")
 TYPES = {"Municipis": "ajuntament", "Comarques": "consell_comarcal", "Províncies": "diputacio",
          "Entitats municipals descentralitzades": "emd", "Entitats metropolitanes": "entitat_metropolitana"}
 FIELDS = ("nom_complert", "adre_a", "codipostal", "localitat_cp", "telefon", "e_mail", "web", "horari",
@@ -125,3 +127,117 @@ def lookup(q, tipus=None, inici=0, limit=10):
     else:
         result["estat"] = "resultats_publicats"
     return result
+
+
+_SEU_CACHE: dict[str, dict] = {}
+
+
+def _seu_slug(municipi: str) -> str:
+    base = _uninvert(fold(municipi).strip())
+    return re.sub(r"[^a-z0-9]+", "", base)
+
+
+def _load_seu_procedures(slug: str) -> dict:
+    if slug in _SEU_CACHE:
+        return _SEU_CACHE[slug]
+    items: list[tuple[str, str]] = []
+    seen_urls: set[str] = set()
+    seu_root = None
+    urls = [
+        f"https://seu-e.cat/ca/web/{slug}/tramits-i-gestions/-/tramits/tots",
+        f"https://seu-e.cat/ca/web/{slug}/govern-obert-i-transparencia/serveis-i-tramits",
+    ]
+    for page_url in urls:
+        try:
+            r = httpx.get(page_url, follow_redirects=True, timeout=12.0)
+            if r.status_code != 200 or len(r.text) < 5000:
+                continue
+            if seu_root is None:
+                seu_root = f"https://seu-e.cat/ca/web/{slug}/tramits-i-gestions"
+            for href, raw_text in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', r.text, re.S):
+                if "/-/tramits/tramit/" not in href and "/serveis-i-tramits/tramits/" not in href:
+                    continue
+                clean_url = re.sub(r"[?&]p_auth=[^&]+", "", href)
+                title = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", raw_text)).strip()
+                if len(title) < 4 or clean_url in seen_urls:
+                    continue
+                seen_urls.add(clean_url)
+                items.append((title, clean_url))
+        except Exception:
+            continue
+    data = {"seu_root": seu_root, "items": items}
+    if seu_root:  # never cache a network failure: the next question retries the seu-e.cat catalogue
+        _SEU_CACHE[slug] = data
+    return data
+
+
+_GENERIC_PROC_TERMS = {
+    "llicencia", "llicencies", "sollicitud", "sollicitar", "certificat", "certificats",
+    "permis", "comunicacio", "tramit", "tramits", "demanar", "demano", "pagar", "pago",
+    "obtenir", "fer", "vull", "puc", "com", "on", "ajuntament", "municipi", "municipal",
+    "alta", "baixa", "canvi", "renovar", "renovacio", "volant", "informe",
+}
+
+
+def find_municipal_procedure(auth: dict, query: str) -> dict | None:
+    """Resolve a direct procedure link on the municipality's AOC seu-e.cat catalog."""
+    municipi = auth.get("municipi") or auth.get("nom_complert") or ""
+    if not municipi:
+        return None
+    slug = _seu_slug(municipi)
+    data = _load_seu_procedures(slug)
+    muni_terms = set(terms(municipi))
+    raw_q = [t for t in terms(query) if t not in muni_terms]
+    core_q = [t for t in raw_q if t not in _GENERIC_PROC_TERMS]
+    if any(t.startswith("empadron") for t in raw_q):
+        core_q.append("padro")
+    if not core_q:
+        core_q = raw_q
+    best = None
+    best_score = 0.0
+    for title, url in data["items"]:
+        t_terms = set(terms(title))
+        if not t_terms or not core_q:
+            continue
+        core_hits = sum(
+            1 for t in core_q
+            if t in t_terms or any(t[:5] == x[:5] for x in t_terms if len(t) >= 5 and len(x) >= 5)
+        )
+        if core_hits == 0:
+            continue
+        precision = core_hits / len(t_terms)
+        if precision < 0.14:
+            continue
+        bonus = sum(1 for t in raw_q if t in t_terms and t in _GENERIC_PROC_TERMS) * 0.25
+        if any(t.startswith("empadron") for t in raw_q) and not ({"volant", "certificat"} & set(raw_q)):
+            if "alta" in t_terms:
+                bonus += 0.35
+        score = (core_hits / len(core_q)) + 0.2 * core_hits + bonus + 0.5 * precision
+        if score > best_score:
+            best_score = score
+            best = (title, url)
+    if best and best_score >= 0.75:
+        return {"titol": best[0], "url": best[1], "exact": True}
+    if data["seu_root"]:
+        return {"titol": f"Catàleg de tràmits · {auth.get('nom_complert', municipi)}", "url": data["seu_root"], "exact": False}
+    return None
+
+
+@lru_cache(maxsize=1)
+def municipal_services():
+    """Load official resources for municipal services outside the tràmits catalogue."""
+    return json.loads(SERVICE_PATH.read_text(encoding="utf-8"))
+
+
+def find_municipal_service(query):
+    """Match a verified topic in a named place before falling back to general discovery."""
+    text = fold(query).replace("’", "'")
+    for service in municipal_services():
+        names = [service["municipi"], *service.get("alies", [])]
+        locations = "|".join(re.escape(fold(name)) for name in names)
+        if not re.search(rf"\b(?:a|en|de|del)\s+(?:l')?(?:{locations})\b", text):
+            continue
+        if all(any(re.search(rf"\b{re.escape(keyword)}", text) for keyword in group)
+               for group in service["temes"]):
+            return service
+    return None

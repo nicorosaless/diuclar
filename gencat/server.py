@@ -27,10 +27,12 @@ from mcp.client.stdio import stdio_client
 from pydantic import BaseModel
 
 from .engine import Engine, Session, _find_local_authority
+from .housing import chat_args as housing_arguments, open_housing_reply
 from .journeys import match as journey_match, plan as journey_plan
 from .llm import LLM
 from .mcp_chat import answer as mcp_answer
 from .text import fold
+from .waste import chat_args as waste_arguments
 
 WEB_DIR = pathlib.Path(__file__).resolve().parent / "web"
 
@@ -90,8 +92,16 @@ def get_session(sid):
 def _pick_route(message: str, mode: str) -> str:
     if mode in ("tramits", "mcp"):
         return mode
+    housing = housing_arguments(message)
+    if housing and housing["mode"] == "adjudicacions":
+        return "housing"
+    waste = waste_arguments(message)
+    if waste and waste["mode"] in {"deixalleries", "on_va"}:
+        return "mcp"
     folded = fold(message)
-    if LIVE_MCP_RE.search(folded):
+    # Licences and other procedures are better served by the tràmits engine (direct application links);
+    # the live MCP is for real-time data (weather, reservoirs, Rodalies, Optimot...).
+    if LIVE_MCP_RE.search(folded) and not re.search(r"\b(llicenci|licenci|carnet|permis|sollicit|demanar|renovar|tramit)", folded):
         return "mcp"
     if "fiscal" not in folded and journey_match(message):
         return "journey"
@@ -183,6 +193,17 @@ async def _run_mcp_turn(message: str, mcp_hist: list) -> dict:
 def _execute_turn(t: Turn, on_text=None) -> dict:
     sess, mcp_hist = get_session(t.session)
     route = _pick_route(t.message, t.mode)
+    if route == "housing":
+        started = time.perf_counter()
+        text, card = open_housing_reply(t.message)
+        elapsed = round((time.perf_counter() - started) * 1000)
+        if on_text:
+            on_text(text)
+        return {
+            "route": "housing", "accio": "respondre" if card else "preguntar",
+            "text": text, "card": card, "verified": True, "chips": [],
+            "timings": {"total_ms": elapsed, "first_sentence_ms": elapsed},
+        }
     if route == "journey":
         result = _run_journey_turn(t.message)
         if on_text and result.get("text"):
@@ -194,8 +215,9 @@ def _execute_turn(t: Turn, on_text=None) -> dict:
             on_text(result["text"])
         return result
     result = get_engine().turn(sess, t.message, on_text=on_text)
-    result["route"] = "tramits"
-    result["llm"] = get_engine().llm.name
+    result.setdefault("route", "tramits")
+    if result["route"] == "tramits":
+        result["llm"] = get_engine().llm.name
     return result
 
 

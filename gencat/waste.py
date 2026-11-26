@@ -15,6 +15,7 @@ import truststore
 from bs4 import BeautifulSoup
 
 from .discovery import MADRID, _download, _municipalities, public_query
+from .municipal_index import named_municipality
 from .sports import named_options
 from .text import fold, words
 from .waste_accreditation import REGISTERS as ACCREDITATION, STANDARD, lookup as accreditation_lookup
@@ -25,6 +26,17 @@ CAT_GUIDE = GUIDE + "/consulta_al_cataleg_de_residus_de_catalunya/index.html"
 CRC = ARC + "web/.content/home/consultes_i_tramits_-_nou/consultes/consulta_al_cataleg_de_residus_de_catalunya/CRC_dades_obertes.xlsx"
 RESIDU = "https://www.residuonvas.cat/"
 POINTS = RESIDU + "ca/punts-recollida"
+POINT_GUIDANCE = ARC + ("ca/ambits_dactuacio/valoritzacio_reciclatge/instal_lacions_de_gestio/"
+                        "deixalleries/funcionament_d_una_deixalleria/que_podem_dur_a_la_deixalleria/")
+# The municipal and AMB directories publish the relocated fixed facility.
+SANT_JUST_POINT = {
+    "id": 69, "nom": "Deixalleria de Sant Just Desvern", "tipus_font": "DEIX",
+    "municipi_font": "Sant Just Desvern", "codi_postal": "08960",
+    "adreca_font": "Carrer Ponce de León, 22 (davant de l’ITV)",
+    "telefon_font": "93 473 31 16",
+    "url": ("https://www.amb.cat/ca/web/medi-ambient/residus/instalacions-i-equipaments/"
+            "detall/-/equipament/deixalleria-de-sant-just-desvern/333980/11818"),
+}
 SDR = "https://sdr.arc.cat/"
 LOGIN = SDR + "sdr/GetLogin.do"
 NIMA = SDR + "sdr/ListNimas.do"
@@ -195,7 +207,11 @@ def _points(hour):
 
 def _point_lookup(base, municipality, postcode, query, offset, limit):
     tokens = set(words(query)) if query else set()
-    rows = [row for row in _points(int(time()) // 3600)
+    if _key(municipality) == "sant just desvern" and not tokens and postcode in (None, "08960"):
+        return _page({**base, "font": SANT_JUST_POINT["url"]}, [SANT_JUST_POINT], offset, limit)
+    points = [SANT_JUST_POINT if row["id"] == SANT_JUST_POINT["id"] else row
+              for row in _points(int(time()) // 3600)]
+    rows = [row for row in points
             if (not municipality or _key(row.get("municipi_font")) == _key(municipality))
             and (not postcode or row.get("codi_postal") == postcode)
             and (not tokens or tokens <= set(words(" ".join(str(row.get(key, "")) for key in
@@ -661,7 +677,7 @@ def chat_args(question):
     if re.search(r"\b(?:plantes?|plantas?|instal[·.]?lacions?|instalaciones?)\b", text) and re.search(
             r"\b(?:residus municipals|residuos municipales|runes|escombros|residus de (?:la )?construccio|residuos de (?:la )?construccion)\b", text):
         mode = "plantes_municipals" if re.search(r"\b(?:residus municipals|residuos municipales)\b", text) else "plantes_runes"
-    elif re.search(r"\b(?:deixalleries?|punts? verds?|puntos? limpios?)\b", text):
+    elif re.search(r"\b(?:deixalleri(?:a|es)|punts? verds?|puntos? limpios?)\b", text):
         mode = "deixalleries"
     elif re.search(r"\b(?:estadistiques|estadisticas|recollida selectiva|recogida selectiva)\b", text) and re.search(r"\b(?:residus|residuos|selectiva)\b", text):
         mode = "estadistiques"
@@ -672,6 +688,9 @@ def chat_args(question):
                          r"(?:a\s*)?d[oó]nde (?:puedo )?(?:tirar|tiro|reciclar|reciclo)|"
                          r"where (?:can|do) i (?:dispose of|recycle|throw away))\s+(.*)$", question, re.I)
         if item:
+            town = named_municipality(question)
+            if town and re.search(r"\b(?:runa|runes|escombros|ferralla|metalls?|chatarra)\b", text):
+                return {"mode": "deixalleries", "municipi": town}
             term = re.sub(r"^(?:(?:l['’])|(?:(?:el|la|les|los|las|un|una|uns|unes|a|an|the)\s+))", "", item[1], flags=re.I)
             args = {"mode": "on_va", "q": term.strip(" ?!.")}
             if re.search(r"\b(?:a)?donde\b", text):
@@ -700,6 +719,8 @@ def chat_args(question):
             args["q"] = material[2]
         place = re.sub(r"\s+(?:(?:l['’]any|el|del|en)\s+)?20\d{2}$", "", place)
         if place and not place.isdigit() and _key(place) not in {"catalunya", "cataluna"}:
+            if mode == "deixalleries":
+                place = named_municipality(f"a {place}") or place
             args["comarca" if mode in REGISTERS else "municipi"] = place
     if mode in REGISTERS and (code := re.search(r"\b[ET]-[\d.]+", question, re.I)):
         args["codi"] = code[0].upper().rstrip(".")

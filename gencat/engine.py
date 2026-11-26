@@ -9,8 +9,11 @@ import time
 from dataclasses import dataclass, field
 
 from .llm import LLM
-from .local_gov import _names as _local_names, snapshot as _local_snapshot
+from .local_gov import _names as _local_names
+from .local_gov import find_municipal_procedure, find_municipal_service, snapshot as _local_snapshot
+from .municipal_index import search_municipal_index
 from .retrieve import Retriever
+from .deeplinks import direct, entry
 from .text import clip, fold
 
 _MUNI_INDEX = None
@@ -62,6 +65,37 @@ CRISIS = [
     (r"emergencia|no respira|infart|s'ha desmaiat|hi ha foc|incendi a casa", "112",
      "Si és una emergència, truca ara mateix al 112."),
 ]
+
+
+CRISIS_CARDS = {
+    "024": {"titol": "Línia 024 d'atenció a la conducta suïcida", "url_tramitar": "tel:024", "url_tramitar_titol": "Trucar al 024",
+            "alternatives": [{"titol": "Emergències: trucar al 112", "url": "tel:112"}]},
+    "900900120": {"titol": "Línia d'atenció contra la violència masclista (900 900 120)", "url_tramitar": "tel:900900120",
+                  "url_tramitar_titol": "Trucar al 900 900 120 (gratuït, 24 h)",
+                  "url": "https://dretssocials.gencat.cat/ca/ambits_tematics/violencia_masclista/",
+                  "alternatives": [{"titol": "Emergències: trucar al 112", "url": "tel:112"},
+                                   {"titol": "Comissaries dels Mossos", "url": "https://mossos.gencat.cat/ca/comissaries/"}]},
+    "112": {"titol": "Emergències 112", "url_tramitar": "tel:112", "url_tramitar_titol": "Trucar al 112"},
+}
+
+
+def _crisis_card(code):
+    c = CRISIS_CARDS.get(code)
+    return {"id": f"CRISI-{code}", "kind": "crisi", **c} if c else None
+
+
+def _pick_action(f, message):
+    """Best intent-specific action of a curated card (e.g. DGT → 'consultar punts'), by keyword overlap."""
+    actions = f.get("accions") or []
+    if not actions or not message:
+        return None
+    words = set(fold(message).replace("'", " ").split())
+    best, score = None, 0
+    for a in actions:
+        hits = sum(1 for k in a["paraules"] if all(w in words or any(x.startswith(w) for x in words) for w in fold(k).split()))
+        if hits > score:
+            best, score = a, hits
+    return best
 
 
 @dataclass
@@ -205,10 +239,26 @@ class Engine:
                 if on_text:
                     on_text(text)
                 result = {"accio": "derivar", "motiu": "crisi", "telefon": code, "text": text, "fitxa": None,
-                          "modalitat": None, "pas": "informacio", "verified": True, "card": None, "chips": [],
+                          "modalitat": None, "pas": "informacio", "verified": True, "card": _crisis_card(code), "chips": [],
                           "timings": {"total_ms": round((time.perf_counter() - t0) * 1000), "first_sentence_ms": 0}}
                 session.history += [("user", message), ("assistant", text)]
                 return result
+        service = find_municipal_service(message) or search_municipal_index(message)
+        if service:
+            text = service["resposta"]
+            elapsed = round((time.perf_counter() - t0) * 1000)
+            if on_text:
+                on_text(text)
+            session.active, session.modalitat = None, None
+            session.history += [("user", message), ("assistant", text)]
+            return {
+                "route": "municipal", "accio": "respondre", "fitxa": service["id"], "modalitat": None,
+                "pas": "informacio", "text": text, "verified": True, "chips": [],
+                "card": {"id": service["id"], "kind": "servei_municipal", "titol": service["titol"],
+                         "administracio": f"Ajuntament · {service['municipi']}", "url": service["url"],
+                         "font": service.get("font"), "alternatives": service.get("alternatives", [])},
+                "timings": {"total_ms": elapsed, "first_sentence_ms": elapsed},
+            }
         ids, hits = self.candidates(session, message)
         t_ret = time.perf_counter()
         messages, schema, labels = self.prompt(session, message, ids)
@@ -310,13 +360,22 @@ class Engine:
     def _card(self, f, mod_n, pas, message=""):
         card = {"id": f["id"], "kind": f["kind"], "titol": f["titol"], "url": f.get("url"),
                 "que_es": clip(f.get("que_es", ""), 300)}
+        action = _pick_action(f, message)
+        if action:
+            card["url_tramitar"], card["url_tramitar_titol"] = action["url"], action["titol"]
         if f["kind"] == "altra_admin":
             card["administracio"] = f["administracio"]
             if f["id"] in ("A-PADRO", "A-AJUNT") and message:
                 auth = _find_local_authority(message)
                 if auth:
                     card["administracio"] = auth.get("nom_complert") or card["administracio"]
-                    card["url"] = auth.get("web") or auth.get("municat") or card.get("url")
+                    proc = find_municipal_procedure(auth, message)
+                    if proc:
+                        card["url"] = proc["url"]
+                        if proc["exact"]:
+                            card["titol"] = proc["titol"]
+                    else:
+                        card["url"] = auth.get("web") or auth.get("municat") or card.get("url")
                     details = [x for x in (auth.get("adre_a"), auth.get("telefon"), auth.get("horari")) if x]
                     if details:
                         card["que_es"] = f"{card['que_es']} ({' · '.join(details)})"
@@ -335,9 +394,18 @@ class Engine:
         if target:
             card["pas_detall"] = {"titol": target["titol"], "descripcio": target["descripcio"],
                                   "canals": target["canals"], "terminis": target["terminis"]}
-            web = target["canals"].get("internet", {}).get("url")
-            if web:
-                card["url_tramitar"] = web
+        # Always offer the button that starts the procedure online, even when the citizen asked about
+        # documents or requirements: the step's own link first, then the modalitat's first online step.
+        web = (target or {}).get("canals", {}).get("internet", {}).get("url") if target else None
+        if not web and pas in ("documentacio", "requisits", "informacio", "terminis", "sollicitar"):
+            first = next((p for p in m["passos"] if p["canals"].get("internet", {}).get("url")), None)
+            web = first["canals"]["internet"]["url"] if first else None
+        if web:
+            card["url_tramitar"] = direct(web)
+            hit = entry(web)
+            if hit:
+                card["url_tramitar_titol"] = hit.get("titol")
+                card["alternatives"] = hit.get("alternatives", [])
         if pas == "estat" and not (step and step["descripcio"]):
             card["url_estat"] = self.by_id["S-ESTAT"]["url"]
         return card

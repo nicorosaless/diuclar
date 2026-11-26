@@ -1,14 +1,19 @@
 """Public housing offices, protected-housing proceedings and municipal rent-zone evidence."""
 import json
 import re
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
+import httpx
 from bs4 import BeautifulSoup, NavigableString
 
 from .discovery import MADRID, _download, official_url
 from .education import _town
-from .text import fold, words
+from .municipal_index import named_municipality
+from .text import clip, fold, words
 
 AGENCY = "https://agenciahabitatge.gencat.cat/ca/contacte/"
 OFFICE_API = "https://agenciahabitatge.gencat.cat/_vti_bin/SearchService.svc/puntsinformacio"
@@ -255,7 +260,7 @@ def chat_args(question):
         kind = "ofideute" if "ofideute" in text else "borses" if re.search(r"\b(?:bors|bols)", text) else "locals"
         return {"mode": "oficines", "tipus_oficina": kind, "municipi": question}
     hpo = re.search(r"\b(?:hpo|vpo|habitatg\w* (?:amb )?protegit\w*|habitatg\w* (?:amb|de) proteccio oficial|"
-                    r"viviend\w* (?:de proteccion oficial|protegid\w*))\b", text)
+                    r"promocions? (?:d[e’'] )?proteccio oficial|viviend\w* (?:de proteccion oficial|protegid\w*))\b", text)
     if not hpo:
         return None
     if re.search(r"\b(?:registre|registro|inscri\w*|apunt\w*)\b", text):
@@ -267,3 +272,160 @@ def chat_args(question):
     if re.search(r"\b(?:adjudic\w*|promocio\w*|promocion\w*|sortei\w*|ofert\w*|disponib\w*|trobar|buscar)\b", text):
         return {"mode": "adjudicacions", **({"municipi": question} if re.search(r"\b(?:a|en)\s+\w+", text) else {})}
     return None
+
+
+# Additional publishers are keyed by the authority they serve.
+MUNICIPAL_HPO = {"Sant Just Desvern": "https://promunsa.cat/concursos-i-licitacions/immobles/"}
+@lru_cache(maxsize=1)
+def _published_calls():
+    path = Path(__file__).resolve().parents[1] / "data" / "municipal-hpo.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+MONTHS = dict(zip(
+    "gener febrer març abril maig juny juliol agost setembre octubre novembre desembre".split(),
+    range(1, 13),
+))
+HPO_DATE = r"(\d{1,2}) d(?:e |[’'])(" + "|".join(MONTHS) + r") de (\d{4})"
+
+
+def _publisher_page(url):
+    source, _, body = _download(url, timeout=4, max_bytes=2_000_000)
+    if urlsplit(source).netloc != urlsplit(url).netloc:
+        raise ValueError("La pàgina ha canviat de publicador.")
+    return source, BeautifulSoup(body, "html.parser")
+
+
+def _read_municipal_call(url):
+    source, soup = _publisher_page(url)
+    heading = soup.find("h1")
+    if not heading:
+        return None
+    title = heading.get_text(" ", strip=True)
+    if not re.search(r"\b(?:convocatoria|adjudicacio)\b", fold(title)):
+        return None
+    content = " ".join(soup.stripped_strings)
+    deadline = re.search(r"(?:es poden presentar fins al|finalitza (?:el )?(?:\w+ )?) "
+                         + HPO_DATE, content, re.IGNORECASE)
+    if not deadline:
+        return None
+    day, month, year = deadline.groups()
+    cutoff = date(int(year), MONTHS[month.lower()], int(day)).isoformat()
+    published = soup.find("time")
+    published_at = published.get("datetime", "")[:10] if published else ""
+    today = datetime.now(MADRID).date().isoformat()
+    if cutoff < today or (published_at and published_at > today):
+        return None
+
+    links = {}
+    for a in soup.select("a[href]"):
+        label = fold(a.get_text(" ", strip=True))
+        href = _url(source, a["href"])
+        if not href:
+            continue
+        if "registre electronic" in label and urlsplit(href).hostname == "seu-e.cat":
+            links["url_tramitar"] = href
+        elif "sollicitud" in label and "annex" in label and href.lower().endswith(".pdf"):
+            links["formulari"] = href
+    return {
+        "titol": title, "url": source, "limit_inscripcio": cutoff,
+        "limit_publicat": f"{day} de {month} de {year}",
+        "requereix_registre": "resolucio favorable d inscripcio" in _key(content),
+        **links,
+    }
+
+
+def _municipal_calls(index):
+    source, soup = _publisher_page(index)
+    urls = {}
+    for a in soup.select("a[href]"):
+        url = _url(source, a["href"])
+        title = fold(a.get_text(" ", strip=True))
+        if (url and urlsplit(url).netloc == urlsplit(source).netloc
+                and re.search(r"\bconvocatoria", title)
+                and re.search(r"\b(?:proteccio oficial|hpo)\b", title)):
+            urls[url] = None
+
+    def read(url):
+        try:
+            return _read_municipal_call(url)
+        except (httpx.HTTPError, ValueError):
+            return None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [row for row in pool.map(read, list(urls)[:6]) if row]
+
+
+def open_housing(place):
+    """Verify application deadlines across the HPO register and known local publishers."""
+    town = named_municipality(place)
+    if not town:
+        try:
+            towns = _town(place)
+        except (httpx.HTTPError, ValueError):
+            towns = []
+        if len(towns) != 1:
+            return {"opcions": [name for name, _ in towns], "resultats": [], "fonts": []}
+        town = towns[0][0]
+    publisher = MUNICIPAL_HPO.get(town)
+    now = datetime.now(MADRID)
+    today = now.date().isoformat()
+    published = _published_calls().get(town)
+    if publisher and published:
+        checked = datetime.fromisoformat(published["checked_at"])
+        recent = [row for row in published["calls"] if row["limit_inscripcio"] >= today]
+        if recent and timedelta(0) <= now - checked < timedelta(hours=24):
+            return {"municipi": town, "resultats": recent, "fonts": [publisher], "comprovada": checked.date().isoformat()}
+
+    def regional():
+        try:
+            data = adjudications(town, False, 0, 100)
+        except (httpx.HTTPError, ValueError):
+            return [], PROCEEDINGS
+        return [row for row in data["files"] if row.get("limit_inscripcio", "") >= today], data["font"]
+
+    if publisher:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(regional)
+            try:
+                local = _municipal_calls(publisher)
+            except (httpx.HTTPError, ValueError):
+                local = []
+            region, registry = pending.result()
+    else:
+        local = []
+        region, registry = regional()
+    return {"municipi": town, "resultats": local + region,
+            "fonts": [url for url in (publisher, registry) if url]}
+
+
+def open_housing_reply(place):
+    value = open_housing(place)
+    town = value.get("municipi")
+    if not town:
+        options = value["opcions"]
+        return "Quin municipi vols consultar?" + (" " + " o ".join(options) + "?" if options else ""), None
+    calls = value["resultats"]
+    if not calls:
+        return (f"No he pogut confirmar cap termini obert per a {town} a les fonts consultades. "
+                "Comprova els darrers avisos als portals oficials.", {
+                    "titol": f"Habitatge protegit · {town}", "url": value["fonts"][0], "sources": value["fonts"],
+                })
+    first, *more = calls
+    lines = []
+    alternatives = []
+    for record in calls:
+        cutoff = record.get("limit_publicat") or datetime.fromisoformat(record["limit_inscripcio"]).strftime("%d/%m/%Y")
+        lines.append(f"{clip(record['titol'], 180)}. Termini publicat fins al {cutoff}.")
+        if record.get("requereix_registre"):
+            lines.append("Cal constar al Registre de Sol·licitants d’HPO per al municipi en la modalitat de lloguer.")
+        if record.get("formulari"):
+            alternatives.append({"titol": "Descarregar l’annex de sol·licitud", "url": record["formulari"]})
+    if checked := value.get("comprovada"):
+        lines.append("Font municipal consultada el " + datetime.fromisoformat(checked).strftime("%d/%m/%Y") + ".")
+    alternatives.extend({"titol": row["titol"], "url": row["url"]} for row in more)
+    card = {"titol": f"Convocatòries d’habitatge protegit · {town}", "url": first["url"],
+            "alternatives": alternatives, "sources": list(dict.fromkeys([first["url"], *value["fonts"]]))}
+    if first.get("url_tramitar"):
+        card.update(url_tramitar=first["url_tramitar"], url_tramitar_titol="Obrir el registre electrònic")
+    return " ".join(lines), card

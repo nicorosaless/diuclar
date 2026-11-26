@@ -31,7 +31,7 @@ RODALIES_NOTICES = "https://serveisgrs.rodalies.gencat.cat/api/notices"
 MADRID = ZoneInfo("Europe/Madrid")
 OFFICIAL_DOMAINS = (
     "gencat.cat", "analisi.transparenciacatalunya.cat", "meteo.cat", "mhcat.cat", "contractaciopublica.cat",
-    "tauler.seu-e.cat", "signasuite.aoc.cat", "idcatmobil.seu.cat", "seuelectronica.ajuntament.barcelona.cat", "sepe.es",
+    "tauler.seu-e.cat", "promunsa.cat", "signasuite.aoc.cat", "idcatmobil.seu.cat", "seuelectronica.ajuntament.barcelona.cat", "sepe.es",
     "citapreviadnie.es", "seg-social.es", "agenciatributaria.gob.es",
     "administracionespublicas.gob.es", "dgt.gob.es", "www.boe.es",
     "www.miteco.gob.es", "icgc.cat", "ioc.xtec.cat", "www.fgc.cat", "dadesobertes.fgc.cat", "www.filmoteca.cat", "www.bnc.cat",

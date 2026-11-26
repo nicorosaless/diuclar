@@ -22,6 +22,12 @@ python eval/run.py --name my-run          # score the 40 hand-labelled conversat
 
 Choose the model with `GENCAT_LLM`. Use `ollama:<model>`, or `openai:<base_url>|<model>` for any vLLM server, for example a fine-tuned model on MN5. Choose the retriever with `GENCAT_EMBEDDER`; the default is `bge-m3`.
 
+## Municipal discovery
+
+The text assistant searches a local index when the question names a municipality and matches a published local service. The snapshot combines visible records in the [AOC e-TRAM catalogue](https://dadesobertes.seu-e.cat/api/aoc/action/package_show?id=cataleg-tramits-plataforma-etram2) with service pages from the municipal sitemaps configured in `gencat/municipal_index.py`. It links to the official record and shows multiple options when the best matches are tied.
+
+Refresh the snapshot with `uv run python -m gencat.municipal_index` and restart the assistant. The snapshot records a source URL for each entry.
+
 ## Gencat MCP
 
 Run `uv run python -m gencat.cli --mcp` to ask Salamandra questions using the MCP. Add `--debug` to see the actual tool calls. The client starts its own local stdio server and uses the model configured by `GENCAT_LLM`. For example, ask “Segons Optimot, com es diu «escoba» en català?” or “Per al tràmit 11090, quina és la pàgina concreta per fer-lo a Abella de la Conca?”. Use a blank line to leave the chat.
