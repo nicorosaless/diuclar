@@ -9,8 +9,31 @@ import time
 from dataclasses import dataclass, field
 
 from .llm import LLM
+from .local_gov import _names as _local_names, snapshot as _local_snapshot
 from .retrieve import Retriever
 from .text import clip, fold
+
+_MUNI_INDEX = None
+
+
+def _find_local_authority(text):
+    """Find a Catalan municipality mentioned in text using the Municat register."""
+    global _MUNI_INDEX
+    if _MUNI_INDEX is None:
+        pairs = []
+        for row in _local_snapshot().get("ens", []):
+            if row.get("tipus") != "ajuntament":
+                continue
+            for name in _local_names(row.get("municipi") or row.get("nom_complert", "")):
+                if len(name) >= 4:
+                    pairs.append((name, row))
+        pairs.sort(key=lambda pair: -len(pair[0]))
+        _MUNI_INDEX = pairs
+    folded = f" {fold(text)} "
+    for name, row in _MUNI_INDEX:
+        if re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", folded):
+            return row
+    return None
 
 STEPS = ["sollicitar", "estat", "documentacio", "requisits", "terminis", "pagament", "aportar",
          "recurs", "resposta", "informacio"]
@@ -241,7 +264,7 @@ class Engine:
         if not text or not verified or (accio == "respondre" and not f):
             text = self._fallback(accio, f, mod_n, pas)
 
-        card = self._card(f, mod_n, pas) if f else None
+        card = self._card(f, mod_n, pas, message) if f else None
         chips = []
         if accio == "preguntar":
             if f and len(mods) > 1:
@@ -284,11 +307,19 @@ class Engine:
             return f"Els requisits són: {clip(m['requisits'], 240)}"
         return f"El tràmit que et correspon és «{f['titol']}». {clip(f['que_es'], 200)}"
 
-    def _card(self, f, mod_n, pas):
+    def _card(self, f, mod_n, pas, message=""):
         card = {"id": f["id"], "kind": f["kind"], "titol": f["titol"], "url": f.get("url"),
                 "que_es": clip(f.get("que_es", ""), 300)}
         if f["kind"] == "altra_admin":
             card["administracio"] = f["administracio"]
+            if f["id"] in ("A-PADRO", "A-AJUNT") and message:
+                auth = _find_local_authority(message)
+                if auth:
+                    card["administracio"] = auth.get("nom_complert") or card["administracio"]
+                    card["url"] = auth.get("web") or auth.get("municat") or card.get("url")
+                    details = [x for x in (auth.get("adre_a"), auth.get("telefon"), auth.get("horari")) if x]
+                    if details:
+                        card["que_es"] = f"{card['que_es']} ({' · '.join(details)})"
             return card
         if f["kind"] == "servei" or not f["modalitats"]:
             return card
