@@ -21,7 +21,7 @@ import httpx
 from loguru import logger
 
 from gencat.voz import crisi, teclat
-from gencat.voz.agent import VoiceAgent
+from gencat.voz.agent import FILLER, VoiceAgent
 from gencat.voz.itn import to_digits
 from gencat.voz.normalitzador import dir_en_veu
 from gencat.voz.politica import Idioma, Silences, detect_lang
@@ -116,12 +116,16 @@ def make_call_processor(cfg: Config, call_id: str):
             self.seen_user = 0
             self.keypad_offered, self.keys, self.keys_timer = False, "", None  # gencat.voz.teclat
             self.events = EventLog(call_id)  # call log: what was heard, said, and decided (also fed to /prova)
+            # the turn in progress, to merge it with the next one if the citizen was only pausing ("Bon dia." ...)
+            self.current, self.current_text, self.current_spoke, self.current_mark = None, "", False, None
 
         # ---------------------------------------------------------------- speech out
         async def say(self, text, force=False):
             if self.interrupted and not force:  # the citizen cut in: the rest of this answer is not said
                 return
             spoken = dir_en_veu(text, self.idioma.actual)
+            if text not in FILLER.values():
+                self.current_spoke = True
             self.events.append({"t": round(time.monotonic(), 3), "agent": text, "tts": spoken})
             await self.push_frame(TTSSpeakFrame(spoken))
 
@@ -131,9 +135,27 @@ def make_call_processor(cfg: Config, call_id: str):
             await self.push_frame(EndWorkerFrame(reason=reason))  # downstream: queued speech is said first
 
         # ---------------------------------------------------------------- turns
+        async def start_turn(self, text):
+            """A new citizen turn. If the previous one is still being answered and nothing but the filler was said,
+            the citizen was only pausing: drop that answer and its history, and answer both parts together."""
+            if self.current and not self.current.done() and not self.current_spoke and self.current_mark:
+                mark = self.current_mark
+                await self.cancel_task(self.current)
+                if self.agent:
+                    del self.agent.messages[mark[0]:]
+                    del self.agent.citizen_texts[mark[1]:]
+                    del self.agent.log[mark[2]:]
+                text = f"{self.current_text} {text}".strip()
+                self.events.append({"t": round(time.monotonic(), 3), "fusio": text})
+                self.busy, self.current_mark = False, None
+            self.current_text = text
+            self.current = self.create_task(self.citizen_turn(text), "turn")
+
         async def citizen_turn(self, text):
             async with self.lock:
-                self.busy, self.interrupted = True, False
+                self.busy, self.interrupted, self.current_spoke = True, False, False
+                if self.agent:
+                    self.current_mark = (len(self.agent.messages), len(self.agent.citizen_texts), len(self.agent.log))
                 try:
                     self.events.append({"t": round(time.monotonic(), 3), "ciutada": text})
                     self.idioma.turn(detect_lang(text))
@@ -162,7 +184,7 @@ def make_call_processor(cfg: Config, call_id: str):
                         last = next(m for m in reversed(self.agent.messages) if m["role"] == "assistant")
                         last["content"] = f"{last.get('content') or ''} {line}".strip()
                 finally:
-                    self.busy, self.last_activity = False, time.monotonic()
+                    self.busy, self.last_activity, self.current_mark = False, time.monotonic(), None
 
         async def _derive(self, motiu, resum):
             if self.agent is None:
@@ -231,7 +253,7 @@ def make_call_processor(cfg: Config, call_id: str):
                     self.seen_user = n_user
                     text = to_digits(last_user_text(messages))  # Whisper writes numbers as words
                     if text:
-                        self.create_task(self.citizen_turn(text), "turn")
+                        await self.start_turn(text)
                         return
                 # speech without a transcript: say so instead of going quiet
                 self.create_task(self.say(NOT_UNDERSTOOD[self.idioma.actual], force=True), "not-understood")
