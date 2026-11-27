@@ -346,7 +346,8 @@ class Engine:
 
     @staticmethod
     def _official_pages(query):
-        if not public_query(query):
+        # GENCAT_OFFLINE=1 (MN5 compute nodes have no internet): skip the web lookup instead of timing out each turn
+        if os.environ.get("GENCAT_OFFLINE") or not public_query(query):
             return {}
         try:
             rows = search_web(query, timeout=2.5)
