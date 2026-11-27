@@ -18,7 +18,7 @@
 #   RUNNER  command run once per candidate (default: the tool-call smoke test). It gets
 #           CANDIDATE_URL, CANDIDATE_MODEL, SIM_URL, SIM_MODEL and OUT (a JSONL path) in its environment.
 #   SIM=0   do not start the simulator (for jobs that do not need it).
-#   MCP=1   also start gencat.telefon_mcp on port 8010 (CPU process, embeddings on GPU 0) and export MCP_URL.
+#   MCP=1   also start gencat.telefon_mcp on a free port (CPU process, embeddings on GPU 0) and export MCP_URL.
 #           The MCP and the runner use $WORK/pylib-bench (mn5/pylib_bench.sh); vLLM keeps the container's packages.
 #   Full dev pass: MCP=1 RUNNER="python3 -m eval.bench.runner --set dev" sbatch mn5/bench.sbatch qwen3.5-9b ...
 source /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo/mn5/env.sh
@@ -28,6 +28,8 @@ export GENCAT_EMBED_PATH=$WORK/models/bge-m3  # the MCP and the engine baselines
 export GENCAT_OFFLINE=1  # no internet on compute nodes: the engine baselines skip their web lookup
 LOGS=$WORK/logs; RESULTS=$WORK/results/$SLURM_JOB_ID; mkdir -p $LOGS $RESULTS
 ngpu=$(echo "${CUDA_VISIBLE_DEVICES:-0}" | tr , '\n' | wc -l)
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])'; }
+SIM_PORT=$(free_port); CAND_PORT=$(free_port); MCP_PORT=$(free_port)  # shared nodes: never assume a port is free
 first=0; pids=()
 trap 'kill ${pids[@]} 2>/dev/null' EXIT
 # stop_server <pid> <name>: stop a candidate and make sure its GPUs are free before the next one loads.
@@ -49,28 +51,31 @@ if [ "${SIM:-1}" = 1 ]; then
   cp -n $TEACHER/*.py $SIM_PATH/ 2>/dev/null
   run python3 -c 'import json, sys; p = sys.argv[1] + "/config.json"; c = json.load(open(p)); m = c.get("auto_map", {}); f = {k: v.split("--")[-1] for k, v in m.items()}; f != m and json.dump({**c, "auto_map": f}, open(p, "w"), indent=2)' $SIM_PATH
   CUDA_VISIBLE_DEVICES=0 run vllm serve $SIM_PATH --served-model-name sim --trust-remote-code \
-    --max-model-len 16384 --gpu-memory-utilization 0.85 --enable-prefix-caching --port 8000 \
+    --max-model-len 16384 --gpu-memory-utilization 0.85 --enable-prefix-caching --port $SIM_PORT \
     > $LOGS/bench-$SLURM_JOB_ID-sim.log 2>&1 &
   sim_pid=$!; pids+=($sim_pid); first=1
-  export SIM_URL=http://localhost:8000/v1 SIM_MODEL=sim
+  export SIM_URL=http://localhost:$SIM_PORT/v1 SIM_MODEL=sim
 fi
 
 if [ "${MCP:-0}" = 1 ]; then
   CUDA_VISIBLE_DEVICES=0 GENCAT_EMBED_DEVICE=cuda GENCAT_EMBED_PATH=$WORK/models/bge-m3 PYTHONPATH=$WORK/repo:$WORK/pylib-bench \
-    run python3 -m gencat.telefon_mcp --port 8010 > $LOGS/bench-$SLURM_JOB_ID-mcp.log 2>&1 &
+    run python3 -m gencat.telefon_mcp --port $MCP_PORT > $LOGS/bench-$SLURM_JOB_ID-mcp.log 2>&1 &
   mcp_pid=$!; pids+=($mcp_pid)
-  wait_server 8010 $mcp_pid || { echo "FAIL telefon_mcp did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-mcp.log; exit 1; }
-  export MCP_URL=http://localhost:8010
+  wait_server $MCP_PORT $mcp_pid || { echo "FAIL telefon_mcp did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-mcp.log; exit 1; }
+  export MCP_URL=http://localhost:$MCP_PORT
 fi
 
 # HOLD_MIN=N: keep only the simulator up for N minutes (or until $WORK/hold-<job>.stop exists), for the frontier
 # models, which run as T3 subagents on the laptop side and reach the simulator through an SSH tunnel:
-#   ssh -N -L 127.0.0.1:18000:<node>:8000 marenostrum     (the node is printed below)
+#   ssh -N -L 127.0.0.1:18000:<node>:<port> marenostrum     (node and port are printed below)
 if [ -n "${HOLD_MIN:-}" ]; then
-  wait_server 8000 $sim_pid || { echo "FAIL simulator did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-sim.log; exit 1; }
-  echo "$(date +%T) HOLD node=$(hostname) simulator on port 8000 for up to $HOLD_MIN min"
+  wait_server $SIM_PORT $sim_pid || { echo "FAIL simulator did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-sim.log; exit 1; }
+  echo "$(date +%T) HOLD node=$(hostname) port=$SIM_PORT simulator up for at most $HOLD_MIN min"
   end=$(( $(date +%s) + 60 * HOLD_MIN ))
-  while [ "$(date +%s)" -lt "$end" ] && [ ! -f $WORK/hold-$SLURM_JOB_ID.stop ]; do sleep 20; done
+  while [ "$(date +%s)" -lt "$end" ] && [ ! -f $WORK/hold-$SLURM_JOB_ID.stop ]; do
+    kill -0 $sim_pid 2>/dev/null || { echo "$(date +%T) FAIL simulator died during HOLD"; exit 1; }
+    sleep 20
+  done
   echo "$(date +%T) HOLD over"
   exit 0
 fi
@@ -84,19 +89,19 @@ for name in "$@"; do
   devs=$(seq -s, $first $((first + gpus - 1)))
   echo "$(date +%T) START $name on GPU $devs"
   case $path in /*) ;; *) path=$WORK/$path ;; esac
-  CUDA_VISIBLE_DEVICES=$devs run vllm serve $path --served-model-name $name --port 8001 \
+  CUDA_VISIBLE_DEVICES=$devs run vllm serve $path --served-model-name $name --port $CAND_PORT \
     --tensor-parallel-size $gpus --max-model-len $maxlen --gpu-memory-utilization 0.90 --enable-prefix-caching \
     $( [ "$parser" = - ] || echo --enable-auto-tool-choice --tool-call-parser $parser ) $extra \
     > $LOGS/bench-$SLURM_JOB_ID-$name.log 2>&1 &
   pid=$!; pids+=($pid)
-  if ! wait_server 8001 $pid; then
+  if ! wait_server $CAND_PORT $pid; then
     echo "$(date +%T) FAIL $name: vLLM did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-$name.log; status=1
     stop_server $pid $name; continue
   fi
-  if [ -n "${sim_pid:-}" ] && ! wait_server 8000 $sim_pid; then
+  if [ -n "${sim_pid:-}" ] && ! wait_server $SIM_PORT $sim_pid; then
     echo "$(date +%T) FAIL simulator did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-sim.log; exit 1
   fi
-  CANDIDATE_URL=http://localhost:8001/v1 CANDIDATE_MODEL=$name OUT=$RESULTS/$name.jsonl MAX_MODEL_LEN=$maxlen \
+  CANDIDATE_URL=http://localhost:$CAND_PORT/v1 CANDIDATE_MODEL=$name OUT=$RESULTS/$name.jsonl MAX_MODEL_LEN=$maxlen \
     PYTHONPATH=$WORK/repo:$WORK/pylib-bench run $RUNNER || status=1
   echo "$(date +%T) END $name"
   stop_server $pid $name

@@ -151,4 +151,10 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except Exception as e:  # one readable line for the agent (the wrapper hides stderr); e.g. the simulator is down
+        while isinstance(e, BaseExceptionGroup) and e.exceptions:
+            e = e.exceptions[0]
+        print(f"ERROR: {type(e).__name__}: {e}"[:300])
+        sys.exit(1)

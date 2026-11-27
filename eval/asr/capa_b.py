@@ -21,7 +21,12 @@ import sys
 import time
 import unicodedata
 
+import os
+
 import numpy as np
+
+# On Colab, every Hub call otherwise asks the notebook vault for HF_TOKEN and waits for that to time out.
+os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
 
 SR_TTS = 22050
 MODELS = {"3370h": "BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h",
@@ -170,16 +175,17 @@ class Matxa:
         print("matxa onnx inputs:", [(i.name, i.shape, i.type) for i in self.sess.get_inputs()], flush=True)
 
     def say(self, text, speaker, length_scale=1.0, temperature=0.667):
-        try:
-            seq = self.text_to_sequence(text, ["catalan_cleaners"])
-        except Exception:
-            seq = self.text_to_sequence(text)
+        # the v2-graphemes branch only has the basic cleaner (lowercase, spaces); like its cli.py, intersperse blank 0
+        seq = self.text_to_sequence(text, ["basic_cleaners"])
         seq = seq[0] if isinstance(seq, tuple) else seq
+        seq = [t for s in seq for t in (0, s)] + [0]
         x = np.array([seq], dtype=np.int64)
         feed = {"x": x, "x_lengths": np.array([x.shape[1]], dtype=np.int64),
                 "scales": np.array([temperature, length_scale], dtype=np.float32),
                 "spks": np.array([speaker], dtype=np.int64)}
-        wav = self.sess.run(None, {k: v for k, v in feed.items() if k in self.inputs})[0]
+        outs = self.sess.run(None, {k: v for k, v in feed.items() if k in self.inputs})
+        names = [o.name for o in self.sess.get_outputs()]
+        wav = outs[names.index("hfwaveform")] if "hfwaveform" in names else max(outs, key=lambda a: np.asarray(a).size)
         return np.asarray(wav, dtype=np.float32).reshape(-1)
 
 
