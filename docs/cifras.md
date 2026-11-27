@@ -329,3 +329,11 @@ Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/re
 - **Arreglado después de esta corrida (sin medir aún en GPU):** el ciudadano sintético leía «08911» como «vuit mil nou-cents onze» (normalizador), y el ITN no separaba el deletreo con guiones que escribe Whisper («Y-quatre-tres-…-N»). Se validan en dev por voz, no en test.
 - **Lo que haría falta para la gestión por teléfono:** DTMF para el DNI/NIE y el código postal (plan.md ya lo prevé; el teclado no pierde nada), pedir que se deletreen los apellidos y, para el castellano, un ASR que no lo pase al catalán.
 
+
+## Capa C en dev: teclado para el DNI, el código postal y el IBAN
+
+**Pregunta:** ¿el teclado (`gencat/voz/teclat.py`) recupera la gestión por voz?
+
+**Montaje:** las 44 tareas de dev, k=1, ASR `ca`, salamandra-7b-fc + LoRA v2 + verificador, con y sin teclado en el mismo job (pareadas). Ya incluye los arreglos de después del test: el código postal con cero delante se lee cifra a cifra y el ITN separa el deletreo con guiones. Cuando el agente pide el DNI/NIE, el código postal o el IBAN, la llamada añade la invitación a teclearlo. El ciudadano simulado «teclea» el valor que diga en su turno siguiente, que llega intacto; el resto del turno pasa por la voz. Es optimista: supone que el ciudadano sigue la instrucción.
+
+**Regla de decisión (antes de los resultados):** el teclado se queda si la gestión por voz mejora (diferencia pareada positiva) y la lectura no baja más de 5 puntos. Con 20 tareas de gestión no se espera un IC estrecho: es una decisión de diseño, no una cifra para el pitch.
