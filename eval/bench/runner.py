@@ -345,6 +345,7 @@ def parse(argv=None):
     ap.add_argument("--voz-asr", default=env("VOZ_ASR"), help="layer C: Whisper (HF format) the agent hears through")
     ap.add_argument("--voz-matxa", default=env("VOZ_MATXA"), help="Matxa ONNX for the citizen's voice")
     ap.add_argument("--voz-lang", default=env("VOZ_LANG", "ca"), help="ASR language: ca, es or auto")
+    ap.add_argument("--voz-device", default=env("VOZ_DEVICE", "cuda:0"), help="where Whisper runs")
     args = ap.parse_args(argv)
     for key in ("model", "url", "sim_url", "out"):
         if not getattr(args, key):
@@ -354,7 +355,7 @@ def parse(argv=None):
     args.line = None
     if args.voz_asr:
         from eval.bench.voz_channel import PhoneLine
-        args.line = PhoneLine(args.voz_asr, args.voz_matxa, language=args.voz_lang)
+        args.line = PhoneLine(args.voz_asr, args.voz_matxa, language=args.voz_lang, device=args.voz_device)
     return args
 
 

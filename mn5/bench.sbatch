@@ -18,6 +18,8 @@
 #   RUNNER  command run once per candidate (default: the tool-call smoke test). It gets
 #           CANDIDATE_URL, CANDIDATE_MODEL, SIM_URL, SIM_MODEL and OUT (a JSONL path) in its environment.
 #   SIM=0   do not start the simulator (for jobs that do not need it).
+#   CAND_GPU_UTIL  vLLM memory share for the candidate (default 0.90); layer C uses 0.70 to fit Whisper beside it.
+#           These H100s have 64 GB: GPU 0 (simulator at 0.85 + bge-m3) has no room for Whisper (job 49473718).
 #   MCP=1   also start gencat.telefon_mcp on a free port (CPU process, embeddings on GPU 0) and export MCP_URL.
 #           The MCP and the runner use $WORK/pylib-bench (mn5/pylib_bench.sh); vLLM keeps the container's packages.
 #   Full dev pass: MCP=1 RUNNER="python3 -m eval.bench.runner --set dev" sbatch mn5/bench.sbatch qwen3.5-9b ...
@@ -90,7 +92,7 @@ for name in "$@"; do
   echo "$(date +%T) START $name on GPU $devs"
   case $path in /*) ;; *) path=$WORK/$path ;; esac
   CUDA_VISIBLE_DEVICES=$devs run vllm serve $path --served-model-name $name --port $CAND_PORT \
-    --tensor-parallel-size $gpus --max-model-len $maxlen --gpu-memory-utilization 0.90 --enable-prefix-caching \
+    --tensor-parallel-size $gpus --max-model-len $maxlen --gpu-memory-utilization ${CAND_GPU_UTIL:-0.90} --enable-prefix-caching \
     $( [ "$parser" = - ] || echo --enable-auto-tool-choice --tool-call-parser $parser ) $extra \
     > $LOGS/bench-$SLURM_JOB_ID-$name.log 2>&1 &
   pid=$!; pids+=($pid)
