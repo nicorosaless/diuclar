@@ -175,6 +175,40 @@ def _schema(labels, max_mod):
     }
 
 
+# The decision JSON ends with the free-text "resposta". Base (non-fine-tuned) models write long answers, and with
+# the old 220-token cap every reply was cut mid-string: json.loads failed and the turn became "derivar"
+# (Salamandra 7B base on vLLM: 45/45 derivar, generation pinned at ~2.2 s). Allow more tokens and salvage a
+# truncated answer instead of discarding the whole decision.
+DECISION_TOKENS = 400
+_FALLBACK = {"accio": "derivar", "fitxa": "cap", "modalitat": "cap", "pas": "informacio", "resposta": ""}
+
+
+def parse_decision(text):
+    """Parse the decision JSON; if it was cut inside "resposta", close it and keep the full sentences."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        pass
+    m = re.search(r'"resposta"\s*:\s*"', text)
+    if not m:
+        return dict(_FALLBACK)
+    head, answer = text[:m.start()], text[m.end():]
+    answer = re.sub(r'\\[^"\\/bfnrtu]?$|\\u[0-9a-fA-F]{0,3}$', "", answer)  # drop a dangling escape
+    cut = max(answer.rfind(". "), answer.rfind("? "), answer.rfind("! "))
+    answer = answer[:cut + 1] if cut > 0 else answer
+    try:
+        decision = json.loads(head + '"resposta": "' + answer + '"}')  # answer is still JSON-escaped text
+    except ValueError:
+        return dict(_FALLBACK)
+    decision["truncat"] = True
+    return decision
+
+
+def _answer_has_sentence(text):
+    m = re.search(r'"resposta"\s*:\s*"', text)
+    return bool(m and re.search(r"[.!?](\s|$)", text[m.end():]))
+
+
 def _numbers(text):
     return {n.replace(".", "").replace(",", "") for n in re.findall(r"\d[\d.,]*\d|\d", text)}
 
@@ -416,16 +450,15 @@ class Engine:
         user = messages[1]["content"]
 
         chunks = []
-        first_token = None
-        for chunk in self.llm.stream(messages, schema):
+        first_token = first_sentence = None
+        for chunk in self.llm.stream(messages, schema, max_tokens=DECISION_TOKENS):
             if first_token is None:
                 first_token = time.perf_counter()
             chunks.append(chunk)
+            if first_sentence is None and _answer_has_sentence("".join(chunks)):
+                first_sentence = time.perf_counter()
         t_llm = time.perf_counter()
-        try:
-            decision = json.loads("".join(chunks))
-        except ValueError:
-            decision = {"accio": "derivar", "fitxa": "cap", "modalitat": "cap", "pas": "informacio", "resposta": ""}
+        decision = parse_decision("".join(chunks))
         chosen = decision.get("fitxa")
         proposed = self.by_id.get(ids[labels.index(chosen)]) if chosen in labels else None
         if (decision.get("accio") == "respondre" and proposed and proposed["kind"] == "tramit"
@@ -458,7 +491,9 @@ class Engine:
             "answer_ms": round((t_llm - t_ret) * 1000),
             "validation_ms": round((time.perf_counter() - t_llm) * 1000),
             "first_token_ms": round(((first_token or t_llm) - t0) * 1000),
-            "first_sentence_ms": round((time.perf_counter() - t0) * 1000),
+            # when the model's own answer has its first full sentence (what a voice pipeline could start speaking);
+            # the final text may still be replaced by verification, so total_ms stays the honest end-to-end figure
+            "first_sentence_ms": round(((first_sentence or time.perf_counter()) - t0) * 1000),
             "total_ms": round((time.perf_counter() - t0) * 1000),
         }
         session.history += [("user", message), ("assistant", result["text"])]
