@@ -203,6 +203,10 @@ class TelefonMCPTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(lenient["modalitat"]["n"], 1)
             self.assertIn("documents", lenient)
             self.assertIn("terminis", lenient)
+            # Near-miss form keys (dev pass 5: salamandra sent "dni", read "falten: dni_nie" as NIE and looped).
+            _, val = await self.call(session, "validar_formulari", {"id": "8624", "dades": {"dni": "12345678Z", "nom": "Anna"}})
+            self.assertNotIn("dni_nie", val["falten"])
+            self.assertIn("Cognoms", val["falten_etiquetes"])
             _, rgc = await self.call(session, "ver_tramit", {"id": "21222", "camps": ["requisits", "formulari"]})
             # The RGC is positive in the ficha and negative in 9p3b: both are returned with their source.
             self.assertEqual({(s["font"]["dataset"], s["sentit"]) for s in rgc["silenci"]},

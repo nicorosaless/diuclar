@@ -473,11 +473,41 @@ def _empty(value):
     return value is None or (isinstance(value, str) and not value.strip())
 
 
+ALIASES = {  # keys models send instead of the form's own (dev pass 5: "dni" for dni_nie, then a loop asking for a NIE)
+    "dni_nie": ("dni", "nie", "dni_o_nie", "document", "document_identitat", "documento", "nif", "identificacio"),
+    "telefon": ("telefon_mobil", "mobil", "movil", "telefono", "phone", "tel"),
+    "codi_postal": ("cp", "codigo_postal", "postal", "codi"),
+    "data_naixement": ("data_de_naixement", "naixement", "fecha_nacimiento", "fecha_de_nacimiento", "birth_date"),
+    "adreca": ("adreça", "direccio", "direccion", "domicili", "domicilio", "address"),
+    "municipi": ("municipio", "poble", "ciutat", "ciudad", "localitat"),
+    "cognoms": ("cognom", "apellidos", "apellido", "surname"),
+    "nom": ("nombre", "name", "nom_pila"),
+}
+
+
+def _canonical_keys(dades, fields):
+    """Map near-miss keys onto the form's field names; keys already right always win."""
+    out, by_alias = {}, {}
+    for camp, alts in ALIASES.items():
+        if camp in fields:
+            for a in alts:
+                by_alias[a] = camp
+    for key, value in dades.items():
+        k = re.sub(r"[\s\-]+", "_", fold(str(key)).strip())
+        camp = k if k in fields else by_alias.get(k)
+        if camp and camp not in dades and camp not in out:
+            out[camp] = value
+        else:
+            out[key] = value
+    return out
+
+
 def validar(curat, dades, avui, idioma="ca"):
-    """Check `dades` against the curated form. Returns {ok, falten, errors, avisos} plus normalised data."""
+    """Check `dades` against the curated form. Returns {ok, falten, falten_etiquetes, errors, avisos} plus
+    normalised data. falten_etiquetes says in words what to ask the citizen for."""
     fields = {f["camp"]: f for f in curat["formulari"]}
     falten, errors, avisos, net = [], [], [], {}
-    dades = dades or {}
+    dades = _canonical_keys(dades or {}, fields)
     for name, field in fields.items():
         value = dades.get(name)
         if _empty(value):
@@ -549,4 +579,6 @@ def validar(curat, dades, avui, idioma="ca"):
     for name in dades:
         if name not in fields:
             avisos.append({"camp": name, "motiu": "Aquest camp no és del formulari i no es desa."})
-    return {"ok": not falten and not errors, "falten": falten, "errors": errors, "avisos": avisos}, net
+    etiquetes = [tr(fields[n]["etiqueta"], idioma) for n in falten if fields[n].get("etiqueta")]
+    return {"ok": not falten and not errors, "falten": falten, "falten_etiquetes": etiquetes,
+            "errors": errors, "avisos": avisos}, net

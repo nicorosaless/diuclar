@@ -145,6 +145,7 @@ class Error(TypedDict):
 class Validacio(TypedDict):
     ok: bool
     falten: list[str]
+    falten_etiquetes: NotRequired[list[str]]
     errors: list[Error]
     avisos: list[Error]
 

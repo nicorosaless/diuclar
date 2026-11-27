@@ -507,6 +507,12 @@
             },
             "type": "array"
           },
+          "falten_etiquetes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "errors": {
             "items": {
               "$ref": "#/$defs/Error"
