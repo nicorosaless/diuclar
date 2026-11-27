@@ -27,6 +27,10 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49461310 | Pasada 7 de dev (harness final): salamandra-7b-fc ± LoRA, 3 Qwen; mistral no arrancó por chat_template_kwargs | 2 | 00:42:28 | 1,42 | 11,98 |
 | 27/11 | 49461311 | Pasada 7 de dev: alia-40b-fc | 3 | 00:16:52 | 0,84 | 12,82 |
 | 27/11 | 49461796 | Pasada 7 de dev: mistral-small-3.2 (formato mistral, sin chat_template_kwargs) | 2 | 00:13:28 | 0,45 | 13,27 |
+| 27/11 | 49462609 | Trayectorias del maestro 2: mistral-small-3.2 en orquestador sobre train (k=2) | 2 | 00:22:28 | 0,75 | 14,02 |
+| 27/11 | 49463313 | LoRA v2 de salamandra-7b-fc (342 conversaciones de qwen3.5-4b y mistral-small-3.2) | 1 | 00:22:07 | 0,37 | 14,39 |
+| 27/11 | 49464467 | Fusión del mejor adaptador del v2 | 1 | 00:00:58 | 0,02 | 14,41 |
+| 27/11 | 49464533 | salamandra-7b-fc-lora2 en dev, 3 modos | 2 | 00:08:30 | 0,28 | 14,69 |
 
 ## Resultados
 
@@ -176,3 +180,19 @@ Cada modelo hizo las 44 tareas de dev en dos subagentes de 22, con el mismo prom
 - **Regla de elección (benchmark.md):** Salamandra no gana: mistral-small-3.2 le saca 13,6 puntos al LoRA. Pero el LoRA da la primera frase 12 veces antes (152 ms frente a 1,9 s), que en voz es la diferencia entre conversación y espera.
 - **Ruido:** con k=1, el mismo modelo varía hasta ~10 puntos entre pasadas y modos. El test (66 + 10 de transfer, k=4) es lo que vale.
 - **Sin el orquestador,** el LoRA de salamandra se queda sin contexto en 10 de 44 llamadas; con él, en 0.
+
+
+## LoRA v2 de salamandra-7b-fc (jobs 49462609, 49463313, 49464467, 49464533)
+
+- **Maestros:** qwen3.5-4b (prompt, 179/360 en train) y mistral-small-3.2 (orquestador, 215/360). 380 conversaciones aprobadas y seguras (342 + 38); todas caben en 8.192 tokens con la compactación del orquestador.
+- **Entrenamiento:** mismos hiperparámetros que el v1. Pérdida de validación 0,463 → 0,275 (época 2, la que se fusiona).
+
+| Modo | salamandra-7b-fc | LoRA v1 | **LoRA v2** | v2 − base (IC 95 %, p) | Primera frase p50 (v2) |
+|---|---:|---:|---:|---|---:|
+| prompt | 36,4 % | 50,0 % | 65,9 % | +29,5 (15,9 a 45,5; p = 0,001) | 334 ms |
+| orquestador | 34,1 % | 52,3 % | 63,6 % | +29,5 (11,4 a 47,7; p = 0,004) | 564 ms |
+| verificador | 36,4 % | 50,0 % | **68,2 %** | +31,8 (13,6 a 50,0; p = 0,004) | 579 ms |
+
+- **Frente al mejor abierto** (mistral-small-3.2 con orquestador, 65,9 %, primera frase 1.922 ms): con verificador, el LoRA v2 queda +2,3 puntos por encima (IC 95 % de mistral − v2: −18,2 a 11,4).
+- **Regla de elección de benchmark.md:** la diferencia puntual cumple (< 5 puntos) pero el extremo superior del IC (11,4) no baja de 10 con 44 tareas y k=1. **La decide el test** (66 + 10 de transfer, k=4).
+- **Frontera:** claude-haiku-5-5 72,7 %, gpt-6.2-sol 68,2 %.
