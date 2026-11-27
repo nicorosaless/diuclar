@@ -22,6 +22,7 @@ from loguru import logger
 
 from gencat.voz import crisi
 from gencat.voz.agent import VoiceAgent
+from gencat.voz.itn import to_digits
 from gencat.voz.normalitzador import dir_en_veu
 from gencat.voz.politica import Idioma, Silences, detect_lang
 from eval.bench import prompts
@@ -200,7 +201,7 @@ def make_call_processor(cfg: Config, call_id: str):
                 n_user = sum(1 for m in messages if isinstance(m, dict) and m.get("role") == "user")
                 if n_user > self.seen_user:  # a new citizen turn (never re-answer an old one)
                     self.seen_user = n_user
-                    text = last_user_text(messages)
+                    text = to_digits(last_user_text(messages))  # Whisper writes numbers as words
                     if text:
                         self.create_task(self.citizen_turn(text), "turn")
                         return

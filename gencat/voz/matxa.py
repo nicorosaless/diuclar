@@ -40,19 +40,22 @@ def to_ids(text):
 class MatxaVoice:
     """The ONNX model on CPU or GPU. `say()` is blocking (about 0.1 to 0.3 s per sentence on CPU)."""
 
-    def __init__(self, model_path=None, speaker=DEFAULT_SPEAKER, length_scale=1.0, temperature=0.667, use_cuda=False):
+    def __init__(self, model_path=None, speaker=DEFAULT_SPEAKER, length_scale=1.0, temperature=0.667, use_cuda=False,
+                 threads=0):
         import onnxruntime as ort
         if model_path is None:
             from huggingface_hub import hf_hub_download
             model_path = hf_hub_download(REPO, ONNX)
         providers = (["CUDAExecutionProvider"] if use_cuda else []) + ["CPUExecutionProvider"]
-        self.sess = ort.InferenceSession(str(model_path), providers=providers)
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = threads  # 0: all cores; a pool of sessions sets fewer each
+        self.sess = ort.InferenceSession(str(model_path), sess_options=opts, providers=providers)
         self.inputs = {i.name for i in self.sess.get_inputs()}
         self.outputs = [o.name for o in self.sess.get_outputs()]
         self.speaker = SPEAKERS.get(str(speaker).lower(), speaker if isinstance(speaker, int) else SPEAKERS[DEFAULT_SPEAKER])
         self.length_scale, self.temperature = length_scale, temperature
 
-    def say(self, text):
+    def say(self, text, speaker=None):
         """float32 waveform at SAMPLE_RATE, or an empty array if nothing in the text is speakable."""
         ids = to_ids(text)
         if len(ids) <= 1:
@@ -60,7 +63,7 @@ class MatxaVoice:
         x = np.array([ids], dtype=np.int64)
         feed = {"x": x, "x_lengths": np.array([x.shape[1]], dtype=np.int64),
                 "scales": np.array([self.temperature, self.length_scale], dtype=np.float32),
-                "spks": np.array([self.speaker], dtype=np.int64)}
+                "spks": np.array([SPEAKERS[speaker] if speaker else self.speaker], dtype=np.int64)}
         outs = self.sess.run(None, {k: v for k, v in feed.items() if k in self.inputs})
         wav = outs[self.outputs.index("hfwaveform")] if "hfwaveform" in self.outputs else max(outs, key=np.size)
         return np.asarray(wav, dtype=np.float32).reshape(-1)
