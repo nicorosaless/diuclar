@@ -253,6 +253,10 @@ def retriever_actual():
     return "hybrid" if retriever.model is not None else "bm25"
 
 
+def embed_device_actual():
+    return getattr(tramits._retriever(), "device", None) if retriever_actual() == "hybrid" else None
+
+
 # --------------------------------------------------------------------------- helpers
 
 def sessio():
@@ -729,7 +733,7 @@ def _session_or_404(request):
 
 async def health(request):
     return JSONResponse({"ok": True, "servei": "gencat.telefon_mcp", "snapshot": DATA.snapshot.health(),
-                         "cercador": retriever_actual(), "sessions": len(SESSIONS),
+                         "cercador": retriever_actual(), "dispositiu": embed_device_actual(), "sessions": len(SESSIONS),
                          "eines": len(mcp._tool_manager.list_tools()), "fixtures": sorted(fixtures())})
 
 
@@ -968,7 +972,7 @@ async def smoke():
         async with httpx.AsyncClient(base_url=base, headers=_admin_headers(), timeout=30) as http:
             health_ = (await http.get("/health")).json()
             print(f"health: snapshot {health_['snapshot']['data']} sha256 {health_['snapshot']['sha256'][:12]}, "
-                  f"cercador {health_['cercador']}")
+                  f"cercador {health_['cercador']} ({health_['dispositiu'] or '-'})")
             reset = await http.post("/admin/smoke/reset", json={"fixture": "expedients"})
             assert reset.status_code == 200, reset.text
             async with client(base, "smoke") as session:

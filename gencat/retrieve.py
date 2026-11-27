@@ -200,7 +200,17 @@ class Retriever:
         hf, self.qprefix, pprefix = EMBEDDERS[self.embedder]
         # GENCAT_EMBED_PATH points at a local copy of the model (offline nodes such as MN5).
         self.device = embed_device()
-        self.model = load_encoder(os.environ.get("GENCAT_EMBED_PATH") or hf, self.embedder, self.device)
+        name = os.environ.get("GENCAT_EMBED_PATH") or hf
+        try:
+            self.model = load_encoder(name, self.embedder, self.device)
+        except RuntimeError as exc:  # torch.OutOfMemoryError: the GPU is busy (vLLM, another server)
+            if self.device != "cuda" or "out of memory" not in str(exc).lower() or os.environ.get("GENCAT_EMBED_DEVICE"):
+                raise
+            import torch
+            torch.cuda.empty_cache()
+            print(f"{self.embedder}: not enough GPU memory, loading it on the CPU", file=sys.stderr)
+            self.device = "cpu"
+            self.model = load_encoder(name, self.embedder, self.device)
         rows, owners = [], []
         for i, (short, long) in enumerate(texts):
             rows += [short, long]
