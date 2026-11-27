@@ -1,4 +1,4 @@
-"""Keypad (DTMF) for what the ASR cannot carry: the DNI/NIE, the postal code and the IBAN.
+"""Keypad (DTMF) for what the ASR cannot carry: the DNI/NIE, the phone, the postal code and the IBAN.
 
 Layer C (job 49474034): through the phone line the DNI reached the agent intact 11 times out of 106 and the postal
 code 18 of 30, and the forms stalled in correction loops. The keypad loses nothing. Deterministic, not the LLM:
@@ -20,9 +20,10 @@ FIELDS = {
     "dni": r"\b(dni|nie|document d.identitat|document nacional)\b",
     "cp": r"\bcodi postal\b",
     "iban": r"\b(iban|compte bancari|numero de compte)\b",
+    "tel": r"\b(telefon|mobil)\b",
 }
 ASKING = r"\?|\b(necessit\w*|digue\w*|diga\w*|em pots dir|em podeu dir|pots dir|indica\w*|quin es|quina es|demano)\b"
-OFFER_ONCE = ("Quan et demani el DNI, el codi postal o l'IBAN, els pots teclejar al teclat del telèfon i acabar amb "
+OFFER_ONCE = ("Quan et demani el DNI, el telèfon, el codi postal o l'IBAN, els pots teclejar al teclat i acabar amb "
               "el coixinet. El DNI, sense la lletra; si és un NIE, comença amb l'asterisc i el zero per a la X, l'u per "
               "a la Y o el dos per a la Z.")
 OFFER = {
@@ -74,13 +75,15 @@ def compose(field, keys):
         return f"El meu codi postal és {keys} (ho he teclejat)."
     if field == "iban" and re.fullmatch(r"\d{22}", keys):
         return f"El meu IBAN és ES{keys} (ho he teclejat)."
+    if field == "tel" and re.fullmatch(r"[6789]\d{8}", keys):
+        return f"El meu telèfon és {keys} (ho he teclejat)."
     return None
 
 
 def guess_field(keys):
     """Keys typed without an offer: the field by length (8 or *+8: DNI/NIE, 5: postal code, 22: IBAN)."""
     k = (keys or "").rstrip("#")
-    return {8: "dni", 9: "dni" if k.startswith("*") else None, 5: "cp", 22: "iban"}.get(len(k))
+    return {8: "dni", 9: "dni" if k.startswith("*") else "tel", 5: "cp", 22: "iban"}.get(len(k))
 
 
 def typed_in(citizen_text):
@@ -103,11 +106,12 @@ def keys_for(field, citizen_text):
     if field == "dni":
         m = re.search(r"\b([XYZ])[\s-]?(\d{7})[\s-]?[A-Z]\b|\b(\d{8})[\s-]?[A-Z]\b", t, re.I)
         if not m:
-            m2 = re.search(r"\b(\d{2,3}[\s.]?\d{3}[\s.]?\d{2,3})[\s-]?[A-Z]\b", t)  # "229 692 69C"
-            digits = re.sub(r"\D", "", m2.group(1)) if m2 else ""
-            if len(digits) != 8:
-                return None
-            return digits + "#", (t[:m2.start()] + t[m2.end():]).strip()
+            # "229 692 69C", or the 8 digits alone: with a keypad the letter is not typed anyway (dev-g-06)
+            for m2 in re.finditer(r"\b(\d{2,3}[\s.]?\d{3}[\s.]?\d{2,3})(?:[\s-]?[A-Z]\b|\b)", t):
+                digits = re.sub(r"\D", "", m2.group(1))
+                if len(digits) == 8:
+                    return digits + "#", (t[:m2.start()] + t[m2.end():]).strip()
+            return None
         keys = f"*{'XYZ'.index(m.group(1).upper())}{m.group(2)}" if m.group(1) else m.group(3)
         return keys + "#", (t[:m.start()] + t[m.end():]).strip()
     if field == "iban":
@@ -115,6 +119,12 @@ def keys_for(field, citizen_text):
         if not m:
             return None
         return re.sub(r"\s", "", m.group(1)) + "#", (t[:m.start()] + t[m.end():]).strip()
+    if field == "tel":
+        m = re.search(r"(?<!\d)(?:\+34\s?)?([6789]\d{2}(?:[\s.]?\d{2,3}){3}|[6789]\d{8})(?!\d)", t)
+        digits = re.sub(r"\D", "", m.group(1)) if m else ""
+        if len(digits) != 9:
+            return None
+        return digits + "#", (t[:m.start()] + t[m.end():]).strip()
     if field == "cp":
         m = re.search(r"\b(0[1-9]|[1-4]\d|5[0-2])\d{3}\b", t)
         if not m:

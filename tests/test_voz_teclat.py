@@ -54,8 +54,17 @@ class HarnessKeysTests(unittest.TestCase):
         from gencat.voz.teclat import guess_field
         self.assertEqual(offer("Ara necessito l'IBAN del compte on vols cobrar.")[0], "iban")
         self.assertEqual(compose("iban", "9121000418450200051332#"), "El meu IBAN és ES9121000418450200051332 (ho he teclejat).")
-        self.assertEqual([guess_field(k) for k in ("12345678#", "*01234567#", "08911#", "1" * 22, "123#")],
-                         ["dni", "dni", "cp", "iban", None])
+        self.assertEqual([guess_field(k) for k in ("12345678#", "*01234567#", "08911#", "1" * 22, "641266004#", "123#")],
+                         ["dni", "dni", "cp", "iban", "tel", None])
+
+    def test_phone_and_bare_dni(self):  # dev layer C with the keypad: dev-g-04, dev-g-09 (phone), dev-g-06 (no letter)
+        from gencat.voz.teclat import typed_in
+        self.assertEqual(keys_for("tel", "El meu telèfon és 641 26 60 04.")[0], "641266004#")
+        self.assertEqual(compose("tel", "641266004#"), "El meu telèfon és 641266004 (ho he teclejat).")
+        self.assertEqual(keys_for("dni", "DNI: 71834047")[0], "71834047#")
+        self.assertEqual(keys_for("dni", "Truca al 641 266 004 o al meu DNI 71834047.")[0], "71834047#")
+        got, _ = typed_in("El DNI és 71834047 i el telèfon 641 26 60 04, al 43003.")
+        self.assertEqual(sorted(f for f, _ in got), ["cp", "dni", "tel"])
 
 
 if __name__ == "__main__":
