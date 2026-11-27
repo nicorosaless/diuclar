@@ -41,6 +41,7 @@ class Config:
     stt_device: str = field(default_factory=lambda: os.environ.get("STT_DEVICE", "auto"))
     stt_compute: str = field(default_factory=lambda: os.environ.get("STT_COMPUTE", "default"))
     stt_language: str = field(default_factory=lambda: os.environ.get("STT_LANGUAGE", "ca"))
+    asr_url: str = field(default_factory=lambda: os.environ.get("ASR_URL", ""))  # remote Whisper (mn5/prova.sbatch)
     # end of speech to final transcript, p99: how long a turn waits for Whisper (GPU ~0.5 s; CPU tests need more)
     # Pipecat drops Whisper segments at or above this no-speech probability; its 0.4 lost whole turns of 8 kHz
     # speech in the local test. VAD already gates silence, so be permissive.
@@ -112,7 +113,7 @@ def make_call_processor(cfg: Config, call_id: str):
             self.ticker = None
             self.seen_user = 0
             self.keypad, self.keys, self.keys_timer = None, "", None  # gencat.voz.teclat
-            self.events = []  # call log: what was heard, said, and decided
+            self.events = EventLog(call_id)  # call log: what was heard, said, and decided (also fed to /prova)
 
         # ---------------------------------------------------------------- speech out
         async def say(self, text, force=False):
@@ -272,6 +273,22 @@ def make_call_processor(cfg: Config, call_id: str):
 
 KEYS_TIMEOUT_S = 5
 KEYS_AGAIN = "No ho he pogut llegir. Torna-ho a teclejar, si us plau, i acaba amb el coixinet."
+SUBSCRIBERS = {}  # call id -> queues of the /prova pages watching that call
+
+
+class EventLog(list):
+    """The call log, also streamed to any test page watching the call."""
+
+    def __init__(self, call_id):
+        super().__init__()
+        self.call_id = call_id
+
+    def append(self, event):
+        super().append(event)
+        for q in SUBSCRIBERS.get(self.call_id, []):
+            q.put_nowait(event)
+
+
 NOT_UNDERSTOOD = {"ca": "Perdona, no t'he sentit bé. M'ho pots repetir?", "es": "Perdona, no te he oído bien. ¿Me lo puedes repetir?"}
 FALLBACK_SYSTEM = {"ca": "Ara mateix no puc atendre la consulta. Truca al 012, si us plau. Bon dia!",
                    "es": "Ahora mismo no puedo atender la consulta. Llama al 012, por favor. ¡Buenos días!"}
@@ -324,7 +341,7 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
                                        auth_token=os.environ.get("TWILIO_AUTH_TOKEN"))
     transport = FastAPIWebsocketTransport(websocket=websocket, params=FastAPIWebsocketParams(
         audio_in_enabled=True, audio_out_enabled=True, add_wav_header=False, serializer=serializer))
-    stt = stt or make_stt(cfg)
+    stt = stt or (make_remote_stt(cfg) if cfg.asr_url else make_stt(cfg))
     tts = tts or make_tts(cfg)
     user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
         vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout))
@@ -345,6 +362,47 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
 
 
 _SHARED = {}
+
+
+def make_remote_stt(cfg):
+    """Whisper on another machine (eval/voz/asr_server.py on MN5, through the tunnel): the box has no usable GPU."""
+    from pipecat.frames.frames import ErrorFrame, TranscriptionFrame
+    from pipecat.services.stt_service import SegmentedSTTService
+    from pipecat.utils.time import time_now_iso8601
+
+    class RemoteWhisperSTTService(SegmentedSTTService):
+        def __init__(self, **kw):
+            super().__init__(ttfs_p99_latency=cfg.stt_ttfs, **kw)
+            self._http = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5))
+
+        @property
+        def wants_wav_segments(self):
+            return False
+
+        @property
+        def segment_sample_rate(self):
+            return 16000
+
+        def can_generate_metrics(self):
+            return True
+
+        async def run_stt(self, audio: bytes):
+            await self.start_processing_metrics()
+            try:
+                r = await self._http.post(f"{cfg.asr_url}/transcribe", params={"language": cfg.stt_language or "auto"},
+                                          content=audio)
+                r.raise_for_status()
+                text = r.json().get("text", "")
+            except Exception as e:  # noqa: BLE001 - one lost turn, not a dead call
+                logger.error(f"remote ASR failed: {e}")
+                yield ErrorFrame(error=f"remote ASR failed: {e}")
+                return
+            finally:
+                await self.stop_processing_metrics()
+            if text:
+                yield TranscriptionFrame(text, self._user_id, time_now_iso8601(), None)
+
+    return RemoteWhisperSTTService()
 
 
 def make_stt(cfg):
@@ -372,9 +430,34 @@ def make_tts(cfg):
     return make_service(_SHARED["voice"], stop_frame_timeout_s=cfg.tts_timeout)
 
 
+TEXT_SESSIONS = {}  # sid -> (McpConnection, VoiceAgent, last use)
+
+
+async def text_session(cfg, sid, reset=False):
+    """A text chat's agent and MCP session, kept for 30 minutes of inactivity."""
+    now = time.monotonic()
+    for old in [k for k, (_, _, t) in TEXT_SESSIONS.items() if now - t > 1800 or (reset and k == sid)]:
+        conn, agent, _ = TEXT_SESSIONS.pop(old)
+        await conn.close()
+        await agent.client.aclose()
+    if sid not in TEXT_SESSIONS:
+        conn = McpConnection(cfg.mcp_url, f"text-{sid}", cfg.mcp_fixture)
+        session, listing = await conn.open()
+        client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5))
+        TEXT_SESSIONS[sid] = (conn, VoiceAgent(client, cfg.llm_url, cfg.llm_model, session, listing,
+                                               mode=cfg.agent_mode, max_model_len=cfg.max_model_len), now)
+    conn, agent, _ = TEXT_SESSIONS[sid]
+    TEXT_SESSIONS[sid] = (conn, agent, now)
+    return agent
+
+
 def app(cfg: Config | None = None):
+    import json
+    import pathlib
+    import re
+
     from fastapi import FastAPI, Request, WebSocket
-    from fastapi.responses import PlainTextResponse, Response
+    from fastapi.responses import HTMLResponse, PlainTextResponse, Response, StreamingResponse
     cfg = cfg or Config()
     api = FastAPI()
 
@@ -388,6 +471,67 @@ def app(cfg: Config | None = None):
         host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
         return Response(f'<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://{host}/ws"/>'
                         f'</Connect><Pause length="40"/></Response>', media_type="application/xml")
+
+    @api.get("/prova", response_class=HTMLResponse)
+    async def prova():
+        """Test page: a phone in the browser (same Twilio protocol on /ws) and a text chat. Tailnet only."""
+        return (pathlib.Path(__file__).parent / "web" / "prova.html").read_text(encoding="utf-8")
+
+    @api.get("/prova/events/{call_id}")
+    async def prova_events(call_id: str):
+        q = asyncio.Queue()
+        SUBSCRIBERS.setdefault(call_id, []).append(q)
+
+        async def stream():
+            try:
+                yield "retry: 2000\n\n"
+                while True:
+                    try:
+                        ev = await asyncio.wait_for(q.get(), timeout=15)
+                        yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"
+            finally:
+                SUBSCRIBERS.get(call_id, []).remove(q)
+
+        return StreamingResponse(stream(), media_type="text/event-stream")
+
+    @api.post("/prova/chat")
+    async def prova_chat(body: dict):
+        """One text turn with the same agent, tools and crisis rules as the phone (no audio, no keypad)."""
+        sid = re.sub(r"[^A-Za-z0-9_-]", "", str(body.get("sid", "")))[:40] or "prova"
+        text = str(body.get("text", ""))[:2000]
+        chat = await text_session(cfg, sid, reset=bool(body.get("reset")))
+
+        async def stream():
+            q = asyncio.Queue()
+
+            async def say(sentence):
+                await q.put({"agent": sentence})
+
+            async def work():
+                try:
+                    hit = crisi.detect(text)
+                    if hit["categoria"]:
+                        await say(crisi.answer(hit["categoria"]))
+                        await chat.session.call_tool("derivar_a_huma", {"motiu": "crisi", "resum": text[:300]})
+                        await q.put({"fi": f"crisi:{hit['categoria']}"})
+                    elif text:
+                        turn = await chat.turn(text, say)
+                        await q.put({"torn": {k: v for k, v in turn.items() if k != "text"}})
+                    else:
+                        await say(prompts.GREETING)
+                except Exception as e:  # noqa: BLE001
+                    logger.exception("prova chat failed")
+                    await q.put({"error": f"{type(e).__name__}: {e}"[:300]})
+                await q.put(None)
+
+            task = asyncio.create_task(work())
+            while (ev := await q.get()) is not None:
+                yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
+            await task
+
+        return StreamingResponse(stream(), media_type="text/event-stream")
 
     @api.websocket("/ws")
     async def ws(websocket: WebSocket):
