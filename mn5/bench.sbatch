@@ -63,6 +63,18 @@ if [ "${MCP:-0}" = 1 ]; then
   export MCP_URL=http://localhost:8010
 fi
 
+# HOLD_MIN=N: keep only the simulator up for N minutes (or until $WORK/hold-<job>.stop exists), for the frontier
+# models, which run as T3 subagents on the laptop side and reach the simulator through an SSH tunnel:
+#   ssh -N -L 127.0.0.1:18000:<node>:8000 marenostrum     (the node is printed below)
+if [ -n "${HOLD_MIN:-}" ]; then
+  wait_server 8000 $sim_pid || { echo "FAIL simulator did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-sim.log; exit 1; }
+  echo "$(date +%T) HOLD node=$(hostname) simulator on port 8000 for up to $HOLD_MIN min"
+  end=$(( $(date +%s) + 60 * HOLD_MIN ))
+  while [ "$(date +%s)" -lt "$end" ] && [ ! -f $WORK/hold-$SLURM_JOB_ID.stop ]; do sleep 20; done
+  echo "$(date +%T) HOLD over"
+  exit 0
+fi
+
 status=0
 for name in "$@"; do
   line=$(awk -F'\t' -v n="$name" '$1 == n' mn5/models.tsv)
