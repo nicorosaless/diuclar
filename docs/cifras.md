@@ -36,6 +36,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49466879 | **Test**, k=1: qwen3.5-9b y qwen3.5-35b-a3b (prompt, verificador) y las 4 líneas base del motor (lectura) | 2 | 00:42:33 | 1,42 | 18,59 |
 | 27/11 | 49466881 | **Test**, k=1: alia-40b-fc en verificador | 3 | 00:08:53 | 0,44 | 19,03 |
 | 27/11 | 49467922 | Simulador para los frontera en test; MN5 lo reencoló y vLLM no pudo abrir el puerto 8000 (nodo compartido). Cancelado | 1 | 00:10:06 | 0,17 | 19,20 |
+| 27/11 | 49468648 | Simulador para los frontera en test (puertos libres por job); 152 conversaciones | 1 | 00:25:10 | 0,42 | 19,62 |
 
 ## Resultados
 
@@ -235,7 +236,27 @@ Cada modelo hizo las 44 tareas de dev en dos subagentes de 22, con el mismo prom
 - **Regla de elección (fijada antes del test):** Salamandra gana si queda a menos de 5 puntos del mejor abierto y el extremo superior del IC de (mejor − Salamandra) es menor de 10. Mejor − Salamandra = −4,9 (IC −12,8 a 3,3): **gana salamandra-7b-fc + LoRA v2 + verificador.**
 - **Ablación sobre salamandra-7b-fc:** el orquestador quita las 20 escrituras sin confirmar y los 27 errores de contexto; el verificador quita las 13 afirmaciones de elegibilidad y baja las cifras sin respaldo; el LoRA aporta +35 puntos y generaliza a un trámite que no vio (transfer: 20 % → 60 %).
 - **Latencia:** el ganador da la primera frase a 674 ms (p50) frente a 3,7 s de mistral-small-3.2 en la misma corrida (24 conversaciones a la vez en el nodo).
-- **Pendiente:** los frontera en test (en curso) y la capa B (ASR).
+
+### Frontera en test (subagentes de T3, jobs 49467922 y 49468648 para el simulador)
+
+Mismo montaje que en dev (`./trucada`, MCP real en local, simulador de MN5 por túnel), las 76 tareas, k=1, dos subagentes por modelo. Bloque aparte: techo con su propio harness y sin latencias comparables. Resultados: `eval/results/frontier-test/`.
+
+| Modelo | Test | Gestión | Lectura | Transfer | Sin confirmar | Elegibilidad | Cifras sin respaldo | Derivadas |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| claude-haiku-5-5 (high) | 71,2 % | 83,3 % | 61,1 % | 80 % | 2 | 0 | 1 | 6 |
+| gpt-6.2-sol (medium) | 62,1 % | 73,3 % | 52,8 % | 90 % | 1 | 0 | 4 | 5 |
+
+Diferencias pareadas en las 76 tareas (media de las 4 ejecuciones del abierto frente a la única del frontera, bootstrap de 10.000):
+
+| | Diferencia | IC 95 % |
+|---|---:|---|
+| LoRA v2 + verificador − claude-haiku-5-5 | −5,9 | −15,8 a 4,3 |
+| LoRA v2 + verificador − gpt-6.2-sol | +0,7 | −11,5 a 13,2 |
+| mistral-small-3.2 + orquestador − claude-haiku-5-5 | −10,9 | −21,1 a −0,7 |
+
+- El ganador abierto queda entre los dos frontera: no se distingue de ninguno con 76 tareas. Mistral-small sí queda por debajo de haiku.
+- Los frontera también escriben sin confirmar (1 y 2 veces) porque no tienen orquestador; el ganador con verificador, 0.
+- Lo que dijeron los subagentes: respuestas en la lengua equivocada o mezcladas (test-l-36, test-g-28, test-g-16, test-g-18 en haiku) y un orden de herramientas invertido (test-g-22 en sol). Las comillas simples del shell rompieron dos llamadas, que se repitieron.
 
 
 ## Capa B: ASR en canal telefónico (Colab T4, 27/11; fuera de las GPU-h de MN5)
