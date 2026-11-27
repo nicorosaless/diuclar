@@ -90,6 +90,11 @@ class PoliticaTests(unittest.TestCase):
         self.assertTrue(dir_en_veu("Digues el DNI.", "ca").startswith("Digues el de ena i"))
         self.assertIn("de ene i", dir_en_veu("Dime el DNI.", "es"))
 
+    def test_postal_code_with_leading_zero(self):
+        from gencat.voz.normalitzador import dir_en_veu
+        # layer C: "El codi postal és 08911" was read "vuit mil nou-cents onze" and heard as 8911
+        self.assertIn("zero vuit nou u u", dir_en_veu("El codi postal és 08911.", "ca"))
+
     def test_emergency_numbers_digit_by_digit(self):
         from gencat.voz.normalitzador import dir_en_veu
         self.assertEqual(dir_en_veu("Truca al 112.", "ca"), "Truca al u u dos.")

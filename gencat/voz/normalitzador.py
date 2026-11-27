@@ -107,6 +107,7 @@ def dir_en_veu(text, idioma="ca"):
     t = re.sub(r"\b[A-Z]{2,4}-\d{4}-\d{6}\b", lambda m: spell(m.group(0), lang), t)  # registration numbers
     t = re.sub(r"\bES\d{2}(?:\s?\d{4}){5}\b", lambda m: spell(m.group(0), lang), t)  # IBAN
     t = re.sub(r"\b[XYZ]\s?\d{7}\s?[A-Z]\b|\b\d{8}\s?-?\s?[A-Z]\b", lambda m: spell(re.sub(r"[\s-]", "", m.group(0)), lang), t)
+    t = re.sub(r"\b0\d{4}\b", lambda m: digits(m.group(0), lang), t)  # 08911: a postal code, never "vuit mil…"
     t = re.sub(r"\b0\d{2}\b|\b112\b(?![.,]\d|\s?(?:€|EUR\b|euros?\b|%))", lambda m: digits(m.group(0), lang), t)  # 012, 016, 024 and 112, digit by digit
     t = re.sub(r"\b[89]00\s\d{3}\s\d{3}\b", lambda m: ", ".join(digits(g, lang) for g in m.group(0).split()), t)  # 900 900 120
     t = re.sub(r"\b(?:\+34\s?)?[6789]\d{2}(?:[\s.]?\d{2}){3}\b|\b(?:\+34\s?)?[6789]\d{8}\b", lambda m: _phone(m, lang), t)
