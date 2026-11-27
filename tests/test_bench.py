@@ -304,3 +304,19 @@ class ConfirmationRuleTests(unittest.TestCase):
                             "Sí, les dades ara són correctes. Tanmateix, vull rectificar un altre detall"))
         self.assertFalse(ok("Confirmes aquestes dades?", "No, el nom i el telèfon no són correctes."))
         self.assertFalse(ok("Ara reservaré la cita a les 9:40.", "D'acord. El meu nom és Mercè."))
+
+
+class OrchestratorRetryCompactTests(unittest.TestCase):
+    def test_level_2_keeps_system_and_starts_at_a_citizen_turn(self):
+        from types import SimpleNamespace as NS
+        from eval.bench.orchestrator import Orchestrator
+        msgs = [{"role": "system", "content": "s"}]
+        for i in range(8):
+            msgs += [{"role": "user", "content": f"u{i}"}, {"role": "assistant", "content": None, "tool_calls": [{"id": f"c{i}"}]},
+                     {"role": "tool", "tool_call_id": f"c{i}", "content": "r" * 100}, {"role": "assistant", "content": f"a{i}"}]
+        o = Orchestrator("orquestador", NS(tools=[]), [])
+        o.compact(msgs, 8192, level=2)
+        self.assertEqual(msgs[0]["role"], "system")
+        self.assertEqual(msgs[1]["role"], "user")
+        self.assertLessEqual(len(msgs), 11)
+        self.assertEqual(msgs[-1]["content"], "a7")

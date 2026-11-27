@@ -125,7 +125,17 @@ async def agent_turn(client, args, session, names, orch, messages, task, citizen
         turn["elidits"] = turn.get("elidits", 0) + orch.compact(messages, args.max_model_len)
         body = {"model": args.model, "messages": messages, "tools": orch.tools(), "tool_choice": "auto",
                 "temperature": 0, "max_tokens": args.max_tokens, "chat_template_kwargs": {"enable_thinking": False}}
-        msg, tm = await stream_chat(client, args.url, body)
+        for level in (1, 2, None):
+            try:
+                msg, tm = await stream_chat(client, args.url, body)
+                break
+            except RuntimeError as e:
+                # orchestrator modes: a context overflow means compact harder and retry (prompt mode keeps the error)
+                if level is None or orch.mode == "prompt" or "maximum context length" not in str(e):
+                    raise
+                turn["elidits"] += orch.compact(messages, args.max_model_len, level=level)
+                turn["reintents_context"] = turn.get("reintents_context", 0) + 1
+                body = {**body, "messages": messages}
         turn["rounds"] += 1
         if tm["usage"]:
             turn["tokens_in"] += tm["usage"].get("prompt_tokens", 0)

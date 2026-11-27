@@ -74,14 +74,23 @@ class Orchestrator:
         if entry.get("ok") and entry["name"] in ("oficines_properes", "disponibilitat_cita"):
             self.active.add("cita")
 
-    def compact(self, messages, max_len):
-        """Elide the oldest tool results (keeping the last two) until the history fits the model's context."""
+    def compact(self, messages, max_len, level=0):
+        """Make the history fit the model's context. level 0: elide old tool results (keep the last two) by an
+        estimate; level 1 (after a context error): keep only the last tool result; level 2: also drop the oldest
+        exchanges, keeping the system prompt and the last messages from a citizen turn on."""
         if self.mode == "prompt" or not max_len:
             return 0
-        budget = (max_len - RESERVED_TOKENS) * CHARS_PER_TOKEN
+        budget = (max_len - RESERVED_TOKENS) * CHARS_PER_TOKEN if level == 0 else 0
         size = lambda: sum(len(m.get("content") or "") + len(json.dumps(m.get("tool_calls") or "")) for m in messages)
         elided = 0
-        for m in [m for m in messages if m["role"] == "tool"][:-2]:
+        if level >= 2:
+            keep = len(messages) - 10
+            while 0 < keep < len(messages) and messages[keep]["role"] != "user":
+                keep += 1
+            if keep > 1:
+                elided += keep - 1
+                del messages[1:keep]
+        for m in [m for m in messages if m["role"] == "tool"][:-(1 if level else 2)]:
             if size() <= budget:
                 break
             if m["content"] != ELIDED:
