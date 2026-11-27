@@ -26,6 +26,19 @@ EMBEDDERS = {
 DEFAULT_EMBEDDER = os.environ.get("GENCAT_EMBEDDER", "bge-m3")
 
 
+def embed_device():
+    """cuda → mps → cpu. `GENCAT_EMBED_DEVICE` (or the older `GENCAT_DEVICE`) overrides it."""
+    forced = os.environ.get("GENCAT_EMBED_DEVICE") or os.environ.get("GENCAT_DEVICE")
+    if forced:
+        return forced
+    import torch
+    if torch.cuda.is_available():
+        return "cuda"
+    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
 def load_catalog():
     path = BUILD / "catalog.json"
     return json.loads(path.read_text()) if path.exists() else build()
@@ -91,8 +104,9 @@ class Retriever:
     def _load_dense(self, texts):
         from sentence_transformers import SentenceTransformer
         hf, self.qprefix, pprefix = EMBEDDERS[self.embedder]
-        device = "mps" if os.environ.get("GENCAT_DEVICE", "mps") == "mps" else "cpu"
-        self.model = SentenceTransformer(hf, device=device)
+        # GENCAT_EMBED_PATH points at a local copy of the model (offline nodes such as MN5).
+        self.device = embed_device()
+        self.model = SentenceTransformer(os.environ.get("GENCAT_EMBED_PATH") or hf, device=self.device)
         rows, owners = [], []
         for i, (short, long) in enumerate(texts):
             rows += [short, long]
