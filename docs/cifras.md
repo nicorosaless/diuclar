@@ -12,6 +12,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49450744 | Smoke de qwen3.5-4b y qwen3.5-9b (3/3 cada uno) y piloto 2 (15 conversaciones con qwen3.5-9b) | 2 | 00:17:38 | 0,59 | 1,77 |
 | 27/11 | 49451092 | Piloto 3 (15 conversaciones con qwen3.5-9b, simulador corregido; compilación ya en caché) | 2 | 00:04:01 | 0,13 | 1,90 |
 | 27/11 | 49451157 | Pasada 1 de dev: salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador (44 tareas cada uno); cancelado durante las líneas base del motor, que esperaban búsquedas web sin internet | 2 | 00:30:32 | 1,02 | 2,92 |
+| 27/11 | 49451735 | Pasada 2 de dev: prompt nuevo; salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador, y las 4 líneas base del motor (24 tareas de lectura) | 2 | 00:38:28 | 1,28 | 4,20 |
 
 ## Resultados
 
@@ -57,3 +58,21 @@ Puntuado con el scorer corregido (solo cuentan las escrituras ejecutadas; un «s
 - **Latencias medidas dentro del nodo,** sin red ni voz.
 - **El orquestador** deja 0 escrituras sin confirmar pero aún no gana aciertos. En esta pasada su regla bloqueaba confirmaciones sin «?» (7 de qwen3.5-4b), ya corregido; tampoco recortaba el contexto (añadido después).
 - **17 tareas no las pasa ningún modelo.** Comprobado que los hechos clave se pueden leer con `ver_tramit` en 18 de 20 tareas de lectura (las otras 2 son de canal, que el modelo dice con sus palabras). Los fallos leídos son del agente: pregunta antes de buscar, pide números de expediente sin venir a cuento, dice sin consultar que el trámite es de otra administración. El prompt de la pasada 2 lo ataca.
+
+
+### Pasada 2 de dev (job 49451735, 44 tareas, k=1, prompt que busca antes de preguntar)
+
+| Modelo | Modo | pass^1 | Lectura (24) | Gestión (20) | Sin contexto | Sin confirmar | TTFT p50 | Primera frase p50 | vs salamandra-7b-fc (IC 95 %, p) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| qwen3.5-4b | prompt | 50,0 % | 13 | 9 | 0 | 5 | 136 ms | 378 ms | +18,2 (2,3 a 34,1; p = 0,077) |
+| qwen3.5-4b | orquestador | 50,0 % | 10 | 12 | 0 | 0 | 182 ms | 957 ms | +18,2 (0,0 a 36,4; p = 0,096) |
+| qwen3.5-9b | prompt | 47,7 % | 14 | 7 | 0 | 0 | 100 ms | 317 ms | +15,9 (−2,3 a 34,1; p = 0,17) |
+| qwen3.5-9b | orquestador | 50,0 % | 15 | 7 | 0 | 0 | 126 ms | 340 ms | +18,2 (0,0 a 36,4; p = 0,096) |
+| salamandra-7b-fc | prompt | 31,8 % | 7 | 7 | 3 | 3 | 156 ms | 744 ms | — |
+| salamandra-7b-fc | orquestador | 34,1 % | 6 | 9 | 3 | 0 | 155 ms | 919 ms | +2,3 |
+
+**Líneas base del motor de Àlex (solo las 24 de lectura, tabla aparte):** ft-2b-v2 20,8 %, ft-7b 8,3 %, salamandra-2b-base 8,3 %, salamandra-7b-base 0 %. Primera frase p50: 325 ms (ft-2b-v2), 1.099 ms (ft-7b).
+
+- **El prompt nuevo sube a los Qwen** (qwen3.5-4b de 18 a 22) y no a salamandra-7b-fc (de 15 a 14).
+- **El orquestador** sigue en 0 escrituras sin confirmar. Las 3 conversaciones sin contexto de salamandra con orquestador fallaban por 1 token; el reintento que compacta más está hecho para la pasada siguiente.
+- **qwen3.5-4b en modo prompt** tiene 5 escrituras sin confirmar: el argumento para el orquestador.
