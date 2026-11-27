@@ -16,6 +16,12 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49454479 | Pasada 3 de dev: mistral-small-3.2 no arranca (formato HF sin procesador de imágenes); salamandra-7b-fc con el reintento de contexto | 2 | 00:08:06 | 0,27 | 4,47 |
 | 27/11 | 49456652 | Pasada 4 de dev: salamandra-7b-fc, qwen3.5-4b, qwen3.5-9b y qwen3.5-35b-a3b en prompt, orquestador y verificador | 2 | 00:34:02 | 1,13 | 5,60 |
 | 27/11 | 49457424 | Pasada 5 de dev: prompt «presentas por teléfono» y ver_tramit tolerante; 4 modelos × 3 modos | 2 | 00:27:28 | 0,92 | 6,52 |
+| 27/11 | 49457755 | Pasada 6 de dev: MCP con alias de formulario; 4 modelos × 3 modos | 2 | 00:31:42 | 1,06 | 7,58 |
+| 27/11 | 49458503 | Trayectorias del maestro: qwen3.5-4b en prompt sobre train (180 tareas, k=2) | 2 | 00:11:16 | 0,38 | 7,96 |
+| 27/11 | 49458771 | alia-40b-fc en dev, 3 modos. **Inválido:** «modalitat»: null daba ERROR_INTERN | 3 | 00:14:38 | 0,73 | 8,69 |
+| 27/11 | 49458968 | LoRA de salamandra-7b-fc (157 conversaciones, 3 épocas); el modelo fusionado chocó con la cuota | 1 | 00:10:42 | 0,18 | 8,87 |
+| 27/11 | 49459760 | Fusión del adaptador | 1 | 00:01:44 | 0,03 | 8,90 |
+| 27/11 | 49459787 | salamandra-7b-fc-lora y salamandra-7b-fc en dev, 3 modos (MCP corregido) | 2 | 00:18:00 | 0,60 | 9,50 |
 
 ## Resultados
 
@@ -103,3 +109,19 @@ Puntuado con el scorer corregido (solo cuentan las escrituras ejecutadas; un «s
   - 9 tareas no las pasa ninguna de las 12 configuraciones. 6 son de presentar la RGC o el título de família nombrosa: los modelos decían, con la ficha delante, que solo se tramita por internet. El prompt no decía que este agente presenta por teléfono los trámites con formulario.
   - `ver_tramit` rechazó unas 490 llamadas por argumentos que un servicio real aceptaría (id con texto, modalitat como texto, camps de más). Ahora es tolerante.
   - El runner clasificaba todos los errores JSON del MCP como `ERROR`.
+
+
+### LoRA de salamandra-7b-fc (jobs 49458503, 49458968, 49459760 y 49459787)
+
+- **Datos:** qwen3.5-4b (el mejor de dev en modo prompt) hizo las 180 tareas de `train` dos veces; aprobó 179 de 360. Se quedan 174 sin escrituras sin confirmar ni elegibilidad (157 de entrenamiento, 17 de validación). Ninguna tarea de dev, test o transfer.
+- **Entrenamiento:** LoRA r=32, lr 2e-4, pérdida solo en los turnos del asistente con la plantilla de salamandra (thinking off). Pérdida de validación 0,53 → 0,29. 10 min en una H100.
+- **Dev, comparación pareada en el mismo job (44 tareas, k=1):**
+
+| Modo | salamandra-7b-fc | + LoRA | Diferencia (IC 95 %) | McNemar p | Primera frase p50 |
+|---|---:|---:|---|---:|---|
+| prompt | 40,9 % | 56,8 % | +15,9 (0,0 a 31,8) | 0,12 | 788 → 206 ms |
+| orquestador | 38,6 % | 50,0 % | +11,4 (−4,5 a 27,3) | 0,30 | 785 → 202 ms |
+| verificador | 38,6 % | 54,5 % | +15,9 (−4,5 a 36,4) | 0,19 | 837 → 192 ms |
+
+- **Formularios completos** (8 tareas de presentar): de 0–1 a 2–4.
+- **Pendiente:** confirmarlo en test con k=4 (dev ya se ha usado para ajustar prompt y MCP).
