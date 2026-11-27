@@ -22,6 +22,8 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49458968 | LoRA de salamandra-7b-fc (157 conversaciones, 3 épocas); el modelo fusionado chocó con la cuota | 1 | 00:10:42 | 0,18 | 8,87 |
 | 27/11 | 49459760 | Fusión del adaptador | 1 | 00:01:44 | 0,03 | 8,90 |
 | 27/11 | 49459787 | salamandra-7b-fc-lora y salamandra-7b-fc en dev, 3 modos (MCP corregido) | 2 | 00:18:00 | 0,60 | 9,50 |
+| 27/11 | 49459374 | alia-40b-fc en dev, 3 modos (MCP corregido) | 3 | 00:14:53 | 0,74 | 10,24 |
+| 27/11 | 49460423 | Solo el simulador (HOLD) para los modelos frontera por túnel | 1 | 00:19:07 | 0,32 | 10,56 |
 
 ## Resultados
 
@@ -125,3 +127,28 @@ Puntuado con el scorer corregido (solo cuentan las escrituras ejecutadas; un «s
 
 - **Formularios completos** (8 tareas de presentar): de 0–1 a 2–4.
 - **Pendiente:** confirmarlo en test con k=4 (dev ya se ha usado para ajustar prompt y MCP).
+
+
+### alia-40b-fc en dev (job 49459374, MCP corregido)
+
+| Modo | pass^1 | Primera frase p50 |
+|---|---:|---:|
+| prompt | 43,2 % | 859 ms |
+| orquestador | 40,9 % | 1.780 ms |
+| verificador | 45,5 % | 980 ms |
+
+El primer intento (job 49458771, 20–27 %) no vale: `"modalitat": null` daba `ERROR_INTERN` en 35 de 44 conversaciones.
+
+### Modelos frontera en dev (subagentes de T3, job 49460423 para el simulador)
+
+Cada modelo hizo las 44 tareas de dev en dos subagentes de 22, con el mismo prompt de sistema que los abiertos, solo con `./trucada` (CLI de `eval/bench/frontier_cli.py`), el MCP real en local y el mismo simulador de MN5 por túnel. Bloque aparte: «techo con su propio harness»; sin latencias comparables.
+
+| Modelo | pass^1 | Lectura (24) | Gestión (20) | Sin confirmar | Elegibilidad |
+|---|---:|---:|---:|---:|---:|
+| claude-haiku-5-5 (high) | 72,7 % | 16 | 16 | 0 | 0 |
+| gpt-6.2-sol (medium) | 68,2 % | 14 | 16 | 0 | 0 |
+
+**Lo que encontraron los subagentes y ya está arreglado para la pasada 7:**
+- La RGC tiene una sola modalidad y `ver_tramit` iba directo al detalle sin la marca `formulari`. El prompt dice que esa marca permite presentar por teléfono, así que nadie ofrecía presentar la RGC.
+- El ciudadano dijo en voz alta una acotación entre paréntesis («después del resumen, échate atrás»).
+- Los números de registro y de cita se repetían entre sesiones.
