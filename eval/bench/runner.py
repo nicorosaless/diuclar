@@ -23,6 +23,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from eval.bench import prompts, tasks as T
+from eval.bench.orchestrator import MODES, Orchestrator
 
 FI = "<FI_TRUCADA>"
 SENTENCE_END = re.compile(r"[.!?…](\s|$)")
@@ -113,13 +114,14 @@ async def citizen_says(client, args, task, sim_messages, seed):
     return text, int(1000 * (time.monotonic() - t0))
 
 
-async def agent_turn(client, args, session, names, tools, messages):
+async def agent_turn(client, args, session, names, orch, messages, task, citizen_texts):
     """One agent turn: model rounds until it answers with text (or MAX_TOOL_ROUNDS)."""
     turn = {"role": "agent", "text": "", "tool_calls": [], "rounds": 0, "tokens_in": 0, "tokens_out": 0}
     start = time.monotonic()
-    for _ in range(MAX_TOOL_ROUNDS):
-        body = {"model": args.model, "messages": messages, "tools": tools, "tool_choice": "auto", "temperature": 0,
-                "max_tokens": args.max_tokens, "chat_template_kwargs": {"enable_thinking": False}}
+    retried = False
+    for _ in range(MAX_TOOL_ROUNDS + 1):
+        body = {"model": args.model, "messages": messages, "tools": orch.tools(), "tool_choice": "auto",
+                "temperature": 0, "max_tokens": args.max_tokens, "chat_template_kwargs": {"enable_thinking": False}}
         msg, tm = await stream_chat(client, args.url, body)
         turn["rounds"] += 1
         if tm["usage"]:
@@ -129,13 +131,43 @@ async def agent_turn(client, args, session, names, tools, messages):
             turn["ttft_ms"] = int(1000 * (tm["t0"] + tm["ttft"] - start))
         if turn.get("first_sentence_ms") is None and tm["first_sentence"] is not None:
             turn["first_sentence_ms"] = int(1000 * (tm["t0"] + tm["first_sentence"] - start))
+        if not msg.get("tool_calls"):
+            support = [m["content"] for m in messages if m["role"] == "tool"]
+            issues = orch.problems(msg.get("content") or "", support, citizen_texts)
+            if issues and not retried:
+                # one regeneration with a private note; neither the note nor the rejected answer stays in history
+                retried = True
+                turn["verificador"] = {"rebutjat": msg.get("content"), "motius": issues}
+                note = {"role": "user", "content": "[Nota interna, no la mencionis: revisa la teva última resposta: "
+                        + "; ".join(issues) + ". Torna a respondre al ciutadà sense aquests problemes.]"}
+                msg2, tm = await stream_chat(client, args.url, {**body, "messages": messages + [msg, note]})
+                turn["rounds"] += 1
+                if tm["usage"]:
+                    turn["tokens_in"] += tm["usage"].get("prompt_tokens", 0)
+                    turn["tokens_out"] += tm["usage"].get("completion_tokens", 0)
+                msg = {"role": "assistant", "content": msg2.get("content")}
+                if orch.problems(msg["content"] or "", support, citizen_texts):
+                    msg["content"] = orch.scrub(msg["content"] or "", support, citizen_texts, task["idioma"])
+                    turn["verificador"]["retallat"] = True
+            messages.append(msg)
+            if msg.get("content"):
+                turn["text"] = (turn["text"] + " " + msg["content"]).strip()
+            break
         messages.append(msg)
         if msg.get("content"):
             turn["text"] = (turn["text"] + " " + msg["content"]).strip()
-        if not msg.get("tool_calls"):
-            break
         for call in msg["tool_calls"]:
-            entry, text = await call_tool(session, names, call)
+            try:
+                call_args = json.loads(call["function"]["arguments"] or "{}")
+            except ValueError:
+                call_args = None
+            blocked = orch.gate(call["function"]["name"], call_args if isinstance(call_args, dict) else None)
+            if blocked:
+                entry, text = {"name": call["function"]["name"], "args": call_args, "ok": False,
+                               "error_code": "BLOCAT_ORQUESTRADOR"}, blocked
+            else:
+                entry, text = await call_tool(session, names, call)
+            orch.on_tool(entry)
             turn["tool_calls"].append(entry)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": text})
     turn["total_ms"] = int(1000 * (time.monotonic() - start))
@@ -143,7 +175,7 @@ async def agent_turn(client, args, session, names, tools, messages):
 
 
 async def run_one(client, args, task, run_idx):
-    sid = re.sub(r"[^A-Za-z0-9_-]", "_", f"{args.model}-{task['id']}-r{run_idx}")
+    sid = re.sub(r"[^A-Za-z0-9_-]", "_", f"{args.model}-{args.mode}-{task['id']}-r{run_idx}")
     record = {"task_id": task["id"], "model": args.model, "run": run_idx, "mode": args.mode,
               "system_prompt": prompts.AGENT, "turns": [], "error": None, "end_reason": None}
     t_start = time.time()
@@ -155,7 +187,9 @@ async def run_one(client, args, task, run_idx):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 listing = await session.list_tools()
-                tools, names = openai_tools(listing), {t.name for t in listing.tools}
+                names = {t.name for t in listing.tools}
+                orch = Orchestrator(args.mode, listing, openai_tools(listing))
+                citizen_texts = []
                 messages = [{"role": "system", "content": prompts.AGENT},
                             {"role": "assistant", "content": prompts.GREETING}]
                 sim = [{"role": "system", "content": prompts.sim_system(task)},
@@ -171,7 +205,10 @@ async def run_one(client, args, task, run_idx):
                         record["end_reason"] = "fi_trucada"
                         break
                     messages.append({"role": "user", "content": said or "..."})
-                    turn = await agent_turn(client, args, session, names, tools, messages)
+                    orch.on_citizen(said)
+                    citizen_texts.append(said)
+                    turn = await agent_turn(client, args, session, names, orch, messages, task, citizen_texts)
+                    orch.on_agent_text(turn["text"])
                     record["turns"].append(turn)
                     sim.append({"role": "user", "content": turn["text"] or "..."})
                     if any(c["name"] == "derivar_a_huma" and c["ok"] for c in turn["tool_calls"]):
@@ -231,7 +268,7 @@ def parse(argv=None):
     ap.add_argument("--runs", type=int, default=int(env("RUNS", "1")))
     ap.add_argument("--concurrency", type=int, default=16)
     ap.add_argument("--max-tokens", type=int, default=300)
-    ap.add_argument("--mode", default="prompt", choices=["prompt"])
+    ap.add_argument("--mode", default=env("MODE", "prompt"), choices=MODES)
     ap.add_argument("--only", nargs="*", help="task ids to run (default: the whole set)")
     args = ap.parse_args(argv)
     for key in ("model", "url", "sim_url", "out"):

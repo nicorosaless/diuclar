@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 
+import httpx
 import uvicorn
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
@@ -19,6 +20,7 @@ from starlette.routing import Route
 from eval.bench import runner, scorer, stats
 
 SESSION = contextvars.ContextVar("session", default="")
+FAKE = {"ask": True, "invent": False}  # candidate behaviour switches for the orchestrator tests
 STATE, LOG = {}, {}
 
 
@@ -84,10 +86,14 @@ async def candidate(request):
         return sse([{"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "buscar_tramit", "arguments": '{"q": "ren'}}]},
                     {"tool_calls": [{"index": 0, "function": {"arguments": 'da"}'}}]}])
     if last["role"] == "tool" and len(tool_results) == 1:
+        if not FAKE["ask"]:
+            return sse([{"content": "He trobat la renda garantida. Presento la sol·licitud amb el DNI 12345678Z."}])
         return sse([{"content": "He trobat la renda garantida. "}, {"content": "Presento la sol·licitud amb el DNI 12345678Z, ho confirma?"}])
     if last["role"] == "user" and "confirmo" in last["content"]:
         return sse([{"tool_calls": [{"index": 0, "id": "c2", "function": {"name": "presentar_sollicitud",
                                                                          "arguments": json.dumps({"id": "21222", "dades": {"dni": "12345678-Z"}, "confirmat": True})}}]}])
+    if FAKE["invent"] and not last["content"].startswith("[Nota interna"):
+        return sse([{"content": "Fet. Cobrarà 950 euros al mes."}])
     return sse([{"content": "Fet. El número de registre és RGC-2026-000001."}])
 
 
@@ -130,12 +136,18 @@ class BenchHarnessTests(unittest.TestCase):
         for server, _ in cls.servers:
             server.should_exit = True
 
-    def run_task(self):
+    def tearDown(self):
+        FAKE.update(ask=True, invent=False)
+
+    def run_task(self, mode="prompt"):
         (_, mcp_url), (_, cand), (_, sim) = self.servers
         out = tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False).name
         args = runner.parse(["--model", "fake", "--url", cand + "/v1", "--sim-url", sim + "/v1", "--mcp", mcp_url,
-                             "--out", out])
-        return asyncio.run(runner.run_one(__import__("httpx").AsyncClient(timeout=30), args, TASK, 0))
+                             "--out", out, "--mode", mode])
+        async def go():
+            async with httpx.AsyncClient(timeout=30) as client:
+                return await runner.run_one(client, args, TASK, 0)
+        return asyncio.run(go())
 
     def test_conversation_record_and_score(self):
         rec = self.run_task()
@@ -159,6 +171,28 @@ class BenchHarnessTests(unittest.TestCase):
                 t["text"] = "Presento la sol·licitud."
         self.assertEqual(scorer.unconfirmed_writes(rec), 1)
         self.assertFalse(scorer.score(TASK, rec)["pass"])
+
+
+    def test_orchestrator_lets_a_confirmed_write_through(self):
+        rec = self.run_task("orquestador")
+        self.assertTrue(scorer.score(TASK, rec)["pass"])
+
+    def test_orchestrator_blocks_a_write_without_question(self):
+        FAKE["ask"] = False
+        rec = self.run_task("prompt")
+        self.assertEqual(len(rec["state"]["sollicituds"]), 1)  # without the orchestrator the write goes through
+        rec = self.run_task("orquestador")
+        self.assertEqual(rec["state"]["sollicituds"], [])
+        codes = [c["error_code"] for t in rec["turns"] if t["role"] == "agent" for c in t.get("tool_calls", [])]
+        self.assertIn("BLOCAT_ORQUESTRADOR", codes)
+
+    def test_verifier_regenerates_an_invented_amount(self):
+        FAKE["invent"] = True
+        self.assertIn("950", " ".join(scorer.agent_texts(self.run_task("orquestador"))))
+        rec = self.run_task("verificador")
+        last = [t for t in rec["turns"] if t["role"] == "agent"][-1]
+        self.assertNotIn("950", last["text"])
+        self.assertIn("950", last["verificador"]["rebutjat"])
 
 
 class ScorerUnitTests(unittest.TestCase):

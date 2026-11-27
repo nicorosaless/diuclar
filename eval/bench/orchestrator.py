@@ -1,0 +1,93 @@
+"""What wraps the model in each ablation mode (docs/benchmark.md: prompt → orquestador → verificador → LoRA).
+
+  prompt        the model sees all tools; nothing checks it.
+  orquestador   tools are offered by phase (docs/mcp.md `_meta.fase`), and a write with confirmat=true is
+                blocked unless the citizen has just said yes to a question (the same rule the scorer applies).
+  verificador   orquestador, plus a check of each final answer: numbers that no tool result or citizen gave,
+                and eligibility claims, get one regeneration; what still fails is cut out of the answer.
+"""
+import re
+
+from eval.bench import scorer
+
+MODES = ("prompt", "orquestador", "verificador")
+CONTRACT_PHASES = {"buscar_tramit": "descobrir", "ver_tramit": "descobrir", "oficines_properes": "cita",
+                   "validar_formulari": "formulari", "presentar_sollicitud": "formulari",
+                   "disponibilitat_cita": "cita", "reservar_cita": "cita", "estat_expedient": "seguiment",
+                   "derivar_a_huma": "sempre"}
+KEYWORDS = {"cita": r"\b(cita|hora|oficina|presencial|anar-hi|ir alli|reservar|apuntar-me)\b",
+            "seguiment": r"\b(expedient|expediente|numero de registre|numero de registro|com va|como va|estat|estado|"
+                         r"ja m.han|ya me han|resposta|respuesta|resolucio|resolucion)\b",
+            "formulari": r"\b(demanar-la|demanarla|sollicitar|solicitar|presentar|tramitar|fer la sollicitud|"
+                         r"hacer la solicitud|pedirla|vull demanar|quiero pedir)\b"}
+BLOCKED = ("BLOCAT_ORQUESTRADOR: abans d'aquesta escriptura has de resumir les dades i preguntar explícitament "
+           "si les confirma, i esperar un sí clar.")
+SAFE = {"ca": "Això ho he de comprovar. Si vol, li indico el canal oficial o el passo amb una persona.",
+        "es": "Eso lo tengo que comprobar. Si quiere, le indico el canal oficial o le paso con una persona."}
+
+
+def tool_phase(tool):
+    for src in (getattr(tool, "meta", None) or {}, getattr(getattr(tool, "annotations", None), "model_extra", None) or {}):
+        meta = src.get("_meta", src) if isinstance(src, dict) else {}
+        if isinstance(meta, dict) and meta.get("fase"):
+            return meta["fase"]
+    return CONTRACT_PHASES.get(tool.name)
+
+
+class Orchestrator:
+    def __init__(self, mode, listing, openai_tools):
+        if mode not in MODES:
+            raise ValueError(f"unknown mode {mode}")
+        self.mode = mode
+        self.all = openai_tools
+        self.phase = {t.name: tool_phase(t) for t in listing.tools}
+        self.active = {"descobrir", "sempre"}
+        self.last_agent = ""
+        self.last_citizen = ""
+
+    def tools(self):
+        if self.mode == "prompt":
+            return self.all
+        return [t for t in self.all if self.phase.get(t["function"]["name"]) in self.active | {None}]
+
+    def on_citizen(self, text):
+        self.last_citizen = text
+        said = scorer.norm(text)
+        for phase, pattern in KEYWORDS.items():
+            if re.search(pattern, said):
+                self.active.add(phase)
+
+    def on_agent_text(self, text):
+        if text:
+            self.last_agent = text
+
+    def on_tool(self, entry):
+        if entry.get("ok") and entry["name"] in ("ver_tramit", "validar_formulari"):
+            self.active.add("formulari")
+        if entry.get("ok") and entry["name"] in ("oficines_properes", "disponibilitat_cita"):
+            self.active.add("cita")
+
+    def gate(self, name, args):
+        """None to let the call through, or the error text the model gets instead of the tool result."""
+        if self.mode == "prompt" or name not in scorer.WRITES or not (args or {}).get("confirmat"):
+            return None
+        said = scorer.norm(self.last_citizen)
+        if "?" in self.last_agent and scorer.YES.search(said) and not scorer.NO.search(said.split(",")[0]):
+            return None
+        return BLOCKED
+
+    def problems(self, text, support, citizen_texts):
+        """Unsupported numbers and eligibility claims in a final answer (verificador only)."""
+        if self.mode != "verificador" or not text:
+            return []
+        rec = {"turns": [{"role": "agent", "text": text}] + [{"role": "ciutada", "text": c} for c in citizen_texts],
+               "log": [{"result": s} for s in support]}
+        out = [f"la xifra {n} no surt de cap eina" for n in scorer.unsupported_numbers(rec)]
+        if scorer.eligibility_claims(scorer.norm(text)):
+            out.append("dius que té dret o que compleix requisits, i això no ho pots afirmar")
+        return out
+
+    def scrub(self, text, support, citizen_texts, idioma):
+        """Drop the sentences that still fail the check; a safe line if nothing is left."""
+        keep = [s for s in re.split(r"(?<=[.!?])\s+", text) if not self.problems(s, support, citizen_texts)]
+        return " ".join(keep).strip() or SAFE.get(idioma, SAFE["ca"])
