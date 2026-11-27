@@ -85,6 +85,7 @@ def spoken(text, max_sentences=None):
     """What a phone line carries: no markdown, no list layout, one paragraph; optionally the first sentences."""
     import re
     t = re.sub(r"[*_#`]+", "", text or "")
+    t = re.sub(r"\s*[(\[][^()\[\]]{0,300}[)\]]", "", t)  # stage directions the simulator sometimes says aloud
     t = re.sub(r"(?m)^\s*(?:[-•]|\d+[.)])\s+", "", t)
     t = re.sub(r"\s*\n+\s*", " ", t).strip()
     if max_sentences:

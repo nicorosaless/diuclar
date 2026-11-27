@@ -471,7 +471,7 @@ def _ver_tramit(tramit_id, modalitat, camps, idioma):
         raise TelefonError("NO_TROBAT", f"El tràmit no té la modalitat {n}; n'hi ha {len(mods)}.")
     local = _mod_es(es, n, len(mods)) or mod
     curated_mod = curat is not None and curat["modalitat"] == n
-    out.update({"modalitat": {"n": n, "titol": local["titol"]}, "terminis": local["terminis"],
+    out.update({"modalitat": {"n": n, "titol": local["titol"], "formulari": curated_mod}, "terminis": local["terminis"],
                 "taxes": local["taxes"], "canals": _canals(local)})
     if curated_mod:
         silenci = [{"sentit": s["sentit"], "aplica": td.tr(s["aplica"], idioma), "text": td.tr(s["text"], idioma),
@@ -572,7 +572,8 @@ def presentar_sollicitud(id: TramitId, dades: dict[str, Any],
                 return {"numero_registre": previous["numero_registre"], "data": previous["data"], **common,
                         "termini_resolucio": _termini(id, previous["data"]), "duplicat": True}
         taken = {e["numero_registre"] for e in estat.expedients}
-        base = 100 + int(td.codi(estat.seed, "registre-base", 0, 3)) % 800
+        # the session name goes into the hash: same numbers for a rerun, different ones across calls
+        base = 100 + int(td.codi(estat.seed, f"registre-base:{SESSION.get()}", 0, 3)) % 800
         while True:
             estat.comptadors["registre"] += 1
             numero = f"{curat['prefix_registre']}-{estat.data_avui().year}-{base + estat.comptadors['registre']:06d}"
@@ -638,7 +639,7 @@ def reservar_cita(oficina_id: Text, franja_id: Text, nom: Text, telefon: Text, m
                 raise TelefonError("NO_TROBAT", "Aquesta hora ja no està disponible; consulta'n una altra.")
             return {"codi_cita": mine["codi_cita"], **common, "duplicat": True}
         estat.comptadors["cita"] += 1
-        code = f"CITA-{td.codi(estat.seed, 'cita', estat.comptadors['cita'])}"
+        code = f"CITA-{td.codi(estat.seed, f'cita:{SESSION.get()}', estat.comptadors['cita'])}"
         estat.cites.append({"codi_cita": code, "oficina_id": office["id"], "franja_id": franja_id,
                             "data": common["data"], "hora": common["hora"], "nom": nom, "telefon": phone,
                             "motiu": motiu})

@@ -348,3 +348,11 @@ class ErrorCodeTests(unittest.TestCase):
         self.assertEqual(runner.error_code('{"error":"CONFIRMACIO_REQUERIDA","missatge":"Abans de presentar..."}'), "CONFIRMACIO_REQUERIDA")
         self.assertEqual(runner.error_code('{"error":"DADES_INVALIDES","missatge":"Hi ha dades que falten"}'), "DADES_INVALIDES")
         self.assertEqual(runner.error_code("NO_TROBAT: no hi és"), "NO_TROBAT")
+
+
+class SpokenTests(unittest.TestCase):
+    def test_stage_directions_are_not_spoken(self):
+        from eval.bench.prompts import spoken
+        # frontier haiku-b, dev-g-10: the citizen said its own note aloud
+        self.assertEqual(spoken("D'acord (després del resum, digues que t'ho has repensat). Gràcies.", 3), "D'acord. Gràcies.")
+        self.assertEqual(spoken("**Sí**, és el 612 34 56 78."), "Sí, és el 612 34 56 78.")

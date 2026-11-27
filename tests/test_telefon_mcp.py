@@ -204,6 +204,12 @@ class TelefonMCPTests(unittest.IsolatedAsyncioTestCase):
             # Explicit null modality (ALIA sends it on every call): the list, not ERROR_INTERN (dev job 49458771).
             _, nulled = await self.call(session, "ver_tramit", {"id": "8624", "modalitat": None, "camps": None})
             self.assertEqual([m["n"] for m in nulled["modalitats"]], [1, 2, 3])
+            # A one-modality procedure (the RGC) goes straight to the detail: it must still say it has a form,
+            # or the agent never offers phone submission (frontier haiku-a, dev 27/11).
+            _, rgc_detail = await self.call(session, "ver_tramit", {"id": "21222"})
+            self.assertTrue(rgc_detail["modalitat"]["formulari"])
+            _, renew = await self.call(session, "ver_tramit", {"id": "8624", "modalitat": 2})
+            self.assertFalse(renew["modalitat"]["formulari"])
             self.assertIn("documents", lenient)
             self.assertIn("terminis", lenient)
             # Near-miss form keys (dev pass 5: salamandra sent "dni", read "falten: dni_nie" as NIE and looped).
