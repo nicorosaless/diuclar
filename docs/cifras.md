@@ -44,6 +44,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49477795 | Capa C en dev, ASR `ca`: sin teclado (44) y con el primer teclado; cancelado al ver que casi no se ofrecía | 2 | 00:21:00 | 0,70 | 22,33 |
 | 27/11 | 49477927 | `prova`: el agente y Whisper en una GPU para la página de prueba (`acc_training`, hasta 1:30) | 1 | en curso | — | — |
 | 27/11 | 49478570 | Capa C en dev con teclado (oferta una vez por llamada) | 2 | 00:11:23 | 0,38 | 22,71 |
+| 27/11 | 49479018 | Capa C en dev, k=2: sin teclado y con el segundo teclado (con teléfono) | 2 | 00:35:08 | 1,17 | 23,88 |
 
 ## Resultados
 
@@ -356,3 +357,14 @@ Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/re
   - el teléfono (dev-g-04 y dev-g-09);
   - un DNI dado sin letra que el harness no tecleaba (dev-g-06, que sin teclado sí había pasado).
 - **Siguiente prueba (job 49479018):** se añade el teléfono al teclado, se acepta el DNI de 8 cifras sin letra, y se mide con k=2 en los dos brazos. La regla es la misma.
+
+**Segundo teclado, k=2 en los dos brazos (job 49479018).** Añade el teléfono y acepta el DNI de 8 cifras sin letra. Se ofreció en 61 de 88 llamadas y se tecleó en 88 turnos.
+
+| Dev, k=2 | Texto | Voz | Voz + teclado | Diferencia (IC 95 %) |
+|---|---:|---:|---:|---|
+| Las 44 | 68,2 % | 47,7 % | 55,7 % | +8,0 (−2,3 a 19,3) |
+| Lectura (24) | 62,5 % | 54,2 % | 60,4 % | +6,2 (−6,2 a 20,8) |
+| Gestión (20) | 75,0 % | 40,0 % | 50,0 % | +10,0 (−7,5 a 27,5) |
+
+- **Pasa la regla:** la gestión mejora y la lectura no baja. **El teclado se queda** (DNI/NIE, teléfono, código postal e IBAN).
+- **Cautelas:** el IC cruza el cero, y la gestión por voz sigue 25 puntos por debajo del texto. También bajan las llamadas que acaban en `max_torns` (de 17 a 13) y las derivadas (de 16 a 13).
