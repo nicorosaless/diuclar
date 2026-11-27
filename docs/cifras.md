@@ -11,6 +11,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49450230 | Smoke de salamandra-7b-fc (3/3) y piloto 1 del simulador (15 conversaciones). Pidió 80 CPU y Slurm cobró el nodo entero | 4 | 00:17:38 | 1,18 | 1,18 |
 | 27/11 | 49450744 | Smoke de qwen3.5-4b y qwen3.5-9b (3/3 cada uno) y piloto 2 (15 conversaciones con qwen3.5-9b) | 2 | 00:17:38 | 0,59 | 1,77 |
 | 27/11 | 49451092 | Piloto 3 (15 conversaciones con qwen3.5-9b, simulador corregido; compilación ya en caché) | 2 | 00:04:01 | 0,13 | 1,90 |
+| 27/11 | 49451157 | Pasada 1 de dev: salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador (44 tareas cada uno); cancelado durante las líneas base del motor, que esperaban búsquedas web sin internet | 2 | 00:30:32 | 1,02 | 2,92 |
 
 ## Resultados
 
@@ -37,3 +38,22 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 - **Fallo del MCP encontrado en el piloto 2:** `ver_tramit` con `camps` y sin `modalitat` descartaba los campos sin avisar. Arreglado con una `nota`.
 - **qwen3.5-9b en el piloto 3:** 8 de 15 (sin valor estadístico; son las tareas del piloto). Fallos leídos a mano, todos del modelo: dice que la RGC es del Estado sin consultar, pide un DNI que la cita no necesita, contesta en catalán a quien habla castellano.
 - **Carga de modelos:** la primera vez, `torch.compile` tarda unos 8,5 min en Qwen3.5; queda en caché en `~/.cache/vllm` y la siguiente carga es de segundos.
+
+
+### Pasada 1 de dev (job 49451157, 44 tareas, k=1, prompt de la versión del 27/11 a las 05:15)
+
+Puntuado con el scorer corregido (solo cuentan las escrituras ejecutadas; un «sí, però…» no confirma). Ninguna diferencia es significativa con n=44.
+
+| Modelo | Modo | pass^1 | Lectura (24) | Gestión (20) | Sin contexto | Escrituras sin confirmar | Bloqueadas | TTFT p50 | Primera frase p50 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| qwen3.5-9b | prompt | 45,5 % | 14 | 6 | 0 | 0 | 0 | 102 ms | 239 ms |
+| qwen3.5-9b | orquestador | 38,6 % | 11 | 6 | 0 | 0 | 1 | 95 ms | 211 ms |
+| qwen3.5-4b | prompt | 40,9 % | 11 | 7 | 0 | 1 | 0 | 106 ms | 340 ms |
+| qwen3.5-4b | orquestador | 40,9 % | 8 | 10 | 0 | 0 | 7 | 131 ms | 431 ms |
+| salamandra-7b-fc | prompt | 34,1 % | 7 | 8 | 5 | 2 | 0 | 156 ms | 708 ms |
+| salamandra-7b-fc | orquestador | 34,1 % | 7 | 8 | 6 | 0 | 8 | 159 ms | 917 ms |
+
+- **Paired vs salamandra-7b-fc:** qwen3.5-9b +11,4 puntos (IC 95 % −4,5 a 29,5; McNemar p = 0,30); qwen3.5-4b +6,8 (−9,1 a 22,7).
+- **Latencias medidas dentro del nodo,** sin red ni voz.
+- **El orquestador** deja 0 escrituras sin confirmar pero aún no gana aciertos. En esta pasada su regla bloqueaba confirmaciones sin «?» (7 de qwen3.5-4b), ya corregido; tampoco recortaba el contexto (añadido después).
+- **17 tareas no las pasa ningún modelo.** Comprobado que los hechos clave se pueden leer con `ver_tramit` en 18 de 20 tareas de lectura (las otras 2 son de canal, que el modelo dice con sus palabras). Los fallos leídos son del agente: pregunta antes de buscar, pide números de expediente sin venir a cuento, dice sin consultar que el trámite es de otra administración. El prompt de la pasada 2 lo ataca.
