@@ -227,9 +227,12 @@ async def agent_turn(client, args, session, names, orch, messages, task, citizen
 
 
 async def run_one(client, args, task, run_idx):
-    sid = re.sub(r"[^A-Za-z0-9_-]", "_", f"{args.model}-{args.mode}-{task['id']}-r{run_idx}")
+    canal = f"-voz{args.voz_lang}" if args.line else ""
+    sid = re.sub(r"[^A-Za-z0-9_-]", "_", f"{args.model}-{args.mode}{canal}-{task['id']}-r{run_idx}")
     record = {"task_id": task["id"], "model": args.model, "run": run_idx, "mode": args.mode,
               "system_prompt": prompts.AGENT, "turns": [], "error": None, "end_reason": None}
+    if args.line:
+        record["canal"] = f"voz-{args.voz_lang}"
     t_start = time.time()
     try:
         r = await client.post(f"{args.mcp}/admin/{sid}/reset", headers=args.admin_headers,
@@ -252,6 +255,9 @@ async def run_one(client, args, task, run_idx):
                     said = said.replace(FI, "").strip()
                     record["turns"].append({"role": "ciutada", "text": said, "ms": ms})
                     sim.append({"role": "assistant", "content": said or "..."})
+                    if args.line:  # layer C: the agent hears the citizen through a phone line and an ASR
+                        said, info = await args.line.hear(said, task, 1000 * run_idx + n)
+                        record["turns"][-1].update(heard=said, **info)
                     messages.append({"role": "user", "content": said or "..."})
                     if done:
                         # the citizen is hanging up; the agent still gets the turn to finish what was just
@@ -336,12 +342,19 @@ def parse(argv=None):
                     help="candidate context; the orchestrator modes elide old tool results to fit it")
     ap.add_argument("--mode", default=env("MODE", "prompt"), choices=MODES)
     ap.add_argument("--only", nargs="*", help="task ids to run (default: the whole set)")
+    ap.add_argument("--voz-asr", default=env("VOZ_ASR"), help="layer C: Whisper (HF format) the agent hears through")
+    ap.add_argument("--voz-matxa", default=env("VOZ_MATXA"), help="Matxa ONNX for the citizen's voice")
+    ap.add_argument("--voz-lang", default=env("VOZ_LANG", "ca"), help="ASR language: ca, es or auto")
     args = ap.parse_args(argv)
     for key in ("model", "url", "sim_url", "out"):
         if not getattr(args, key):
             ap.error(f"--{key.replace('_', '-')} is required")
     token = env("MCP_ADMIN_TOKEN")
     args.admin_headers = {"Authorization": f"Bearer {token}"} if token else {}
+    args.line = None
+    if args.voz_asr:
+        from eval.bench.voz_channel import PhoneLine
+        args.line = PhoneLine(args.voz_asr, args.voz_matxa, language=args.voz_lang)
     return args
 
 

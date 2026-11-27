@@ -17,6 +17,8 @@ def by_model(rows):
     for r in rows:
         mode = r.get("mode", "prompt")
         key = r["model"] if mode in ("prompt", "engine", "frontier") else f"{r['model']}+{mode}"
+        if r.get("canal"):  # layer C: the same model heard through a phone line is another row
+            key += f"@{r['canal']}"
         out[key][r["task_id"]].append(bool(r["pass"]))
     return out
 

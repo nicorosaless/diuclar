@@ -11,7 +11,8 @@ LOCK=$(dirname "$0")/../uv.lock
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 for p in mcp httpx-sse sentence-transformers beautifulsoup4 soupsieve pypdf pyproj fonttools xlrd \
-         gtfs-realtime-bindings scipy scikit-learn joblib threadpoolctl narwhals; do
+         gtfs-realtime-bindings scipy scikit-learn joblib threadpoolctl narwhals \
+         onnxruntime flatbuffers num2words; do  # the last three: Matxa and the normaliser, for layer C
   v=$(awk -v n="$p" '$0 == "name = \"" n "\"" {getline; gsub(/version = |"/, ""); print; exit}' "$LOCK")
   echo "$p${v:+==$v}"
 done > "$TMP/reqs.txt"

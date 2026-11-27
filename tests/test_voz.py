@@ -12,7 +12,7 @@ class NormalitzadorTests(unittest.TestCase):
 
     def test_dni_and_registration_number_are_spelled(self):
         self.assertEqual(dir_en_veu("El seu DNI és 12345678Z.", "ca"),
-                         "El seu DNI és u dos tres quatre cinc sis set vuit zeta.")
+                         "El seu de ena i és u dos tres quatre cinc sis set vuit zeta.")
         self.assertIn("ics u dos", dir_en_veu("NIE X1234567L", "ca"))
         self.assertEqual(dir_en_veu("Número de registre RGC-2026-000123.", "ca"),
                          "Número de registre erra ge ce dos zero dos sis zero zero zero u dos tres.")
@@ -83,6 +83,12 @@ class PoliticaTests(unittest.TestCase):
         self.assertEqual(detect_lang("Bon dia, vull demanar una beca per al meu fill"), "ca")
         self.assertIsNone(detect_lang("sí"))  # too short to move the policy
         self.assertIsNone(detect_lang("612 34 56 78"))
+
+    def test_dni_is_spelled(self):
+        from gencat.voz.normalitzador import dir_en_veu
+        # Matxa read "DNI" as a word and Whisper heard "diner" (layer C smoke, 27/11)
+        self.assertTrue(dir_en_veu("Digues el DNI.", "ca").startswith("Digues el de ena i"))
+        self.assertIn("de ene i", dir_en_veu("Dime el DNI.", "es"))
 
     def test_emergency_numbers_digit_by_digit(self):
         from gencat.voz.normalitzador import dir_en_veu

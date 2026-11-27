@@ -28,9 +28,9 @@ WEEKDAYS = {"ca": ["dilluns", "dimarts", "dimecres", "dijous", "divendres", "dis
             "es": ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]}
 WORDS = {"ca": {"euro": "euros", "cent": "cèntims", "and": "amb", "pct": "per cent", "hours": "hores", "of": "de"},
          "es": {"euro": "euros", "cent": "céntimos", "and": "con", "pct": "por ciento", "hours": "horas", "of": "de"}}
-ABBREV = {"ca": {r"\bnúm\.": "número", r"\bc/": "carrer ", r"\bpl\.": "plaça", r"\bav\.": "avinguda", r"\betc\.": "etcètera",
+ABBREV = {"ca": {r"\bDNI\b": "de ena i", r"\bnúm\.": "número", r"\bc/": "carrer ", r"\bpl\.": "plaça", r"\bav\.": "avinguda", r"\betc\.": "etcètera",
                  r"\bSr\.": "senyor", r"\bSra\.": "senyora"},
-          "es": {r"\bnúm\.": "número", r"\bc/": "calle ", r"\bpl\.": "plaza", r"\bav\.": "avenida", r"\betc\.": "etcétera",
+          "es": {r"\bDNI\b": "de ene i", r"\bnúm\.": "número", r"\bc/": "calle ", r"\bpl\.": "plaza", r"\bav\.": "avenida", r"\betc\.": "etcétera",
                  r"\bSr\.": "señor", r"\bSra\.": "señora"}}
 
 
