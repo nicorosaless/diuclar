@@ -41,6 +41,9 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49473718 | Capa C: Whisper en la GPU 0 con el simulador no cabía (H100 de 64 GB). Cancelado | 2 | 00:04:16 | 0,14 | 20,03 |
 | 27/11 | 49474034 | **Capa C**: 76 tareas × ASR `ca` y `auto`, Whisper en la GPU 1 con el candidato al 70 % | 2 | 00:34:58 | 1,17 | 21,20 |
 | 27/11 | 49475198 | Capa C: repetición de las 9 tareas con turnos de más de 30 s (error del harness, ya arreglado) | 2 | 00:12:56 | 0,43 | 21,63 |
+| 27/11 | 49477795 | Capa C en dev, ASR `ca`: sin teclado (44) y con el primer teclado; cancelado al ver que casi no se ofrecía | 2 | 00:21:00 | 0,70 | 22,33 |
+| 27/11 | 49477927 | `prova`: el agente y Whisper en una GPU para la página de prueba (`acc_training`, hasta 1:30) | 1 | en curso | — | — |
+| 27/11 | 49478570 | Capa C en dev con teclado (oferta una vez por llamada) | 2 | 00:11:23 | 0,38 | 22,71 |
 
 ## Resultados
 
@@ -337,3 +340,19 @@ Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/re
 **Montaje:** las 44 tareas de dev, k=1, ASR `ca`, salamandra-7b-fc + LoRA v2 + verificador, con y sin teclado en el mismo job (pareadas). Ya incluye los arreglos de después del test: el código postal con cero delante se lee cifra a cifra y el ITN separa el deletreo con guiones. Cuando el agente pide el DNI/NIE, el código postal o el IBAN, la llamada añade la invitación a teclearlo. El ciudadano simulado «teclea» el valor que diga en su turno siguiente, que llega intacto; el resto del turno pasa por la voz. Es optimista: supone que el ciudadano sigue la instrucción.
 
 **Regla de decisión (antes de los resultados):** el teclado se queda si la gestión por voz mejora (diferencia pareada positiva) y la lectura no baja más de 5 puntos. Con 20 tareas de gestión no se espera un IC estrecho: es una decisión de diseño, no una cifra para el pitch.
+
+**Primer intento (job 49477795):** la oferta solo saltaba si el agente pedía un único dato. En los formularios el agente enumera todos los campos de golpe y el ciudadano da el DNI enseguida, así que hubo 4 ofertas y 0 tecleos en 34 conversaciones. Se cambió a una oferta por llamada, la primera vez que el agente pide o enumera uno de esos datos.
+
+**Resultado con la oferta por llamada (job 49478570, pareado con la pasada sin teclado de 49477795):**
+
+| Dev | Texto | Voz | Voz + teclado | Diferencia (IC 95 %) |
+|---|---:|---:|---:|---|
+| Las 44 | 68,2 % | 47,7 % | 54,5 % | +6,8 (−6,8 a 20,5) |
+| Lectura (24) | 62,5 % | 50,0 % | 62,5 % | +12,5 (−8,3 a 33,3) |
+| Gestión (20) | 75,0 % | 45,0 % | 45,0 % | +0,0 (−15,0 a 15,0) |
+
+- **Según la regla, no pasa:** la gestión no mejora. La lectura sube 12,5 sin usar el teclado, lo que da una idea del ruido con k=1.
+- **Lo que pasó:** se ofreció en 21 llamadas y se tecleó en 28 turnos; lo tecleado llega intacto. Pero los formularios siguieron fallando por lo que aún iba por voz:
+  - el teléfono (dev-g-04 y dev-g-09);
+  - un DNI dado sin letra que el harness no tecleaba (dev-g-06, que sin teclado sí había pasado).
+- **Siguiente prueba (job 49479018):** se añade el teléfono al teclado, se acepta el DNI de 8 cifras sin letra, y se mide con k=2 en los dos brazos. La regla es la misma.
