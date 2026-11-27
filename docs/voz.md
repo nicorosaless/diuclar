@@ -17,6 +17,9 @@ teléfono (μ-law 8 kHz) → Silero VAD + Smart Turn → Whisper 3370h → regla
 | `normalitzador.py` | El texto, tal como se lee por teléfono: números, fechas, horas, euros, DNI/NIE, IBAN, teléfonos, 012/016/024/112 y siglas entre paréntesis (que no se leen). |
 | `crisi.py` | Reglas de crisis (suicidio, violencia, emergencia): respuesta fija con el teléfono que toca, `derivar_a_huma` con motivo `crisi` y fin de la llamada. |
 | `politica.py` | Silencios (8 s, 60 s y 180 s, tras los que cuelga) e idioma: cambia tras dos turnos seguidos en el otro idioma, con detección por palabras funcionales. |
+| `itn.py` | Lo que escribe Whisper, de vuelta a cifras («cinc set tres…» → 573…, «mil nou-cents noranta» → 1990, deletreo con guiones, letra del DNI). Va entre el ASR y el agente. |
+| `teclat.py` | Teclado (DTMF) para el DNI/NIE, el código postal y el IBAN. La primera vez que el agente los pide o los enumera, la llamada invita a teclearlos y acabar con `#`; el teclado sigue abierto el resto de la llamada. La letra del DNI se calcula (mod 23). Un NIE empieza con `*` y 0/1/2 para X/Y/Z. |
+| `web/prova.html` | Página de prueba `/prova`: un teléfono en el navegador (micro → μ-law a 8 kHz por `/ws`, el mismo protocolo que Twilio, con teclado) y un chat de texto con el mismo agente. Muestra lo que oye, dice y llama el agente. |
 
 **Por qué un bucle propio y no el `OpenAILLMService` + `MCPClient` de Pipecat (plan.md):** el ganador del test es el modelo *con* orquestador y verificador. El servicio de Pipecat no tiene herramientas por fase, ni la compuerta de confirmación, ni la regeneración del verificador. Si se hubiera usado, el teléfono correría otro sistema que el medido. Pipecat se queda con el transporte, el VAD, los turnos y el TTS.
 
@@ -40,6 +43,30 @@ Resultado el 27/11, en esta caja (CPU, Whisper medium int8):
 - **Trámite:** saludo → «Bon dia. Vull demanar l'ajut per als llibres de text del meu fill.» → «Un moment, ho consulto» → `buscar_tramit` real → título del trámite → «Vols que t'expliqui els requisits?». La transcripción de vuelta coincide.
 - **Crisis:** respuesta fija con el 112 y el 024, y el servidor cierra la llamada.
 - **Latencia en CPU:** unos 8–15 s desde que calla el ciudadano. Casi todo es Whisper en CPU (6–14 s) y Matxa (2–5 s por frase); en GPU se mide en la capa C.
+
+## Probarlo con el modelo de verdad (`/prova`)
+
+![La página de prueba](img/prova.png)
+
+El modelo y Whisper van en MN5 (1 GPU, `acc_training`); el pipeline, el MCP y Matxa, en la caja. Solo por el tailnet.
+
+```sh
+# en MN5: el agente (vLLM) y Whisper en una GPU, hasta que exista $WORK/prova-<job>.stop
+ssh marenostrum 'cd $WORK/repo && sbatch --qos=acc_training --time=01:30:00 mn5/prova.sbatch'
+# en la caja: túnel a los dos puertos, MCP y servidor de voz
+sh mn5/prova_tunnel.sh <job> 18001 18002 &
+uv run python -m gencat.telefon_mcp --port <mcp> &
+LLM_URL=http://127.0.0.1:18001/v1 ASR_URL=http://127.0.0.1:18002 MCP_URL=http://127.0.0.1:<mcp> \
+  uv run --extra voz python -m gencat.voz.pipeline --port <voz> &
+tailscale serve --bg --https=<puerto libre> http://127.0.0.1:<voz>      # el micro necesita HTTPS
+```
+
+Se abre `https://<màquina>.<tailnet>.ts.net:<puerto>/prova`, mejor con auriculares. Matxa en CPU tarda 1–3 s por frase.
+
+Para cerrar:
+1. `tailscale serve --https=<puerto> off`.
+2. Parar los procesos por PID.
+3. `touch $WORK/prova-<job>.stop` en MN5, que libera la GPU.
 
 ## Configuración (variables de entorno)
 
