@@ -3,6 +3,7 @@ candidate that streams tool calls in pieces, and a scripted citizen. Then the sc
 import asyncio
 import contextvars
 import json
+import pathlib
 import socket
 import tempfile
 import threading
@@ -193,6 +194,30 @@ class BenchHarnessTests(unittest.TestCase):
         last = [t for t in rec["turns"] if t["role"] == "agent"][-1]
         self.assertNotIn("950", last["text"])
         self.assertIn("950", last["verificador"]["rebutjat"])
+
+
+    def test_frontier_cli_call(self):
+        import contextlib, io, os
+        from unittest import mock
+        from eval.bench import frontier_cli
+        (_, mcp_url), _, (_, sim) = self.servers
+        tmp = tempfile.mkdtemp()
+        env = {"MCP_URL": mcp_url, "SIM_URL": sim + "/v1", "OUT": f"{tmp}/out.jsonl", "FRONTIER_MODEL": "front"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(frontier_cli, "STATE", pathlib.Path(tmp) / "call.json"), \
+                mock.patch.object(frontier_cli.Args, "sim_url", sim + "/v1"), \
+                mock.patch("eval.bench.tasks.load", return_value=[TASK]):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                frontier_cli.main(["start", "t-1"])
+                frontier_cli.main(["tool", "buscar_tramit", '{"q": "renda"}'])
+                frontier_cli.main(["say", "Presento la sol·licitud amb el DNI 12345678Z, ho confirma?"])
+                frontier_cli.main(["tool", "presentar_sollicitud", json.dumps({"id": "21222", "dades": {"dni": "12345678Z"}, "confirmat": True})])
+                frontier_cli.main(["say", "Fet, número de registre RGC-2026-000001."])
+                frontier_cli.main(["end"])
+            self.assertIn("CIUTADÀ: Hola", out.getvalue())
+            rec = json.loads(pathlib.Path(env["OUT"]).read_text())
+        self.assertEqual(rec["end_reason"], "fi_trucada")
+        self.assertTrue(scorer.score(TASK, rec)["pass"], scorer.score(TASK, rec))
 
 
 class ScorerUnitTests(unittest.TestCase):
