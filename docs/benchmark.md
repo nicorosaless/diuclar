@@ -122,6 +122,30 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
 - **Pesos:** `mn5/upload_models.sh` con `Authorization: Bearer` y una lista de repos. Hay espacio de sobra (scratch al 26 %; nuestro directorio ocupa 116 GB). El núcleo ronda los 250 GB.
 - **ASR (capa B):** `faster-whisper`, `ctranslate2` y `nemo` no están en el contenedor. Se mide en Colab, fuera de las 40 GPU-h.
 
+### El código
+
+| Pieza | Qué hace |
+|---|---|
+| `eval/bench/tasks.py` | Formato de tarea (docstring), validación y sellado de test y transfer con `age`. La clave privada solo está en `~/.config/ainahack26/bench.agekey` |
+| `eval/bench/runner.py` | Conversación ciudadano ↔ candidato ↔ `telefon_mcp`, una sesión por conversación, 16 en paralelo, streaming con tool calls. Guarda turnos, TTFT, primera frase y el `state` y `log` de `/admin`. Se reanuda si el job se corta |
+| `eval/bench/orchestrator.py` | Modos de la ablación: `prompt`, `orquestador` (herramientas por fase y escrituras solo tras un sí) y `verificador` (además, regenera respuestas con cifras sin respaldo o elegibilidad) |
+| `eval/bench/scorer.py` | Puntuación determinista de cada registro |
+| `eval/bench/stats.py` | pass^k, bootstrap pareado y McNemar |
+| `eval/bench/engine_driver.py` | Línea base del motor de Àlex sobre las tareas de lectura |
+| `eval/bench/gen_pool.py` | Pool de fichas para generar tareas de lectura y comprobación de que los hechos clave salen de la ficha |
+| `mn5/bench.sbatch`, `mn5/models.tsv` | Job: simulador en la GPU 0, `telefon_mcp` si `MCP=1`, y los candidatos de uno en uno |
+| `mn5/pylib_bench.sh` | Paquetes que faltan en el contenedor, aparte de `pylib` para no tapar el `mcp` 2.0 de vLLM |
+
+```sh
+mn5/sync.sh push && mn5/sync.sh push-data
+MCP=1 RUNNER="python3 -m eval.bench.runner --set dev" sbatch mn5/bench.sbatch salamandra-7b-fc qwen3.5-9b
+MCP=1 RUNNER="python3 -m eval.bench.runner --set dev --mode orquestador" sbatch mn5/bench.sbatch qwen3.5-9b
+SIM=1 RUNNER="python3 -m eval.bench.engine_driver --set dev" sbatch mn5/bench.sbatch ft-7b salamandra-7b-base
+mn5/sync.sh pull-results
+python -m eval.bench.scorer eval/results/mn5/<job>/*.jsonl > scores.jsonl
+python -m eval.bench.stats scores.jsonl --baseline salamandra-7b-fc
+```
+
 ### Presupuesto de GPU-h
 
 **Tope duro: 40 GPU-h** (Nico, 27/11). Se planifican 26 y quedan 14 de margen para repetir jobs que fallen. Cuenta en `docs/cifras.md` con `sacct` después de cada job.
