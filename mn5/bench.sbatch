@@ -22,6 +22,7 @@
 source /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo/mn5/env.sh
 cd $WORK/repo
 RUNNER=${RUNNER:-python3 eval/smoke_tools.py}
+export GENCAT_EMBED_PATH=$WORK/models/bge-m3  # the MCP and the engine baselines load bge-m3 from here (offline)
 LOGS=$WORK/logs; RESULTS=$WORK/results/$SLURM_JOB_ID; mkdir -p $LOGS $RESULTS
 ngpu=$(echo "${CUDA_VISIBLE_DEVICES:-0}" | tr , '\n' | wc -l)
 first=0; pids=()

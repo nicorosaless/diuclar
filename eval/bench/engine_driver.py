@@ -65,7 +65,8 @@ async def run_one(client, args, engine, task, run_idx):
 async def main_async(args):
     from gencat.engine import Engine
     engine = Engine()
-    todo = [(t, k) for t in T.load(args.set) if t["tipus"] == "lectura" for k in range(args.runs)]
+    todo = [(t, k) for t in T.load(args.set) if t["tipus"] == "lectura" for k in range(args.runs)
+            if not args.only or t["id"] in args.only]
     done = set()
     if os.path.exists(args.out):
         done = {(json.loads(l)["task_id"], json.loads(l)["run"]) for l in open(args.out)}
@@ -93,7 +94,9 @@ def parse(argv=None):
     ap.add_argument("--out", default=env("OUT"), required=env("OUT") is None)
     ap.add_argument("--runs", type=int, default=int(env("RUNS", "1")))
     ap.add_argument("--concurrency", type=int, default=8)
-    return ap.parse_args(argv)
+    ap.add_argument("--only", nargs="*")
+    args, _ = ap.parse_known_args(argv)  # tolerate runner-only flags such as --mode in a shared BENCH_ARGS
+    return args
 
 
 if __name__ == "__main__":
