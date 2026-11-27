@@ -127,6 +127,40 @@ For Streamable HTTP, run `uv run --locked python -m gencat.mcp_server --transpor
 
 Run the real-client integration checks with `uv run --locked python -m unittest discover -s tests -p test_mcp_integration.py -v`. Run the public-source benchmark and exhaustive catalogue audit with `uv run --locked python eval/run_mcp.py --full`.
 
+## Phone MCP (`gencat.telefon_mcp`)
+
+The phone agent and the benchmark use a separate, smaller server: 9 tools, state per session and simulated submissions and appointments. The contract is [docs/mcp.md](docs/mcp.md); the exact schemas are in `gencat/telefon_schemas.json`.
+
+```sh
+uv run --locked python -m gencat.telefon_mcp --port 8010   # serve
+uv run --locked python -m gencat.telefon_mcp --smoke       # start, tools/list, one call per tool
+uv run --locked python -m gencat.telefon_mcp --bench 16    # 16 parallel sessions, p50/p95 per tool
+uv run --locked python -m gencat.telefon_mcp --schemas     # rewrite telefon_schemas.json after a tool change
+```
+
+Connect each conversation to its own session: `http://HOST:PORT/mcp/<session>`. The session lives in the URL, so the model never sees it. Before a benchmark run, reset the session with a fixture and read the result afterwards:
+
+```sh
+curl -X POST localhost:8010/admin/conv-01/reset -d '{"fixture": "expedients", "seed": 4}'
+curl localhost:8010/admin/conv-01/state
+curl localhost:8010/admin/conv-01/log            # DNI and IBAN masked; add ?sense_mascara=1 for full values
+curl -N localhost:8010/events/conv-01            # SSE: tool_call, tool_result, tool_error, reset
+```
+
+| Variable | Default | Effect |
+|---|---|---|
+| `PORT`, `HOST` | `8010`, `127.0.0.1` | Where it listens. Bind outside loopback only on a private network (Tailscale, the MN5 node). |
+| `MCP_ADMIN_TOKEN` | unset | If set, `/admin` and `/events` need `Authorization: Bearer <token>` (`/events` also accepts `?token=`). If unset, they only answer requests from localhost. Keep it in `.env`. |
+| `MCP_SNAPSHOT` | the catalogue's snapshot | Snapshot folder, `snapshot-YYYY-MM-DD` or a date. `/health` reports its date and sha256. |
+| `MCP_RETRIEVER` | `hybrid` | `hybrid` uses BM25 and bge-m3 and falls back to BM25 with a warning if the embedder cannot load; `bm25` never loads it. |
+| `GENCAT_EMBED_DEVICE` | cuda → mps → cpu | Device for bge-m3. |
+| `GENCAT_EMBED_PATH` | `BAAI/bge-m3` | Local model folder for offline nodes. |
+| `GENCAT_EMBED_BACKEND` | `auto` | `auto` uses sentence-transformers if installed, plain transformers otherwise (same vectors). |
+
+The server needs `data/build/catalog.json`, `data/snapshot-2026-11-26/` with `manifest.json`, `8gmd-gz7i.json` and `9p3b-4s2k.json`, `data/curat/` and `data/fixtures/telefon/`. Add the two extra datasets to a snapshot with `uv run --locked python -m gencat.snapshot --date 2026-11-26 --dataset 8gmd-gz7i --dataset 9p3b-4s2k`. The first start writes `data/build/catalog-es.json` (Spanish fichas) from `mpt8-vn6c.json`; copy that file to machines without the full snapshot.
+
+On MN5, run it inside the vLLM container next to the model: `run python3 -m gencat.telefon_mcp --port 8010 &`. `mn5/sync.sh push` copies the files above. Run `run python3 mn5/telefon_deps.py` once to list the pure-Python packages that the container lacks, and install only those into `$WORK/pylib` with `--no-deps`.
+
 ## Layout
 
 | Path | What |
@@ -135,6 +169,9 @@ Run the real-client integration checks with `uv run --locked python -m unittest 
 | `gencat/catalog.py` | Repairs the flattened open-data text and rebuilds the tràmit → modalitat → step hierarchy. Each step is tagged `sollicitar`, `estat`, `aportar`, `recurs`… |
 | `data/cards.json` | Hand-written cards: cross-cutting Gencat services (status, appointment, idCAT, 012) and other administrations' tasks, used for clean handoffs |
 | `gencat/retrieve.py` | BM25 + dense embeddings combined with RRF (ranks merged by reciprocal position), plus synthetic citizen questions per tràmit when available |
+| `gencat/tramits.py` | Catalogue search and ficha lookup shared by `mcp_server` and `telefon_mcp` |
+| `gencat/telefon_mcp.py`, `telefon_dades.py`, `telefon_estat.py` | Phone MCP: tools and HTTP app; snapshot, validation, offices and slots; per-session state and log |
+| `data/curat/`, `data/fixtures/telefon/` | Hand-curated procedures (requirements, documents, form fields with `font_camp`) and benchmark fixtures |
 | `gencat/server.py`, `gencat/inspector.py` | Web chat API and architecture trace using the shared automatic router |
 | `gencat/engine.py` | Plans searches, tracks conversation context, selects from official evidence and validates the final answer before emitting text |
 | `gencat/synth.py`, `gencat/build_sft.py`, `gencat/train_lora.py` | Synthetic training data with labels set by our code, then LoRA fine-tuning of Salamandra (see `mn5/README.md`) |

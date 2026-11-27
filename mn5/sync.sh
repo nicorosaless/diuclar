@@ -9,7 +9,11 @@ cd "$(dirname "$0")/.."
 case "${1:-push}" in
   push)
     $RSH $MN5_USER@${MN5_HOST:-alogin1.bsc.es} "mkdir -p $WORK/repo/data/build $WORK/logs $WORK/pylib $WORK/out" 2>/dev/null
-    rsync -az -e "$RSH" --exclude .venv --exclude .git --exclude 'data/snapshot-*' --exclude 'data/build/emb-*' --exclude 'data/build/synth*.jsonl' \
+    # The phone MCP (gencat.telefon_mcp) needs the snapshot manifest, 8gmd and 9p3b and the bge-m3 cache.
+    rsync -az -e "$RSH" --exclude .venv --exclude .git \
+      --include 'data/snapshot-*/manifest.json' --include 'data/snapshot-*/8gmd-gz7i.json' \
+      --include 'data/snapshot-*/9p3b-4s2k.json' --exclude 'data/snapshot-*/*' \
+      --include 'data/build/emb-bge-m3-*' --exclude 'data/build/emb-*' --exclude 'data/build/synth*.jsonl' \
       ./ $MN5_USER@${MN5_HOST:-alogin1.bsc.es}:$WORK/repo/ ;;
   pull)
     rsync -az -e "$RSH" "$MN5_USER@${MN5_HOST:-alogin1.bsc.es}:$WORK/repo/data/build/synth*.jsonl" data/build/ 2>/dev/null || true
