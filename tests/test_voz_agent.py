@@ -70,6 +70,12 @@ class VoiceAgentTest(unittest.TestCase):
                             "quin import", mode="orquestador")  # no verifier: only the split is under test
         self.assertEqual(said, ["L'import és de 664,20 euros.", "El termini és el 3.5 de cada any.", "Res més."])
 
+    def test_numbered_list_items_are_sentences(self):  # the real model lists modalities (prova, 27/11)
+        _, said, _, _ = run([sse("Hi ha tres modalitats. Quina necessites?\n\n1. Demanar el títol per primera vegada\n"
+                                 "2. Renovar el títol\n3. Demanar un certificat")], "vull el títol", mode="orquestador")
+        self.assertEqual(said, ["Hi ha tres modalitats.", "Quina necessites?", "1. Demanar el títol per primera vegada",
+                                "2. Renovar el títol", "3. Demanar un certificat"])
+
     def test_tool_round_says_filler_then_answer(self):
         agent, said, llm, session = run(
             [sse(calls=[("buscar_tramit", {"consulta": "beca"})]), sse("He trobat la beca. Vols saber els requisits?")],
