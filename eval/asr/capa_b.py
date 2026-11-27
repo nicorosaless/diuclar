@@ -64,6 +64,8 @@ def spoken_to_compact(text):
             out.append(LETTER_WORDS[w])
         elif re.fullmatch(r"\d+[a-z]", w):
             out.append(w.upper())
+        elif len(w) == 1 and w.isalpha():  # the DNI letter said alone ("s", "n"); before, only by name ("essa")
+            out.append(w.upper())
     return "".join(out).upper()
 
 
@@ -238,7 +240,16 @@ def main():
     ap.add_argument("--models", default="3370h,3catparla,conformer")
     ap.add_argument("--caesar", type=int, default=150)
     ap.add_argument("--smoke", action="store_true")
+    ap.add_argument("--rescore", help="recompute entities and summary from a results.json (no GPU)")
     args = ap.parse_args()
+    if args.rescore:
+        rows = json.loads(pathlib.Path(args.rescore).read_text())
+        for r in rows:
+            r["entities"] = [{**e, "ok": entity_ok(e, r["hyp"])} for e in r["entities"]]
+        out = pathlib.Path(args.rescore).parent
+        (out / "results.json").write_text(json.dumps(rows, ensure_ascii=False, indent=0))
+        summarize(rows, out)
+        return
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     frases = [json.loads(l) for l in open(args.frases)]
@@ -286,8 +297,10 @@ def main():
         print(f"{name}: done", flush=True)
         del asr
     (out / "results.json").write_text(json.dumps(rows, ensure_ascii=False, indent=0))
+    summarize(rows, out)
 
-    # 3. summary
+
+def summarize(rows, out):
     summ = {}
     for r in rows:
         k = f"{r['model']}|{r['set']}|{r['cond']}"

@@ -236,3 +236,25 @@ Cada modelo hizo las 44 tareas de dev en dos subagentes de 22, con el mismo prom
 - **Ablación sobre salamandra-7b-fc:** el orquestador quita las 20 escrituras sin confirmar y los 27 errores de contexto; el verificador quita las 13 afirmaciones de elegibilidad y baja las cifras sin respaldo; el LoRA aporta +35 puntos y generaliza a un trámite que no vio (transfer: 20 % → 60 %).
 - **Latencia:** el ganador da la primera frase a 674 ms (p50) frente a 3,7 s de mistral-small-3.2 en la misma corrida (24 conversaciones a la vez en el nodo).
 - **Pendiente:** los frontera en test (en curso) y la capa B (ASR).
+
+
+## Capa B: ASR en canal telefónico (Colab T4, 27/11; fuera de las GPU-h de MN5)
+
+Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/results/asr/` (fuera de git).
+
+- **Audio:** 135 frases de llamada con DNI, teléfono, código postal, fecha, nombre y municipio, sacadas de las personas de `train` y sintetizadas con Matxa-TTS v2 (8 voces LaFresCat de 4 dialectos). No hay contaminación posible. Más 150 frases de CAESAR-TV3 test (catalán y castellano mezclados), que los Whisper pudieron ver en 3Cat: cota optimista.
+- **Canales:** 16 kHz limpio frente a teléfono (8 kHz, banda 300–3400 Hz, 15 dB de SNR y μ-law de 8 bits).
+
+| Modelo | WER frases 16 kHz | WER frases teléfono | WER CAESAR 16 kHz | WER CAESAR teléfono | Entidades teléfono | p50 por frase (T4) |
+|---|---:|---:|---:|---:|---:|---:|
+| **BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h** | 10,2 % | 14,3 % | 21,6 % | 27,4 % | 71,9 % | 560 ms |
+| projecte-aina/faster-whisper-large-v3-ca-3catparla | 12,7 % | 18,5 % | 31,5 % | 35,5 % | 73,3 % | 554 ms |
+
+**Entidades a 8 kHz con el 3370h:** teléfono 24/24, fecha 15/15, código postal 23/24, municipio 21/24, nombre 8/24 (15/24 a 16 kHz), DNI exacto 6/24 (cifras bien en 13/24).
+
+- **Decisión:** el ASR del teléfono es `faster-whisper-large-v3-ca-punctuated-3370h`. Gana en WER y sobre todo en la mezcla catalán-castellano.
+- **Para el agente:**
+  - El DNI y los apellidos poco comunes no se pueden fiar al ASR. Hay que leerlos en voz alta y pedir confirmación, que el prompt ya pide antes de presentar.
+  - La letra del DNI se deriva del número (mod 23) y `validar_formulari` detecta la que no cuadra.
+  - Para los apellidos, conviene pedir que los deletreen.
+- **No medido:** `stt_ca-es_conformer_transducer_large`, porque NeMo se colgó al importarlo en Colab. La latencia en H100 o L4 queda para la capa C.
