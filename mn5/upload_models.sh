@@ -3,6 +3,7 @@
 # Usage: mn5/upload_models.sh org/repo [org/repo ...]
 #   default repos: salamandra-2b-instruct and salamandra-7b-instruct-2606
 # Skips duplicate formats (original/, consolidated*.safetensors, onnx/, and .bin when safetensors exist). Gated repos use the local Hugging Face login (hf auth login); the token is never printed.
+# UPLOAD_ONLY="a b" uploads just those paths (e.g. Mistral's consolidated.safetensors, which vLLM needs for Mistral-Small-3.2).
 # Resumes partial files (.part) with HTTP Range and retries each file 5 times; rerun the script to finish anything that still failed.
 # MN5_SSH is the SSH destination (default: the "marenostrum-transfer" alias in ~/.ssh/config).
 # Run it detached so it survives the shell that launched it, for example:
@@ -26,7 +27,8 @@ for repo in "$@"; do
 fs = [f for f in json.load(sys.stdin) if f["type"] == "file"]
 st = any(f["path"].endswith(".safetensors") for f in fs)  # keep .bin weights only when there is no safetensors copy
 skip = (".pth", ".gguf", ".md", ".gitattributes", ".jpg", ".png", ".onnx", ".onnx_data") + ((".bin",) if st else ())
-[print(f["path"], f.get("size", 0)) for f in fs if not f["path"].endswith(skip) and not f["path"].startswith(("original/", "consolidated", "onnx/", "imgs/"))]') \
+only = [x for x in sys.argv[1:] if x]  # UPLOAD_ONLY: exact paths, bypassing the skip rules
+[print(f["path"], f.get("size", 0)) for f in fs if ((f["path"] in only) if only else (not f["path"].endswith(skip) and not f["path"].startswith(("original/", "consolidated", "onnx/", "imgs/"))))]' ${UPLOAD_ONLY:-}) \
     || { echo "FAIL $repo: no access (gated?)" >&2; failed=1; continue; }
   $SSH "mkdir -p $DEST/$name" </dev/null 2>/dev/null
   while read -r path size; do
