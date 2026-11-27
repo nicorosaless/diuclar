@@ -48,7 +48,7 @@ def main(argv=None):
             if s["escriptures_sense_confirmar"] or s["afirmacions_elegibilitat"]:
                 dropped["unsafe"] += 1
                 continue
-            key = (rec["task_id"], rec.get("run", 0))
+            key = (rec.get("model"), rec["task_id"], rec.get("run", 0))  # several teachers can share a task
             if key not in seen:
                 seen.add(key)
                 messages = [dict(m) for m in rec["messages"]]
