@@ -37,6 +37,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49466881 | **Test**, k=1: alia-40b-fc en verificador | 3 | 00:08:53 | 0,44 | 19,03 |
 | 27/11 | 49467922 | Simulador para los frontera en test; MN5 lo reencoló y vLLM no pudo abrir el puerto 8000 (nodo compartido). Cancelado | 1 | 00:10:06 | 0,17 | 19,20 |
 | 27/11 | 49468648 | Simulador para los frontera en test (puertos libres por job); 152 conversaciones | 1 | 00:25:10 | 0,42 | 19,62 |
+| 27/11 | 49473485 | Smoke de la capa C: salamandra-7b-fc-lora2 + verificador por voz, 2 tareas × ASR `ca` y `auto`. Mostró que hacía falta ITN | 2 | 00:08:00 | 0,27 | 19,89 |
 
 ## Resultados
 
@@ -279,3 +280,18 @@ Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/re
   - La letra del DNI se deriva del número (mod 23) y `validar_formulari` detecta la que no cuadra.
   - Para los apellidos, conviene pedir que los deletreen.
 - **No medido:** `stt_ca-es_conformer_transducer_large`, porque NeMo se colgó al importarlo en Colab. La latencia en H100 o L4 queda para la capa C.
+
+
+## Capa C: texto frente a voz (job 49473718)
+
+**Pregunta:** ¿cuánto pierde el ganador (salamandra-7b-fc + LoRA v2 + verificador) cuando oye al ciudadano por teléfono en vez de leerlo?
+
+**Montaje:** las 76 tareas de test + transfer, k=1, con el mismo simulador, MCP y scorer que la capa A. Cada turno del ciudadano pasa por `eval/bench/voz_channel.py`: normalizador → Matxa (una de 15 voces por tarea; `elia` queda para el agente) → canal de la capa B (8 kHz, 300–3400 Hz, 15 dB, μ-law) → Whisper 3370h (fp16, transformers) → ITN (`gencat/voz/itn.py`). El scorer juzga las palabras reales del ciudadano; el agente y su verificador solo ven lo oído. El ciudadano lee al agente como texto.
+
+**Regla de decisión (fijada antes de ver los resultados):**
+- Pérdida por voz = pass^1 por voz − media de las 4 ejecuciones de texto, pareada por tarea, con IC del 95 % por bootstrap.
+- Pérdida < 5 puntos: la voz sirve tal cual. Entre 5 y 15: se mira qué tipo de error domina (cifras, DNI, idioma) y se ataca eso antes del hack. Más de 15: el ASR o el ITN son el cuello de botella del sistema.
+- Idioma del ASR: `ca` forzado frente a `auto`. Se queda el de mayor pass^1 por voz; con menos de 5 puntos de diferencia se queda `ca`, que es lo medido en la capa B. Las tareas en castellano se miran aparte: en el smoke, el 3370h pasaba el castellano a medio catalán incluso con `auto`.
+
+**Limitaciones conocidas:** Matxa lee el castellano con fonética catalana (más difícil para el ASR que una persona). El ciudadano nunca oye mal al agente. Es k=1.
+
