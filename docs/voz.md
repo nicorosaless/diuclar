@@ -61,7 +61,7 @@ El servidor solo escucha en `127.0.0.1`.
 
 ## Capa C (27/11)
 
-Detalle en [cifras.md](cifras.md#capa-c-texto-frente-a-voz-job-49473718). Por voz, el ganador pasa del 66,4 % al 44,7 % (−21,7 puntos). La lectura no pierde nada (−2,1); la gestión pierde 39 puntos porque el DNI llega bien solo 11 de 106 veces y el código postal 18 de 30. ASR en `ca` (empata con `auto`, también en castellano). Entre Whisper y el agente va `gencat/voz/itn.py`, que devuelve los números a cifras: sin él no se completaba ninguna solicitud.
+Detalle en [cifras.md](cifras.md#capa-c-texto-frente-a-voz-job-49473718). Por voz, el ganador pasa del 66,4 % al 44,7 % (−21,7 puntos). La lectura no pierde nada (−2,1); la gestión pierde 39 puntos porque el DNI llega bien solo 11 de 106 veces y el código postal 18 de 30. ASR en `ca` (empata con `auto`, también en castellano). Entre Whisper y el agente va `gencat/voz/itn.py`, que devuelve los números a cifras: sin él, la solicitud del smoke se atascaba hasta `max_torns`.
 
 ## Pendiente
 
