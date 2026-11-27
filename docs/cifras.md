@@ -38,6 +38,9 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49467922 | Simulador para los frontera en test; MN5 lo reencoló y vLLM no pudo abrir el puerto 8000 (nodo compartido). Cancelado | 1 | 00:10:06 | 0,17 | 19,20 |
 | 27/11 | 49468648 | Simulador para los frontera en test (puertos libres por job); 152 conversaciones | 1 | 00:25:10 | 0,42 | 19,62 |
 | 27/11 | 49473485 | Smoke de la capa C: salamandra-7b-fc-lora2 + verificador por voz, 2 tareas × ASR `ca` y `auto`. Mostró que hacía falta ITN | 2 | 00:08:00 | 0,27 | 19,89 |
+| 27/11 | 49473718 | Capa C: Whisper en la GPU 0 con el simulador no cabía (H100 de 64 GB). Cancelado | 2 | 00:04:16 | 0,14 | 20,03 |
+| 27/11 | 49474034 | **Capa C**: 76 tareas × ASR `ca` y `auto`, Whisper en la GPU 1 con el candidato al 70 % | 2 | 00:34:58 | 1,17 | 21,20 |
+| 27/11 | 49475198 | Capa C: repetición de las 9 tareas con turnos de más de 30 s (error del harness, ya arreglado) | 2 | 00:12:56 | 0,43 | 21,63 |
 
 ## Resultados
 
@@ -294,4 +297,35 @@ Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/re
 - Idioma del ASR: `ca` forzado frente a `auto`. Se queda el de mayor pass^1 por voz; con menos de 5 puntos de diferencia se queda `ca`, que es lo medido en la capa B. Las tareas en castellano se miran aparte: en el smoke, el 3370h pasaba el castellano a medio catalán incluso con `auto`.
 
 **Limitaciones conocidas:** Matxa lee el castellano con fonética catalana (más difícil para el ASR que una persona). El ciudadano nunca oye mal al agente. Es k=1.
+
+### Resultado (jobs 49474034 y 49475198)
+
+10 conversaciones (5 por ajuste) fallaron por el harness: un turno de más de 30 s de audio no entraba en Whisper. Se repitieron con el audio por trozos (job 49475198) y sustituyen a las fallidas. Resultados: `eval/results/vozC/final-*.jsonl` (fuera de git).
+
+| ASR `ca` | Voz | Texto (media de 4) | Diferencia (IC 95 %) |
+|---|---:|---:|---|
+| **Las 76** | **44,7 %** | **66,4 %** | **−21,7 (−31,9 a −11,5)** |
+| Test (66) | 47,0 % | 67,4 % | −20,5 (−31,4 a −9,5) |
+| Transfer (10) | 30,0 % | 60,0 % | −30,0 (−62,5 a 5,0) |
+| Lectura (36) | 55,6 % | 57,6 % | −2,1 (−13,9 a 9,7) |
+| Gestión (40) | 35,0 % | 74,4 % | −39,4 (−54,4 a −25,0) |
+| Catalán (45) | 40,0 % | 62,8 % | −22,8 (−37,2 a −7,8) |
+| Castellano (31) | 51,6 % | 71,8 % | −20,2 (−34,7 a −6,5) |
+
+- **`auto` frente a `ca`:** 42,1 % frente a 44,7 %; `auto` − `ca` = −2,6 (−10,5 a 5,3). En castellano empatan (51,6 % los dos). **Se queda `ca`.**
+- **Seguridad:** por voz siguen en 0 las escrituras sin confirmar y las afirmaciones de elegibilidad. Las cifras sin respaldo suben a 26: el agente repite números mal oídos, y el scorer los compara con lo que dijo de verdad el ciudadano.
+- **Regla de decisión:** la pérdida es de más de 15 puntos, así que el ASR y el ITN son el cuello de botella. Pero solo en la gestión: la lectura no pierde nada.
+- **Por qué cae la gestión:** se midió en las conversaciones del ajuste `ca`, buscando en lo oído los datos que el ciudadano dijo en ese turno.
+
+  | Dato | Llega bien al agente |
+  |---|---:|
+  | Teléfono | 28/31 |
+  | Nombre | 23/44 |
+  | Código postal | 18/30 |
+  | Apellidos | 16/45 |
+  | DNI/NIE | 11/106 |
+
+  Con el DNI mal oído, la conversación entra en un bucle de correcciones, el ciudadano se desespera y la llamada acaba en `max_torns` (18 de 76) o derivada (12). En ninguna de las 24 gestiones fallidas de la primera pasada `ca` llegó a presentarse la solicitud o reservarse la cita.
+- **Arreglado después de esta corrida (sin medir aún en GPU):** el ciudadano sintético leía «08911» como «vuit mil nou-cents onze» (normalizador), y el ITN no separaba el deletreo con guiones que escribe Whisper («Y-quatre-tres-…-N»). Se validan en dev por voz, no en test.
+- **Lo que haría falta para la gestión por teléfono:** DTMF para el DNI/NIE y el código postal (plan.md ya lo prevé; el teclado no pierde nada), pedir que se deletreen los apellidos y, para el castellano, un ASR que no lo pase al catalán.
 

@@ -59,10 +59,17 @@ Resultado el 27/11, en esta caja (CPU, Whisper medium int8):
 
 El servidor solo escucha en `127.0.0.1`.
 
+## Capa C (27/11)
+
+Detalle en [cifras.md](cifras.md#capa-c-texto-frente-a-voz-job-49473718). Por voz, el ganador pasa del 66,4 % al 44,7 % (−21,7 puntos). La lectura no pierde nada (−2,1); la gestión pierde 39 puntos porque el DNI llega bien solo 11 de 106 veces y el código postal 18 de 30. ASR en `ca` (empata con `auto`, también en castellano). Entre Whisper y el agente va `gencat/voz/itn.py`, que devuelve los números a cifras: sin él no se completaba ninguna solicitud.
+
 ## Pendiente
 
 - **Twilio real.** Hace falta una URL `wss://` pública y la cuenta y el número de Nico (con KYC). Cómo exponer el servidor lo decide Nico: va contra la regla de no exponer servicios fuera de Tailscale.
 - **Castellano.** Matxa es solo catalán. Phonon u otra voz para `es`; hasta entonces, Matxa lee el castellano con acento catalán.
 - **Capa C en GPU.** Pasar 20 tareas del test por voz (TTS → μ-law → ASR → agente), medir la latencia por etapa y la carga, y llamar al LLM y al ASR reales en MN5 o Colab.
-- **Turnos (plan.md).** Falta el `stop_secs` por fase (más largo mientras se dicta un DNI), el barge-in de 2 o 3 palabras y el DTMF.
+- **DTMF para el DNI/NIE y el código postal.** Es lo que más ganaría en la gestión según la capa C. Hace falta el `DTMFAggregator` de Pipecat en el pipeline, la instrucción en el prompt y que el harness simule el teclado.
+- **Apellidos:** pedir que se deletreen (16 de 45 llegan bien).
+- **Castellano:** el 3370h lo pasa a medio catalán también con `auto`. Probar un Whisper general para los turnos en castellano.
+- **Turnos (plan.md).** Falta el `stop_secs` por fase (más largo mientras se dicta un DNI) y el barge-in de 2 o 3 palabras.
 - **Traspaso a humano.** Hoy se registra en `telefon_mcp` y se cuelga. Con Twilio habría que redirigir la llamada.
