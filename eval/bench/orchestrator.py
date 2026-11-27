@@ -16,8 +16,9 @@ CONTRACT_PHASES = {"buscar_tramit": "descobrir", "ver_tramit": "descobrir", "ofi
                    "disponibilitat_cita": "cita", "reservar_cita": "cita", "estat_expedient": "seguiment",
                    "derivar_a_huma": "sempre"}
 KEYWORDS = {"cita": r"\b(cita|hora|oficina|presencial|anar-hi|ir alli|reservar|apuntar-me)\b",
-            "seguiment": r"\b(expedient|expediente|numero de registre|numero de registro|com va|como va|estat|estado|"
-                         r"ja m.han|ya me han|resposta|respuesta|resolucio|resolucion)\b",
+            "seguiment": r"\b[a-z]{2,4}-\d{4}-\d{6}\b|\b(expedient|expediente|numero de registre|numero de registro|"
+                         r"com va|como va|com esta|como esta|estat|estado|en quin punt|situacio|situacion|"
+                         r"ja m.han|ya me han|resposta|respuesta|resolucio|resolucion|requeriment|requerimiento)\b",
             "formulari": r"\b(demanar-la|demanarla|sollicitar|solicitar|presentar|tramitar|fer la sollicitud|"
                          r"hacer la solicitud|pedirla|vull demanar|quiero pedir)\b"}
 BLOCKED = ("BLOCAT_ORQUESTRADOR: abans d'aquesta escriptura has de resumir les dades i preguntar explícitament "

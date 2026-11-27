@@ -253,3 +253,16 @@ class StatsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OrchestratorPhaseTests(unittest.TestCase):
+    def test_follow_up_phase_opens_on_a_registration_number(self):
+        from types import SimpleNamespace as NS
+        from eval.bench.orchestrator import Orchestrator
+        listing = NS(tools=[NS(name=n, meta={}, annotations=None) for n in ("buscar_tramit", "estat_expedient", "reservar_cita")])
+        tools = [{"function": {"name": t.name}} for t in listing.tools]
+        o = Orchestrator("orquestador", listing, tools)
+        self.assertEqual([t["function"]["name"] for t in o.tools()], ["buscar_tramit"])
+        o.on_citizen("Voldria saber com està. El número és FN-2026-000051.")  # local run: estat_expedient was hidden
+        self.assertIn("estat_expedient", [t["function"]["name"] for t in o.tools()])
+        self.assertNotIn("reservar_cita", [t["function"]["name"] for t in o.tools()])
