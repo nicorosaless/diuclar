@@ -20,7 +20,7 @@ FIELDS = {
     "dni": r"\b(dni|nie|document d.identitat|document nacional)\b",
     "cp": r"\bcodi postal\b",
     "iban": r"\b(iban|compte bancari|numero de compte)\b",
-    "tel": r"\b(telefon|mobil)\b",
+    "tel": r"\btelefon\b|(?<!idcat )\bmobil\b",  # not "l'idCAT Mòbil" (Nico's test call, 27/11)
 }
 ASKING = r"\?|\b(necessit\w*|digue\w*|diga\w*|em pots dir|em podeu dir|pots dir|indica\w*|quin es|quina es|demano)\b"
 OFFER_ONCE = ("Quan et demani el DNI, el telèfon, el codi postal o l'IBAN, els pots teclejar al teclat i acabar amb "

@@ -20,6 +20,10 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(got, [("dni", "41236879#"), ("cp", "08911#")])
         self.assertNotIn("41236879", rest)
 
+    def test_idcat_mobil_is_not_a_phone(self):  # a real test call: the keypad line came out of nowhere
+        self.assertIsNone(offer("Per internet, necessites un certificat digital o l'idCAT Mòbil. Quines dades necessites?"))
+        self.assertEqual(offer("Em pots dir el teu mòbil?")[0], "tel")
+
     def test_not_a_request(self):
         self.assertIsNone(offer("Et resumeixo: DNI 12345678Z, codi postal 08001. Ho confirmes?"))
         self.assertIsNone(offer("El DNI ha de ser vigent."))

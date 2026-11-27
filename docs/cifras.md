@@ -42,9 +42,9 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49474034 | **Capa C**: 76 tareas × ASR `ca` y `auto`, Whisper en la GPU 1 con el candidato al 70 % | 2 | 00:34:58 | 1,17 | 21,20 |
 | 27/11 | 49475198 | Capa C: repetición de las 9 tareas con turnos de más de 30 s (error del harness, ya arreglado) | 2 | 00:12:56 | 0,43 | 21,63 |
 | 27/11 | 49477795 | Capa C en dev, ASR `ca`: sin teclado (44) y con el primer teclado; cancelado al ver que casi no se ofrecía | 2 | 00:21:00 | 0,70 | 22,33 |
-| 27/11 | 49477927 | `prova`: el agente y Whisper en una GPU para la página de prueba (`acc_training`, hasta 1:30) | 1 | en curso | — | — |
 | 27/11 | 49478570 | Capa C en dev con teclado (oferta una vez por llamada) | 2 | 00:11:23 | 0,38 | 22,71 |
 | 27/11 | 49479018 | Capa C en dev, k=2: sin teclado y con el segundo teclado (con teléfono) | 2 | 00:35:08 | 1,17 | 23,88 |
+| 27/11 | 49477927 | `prova`: el agente y Whisper en una GPU para la página de prueba (`acc_training`; agotó la 1:30) | 1 | 01:30:20 | 1,51 | 25,39 |
 
 ## Resultados
 
@@ -368,3 +368,5 @@ Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/re
 
 - **Pasa la regla:** la gestión mejora y la lectura no baja. **El teclado se queda** (DNI/NIE, teléfono, código postal e IBAN).
 - **Cautelas:** el IC cruza el cero, y la gestión por voz sigue 25 puntos por debajo del texto. También bajan las llamadas que acaban en `max_torns` (de 17 a 13) y las derivadas (de 16 a 13).
+- **Error encontrado después, en una llamada de prueba de Nico:** la oferta también saltaba con «l'idCAT Mòbil», que no es una petición de teléfono. Eso pasa en muchas respuestas de lectura, así que parte de las 61 ofertas de este job fueron falsas, y el efecto medido incluye ese ruido. Ya está corregido; no se ha vuelto a medir.
+
