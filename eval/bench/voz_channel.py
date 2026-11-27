@@ -42,7 +42,9 @@ class PhoneLine:
 
     def _transcribe(self, audio16):
         kw = {"task": "transcribe", **({"language": self.language} if self.language else {})}
-        out = self.asr({"raw": audio16, "sampling_rate": 16000}, generate_kwargs=kw)
+        # over 30 s, transformers only transcribes in long-form mode, which needs timestamps (job 49474034)
+        long = len(audio16) > 30 * 16000
+        out = self.asr({"raw": audio16, "sampling_rate": 16000}, generate_kwargs=kw, return_timestamps=long)
         return (out.get("text") or "").strip()
 
     async def hear(self, text, task, turn):
