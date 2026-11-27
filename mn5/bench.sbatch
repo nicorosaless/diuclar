@@ -38,7 +38,7 @@ stop_server() {
 
 # Simulated citizen: NVIDIA's official FP8 checkpoint of the same Nemotron-Super-49B v1 that is installed in
 # /apps (bf16, 93 GB, would not fit one H100; vLLM's online --quantization fp8 loads bf16 first).
-SIM_PATH=${SIM_PATH:-$WORK/models/Llama-3_3-Nemotron-Super-49B-v1-FP8}
+SIM_PATH=${SIM_PATH:-/gpfs/projects/$MN5_ACCOUNT/$USER/models/Llama-3_3-Nemotron-Super-49B-v1-FP8}
 if [ "${SIM:-1}" = 1 ]; then
   [ -f $SIM_PATH/config.json ] || { echo "FAIL simulator weights missing at $SIM_PATH"; exit 1; }
   # The FP8 repo's auto_map points at the bf16 repo's code ("nvidia/...-v1--configuration_decilm"), which offline
@@ -68,7 +68,8 @@ for name in "$@"; do
   if [ $((first + gpus)) -gt "$ngpu" ]; then echo "SKIP $name: needs $gpus GPUs, job has $((ngpu - first)) free"; status=1; continue; fi
   devs=$(seq -s, $first $((first + gpus - 1)))
   echo "$(date +%T) START $name on GPU $devs"
-  CUDA_VISIBLE_DEVICES=$devs run vllm serve $WORK/$path --served-model-name $name --port 8001 \
+  case $path in /*) ;; *) path=$WORK/$path ;; esac
+  CUDA_VISIBLE_DEVICES=$devs run vllm serve $path --served-model-name $name --port 8001 \
     --tensor-parallel-size $gpus --max-model-len $maxlen --gpu-memory-utilization 0.90 --enable-prefix-caching \
     $( [ "$parser" = - ] || echo --enable-auto-tool-choice --tool-call-parser $parser ) $extra \
     > $LOGS/bench-$SLURM_JOB_ID-$name.log 2>&1 &

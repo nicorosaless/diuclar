@@ -119,7 +119,7 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
   - `--tensor-parallel-size`;
   - el job termina cuando acaba el runner.
 - **Colas:** `acc_debug` (≤2 h) para casi todo. `acc_training` solo para el LoRA y para lo que pase de 2 h, siempre con `--time` ajustado.
-- **Pesos:** `mn5/upload_models.sh` con `Authorization: Bearer` y una lista de repos. Hay espacio de sobra (scratch al 26 %; nuestro directorio ocupa 116 GB). El núcleo ronda los 250 GB.
+- **Pesos:** `mn5/upload_models.sh` con `Authorization: Bearer` y una lista de repos. **El espacio no sobra.** La cuota de scratch del grupo `$MN5_ACCOUNT` (250 GB, compartida con otros usuarios) se llenó el 27/11 de madrugada y cortó la subida. Los pesos grandes van a `gpfs_projects` (`/gpfs/projects/$MN5_ACCOUNT/$USER/models`, 250 GB de cuota) y en scratch quedan salamandra-fc, Qwen3.5-4B, bge-m3 y los modelos de Àlex. Margen: unos 11 GB en projects y unos 13 GB bajo la cuota blanda de scratch; los secundarios no caben sin borrar algo. `bsc_quota` antes de cada subida.
 - **ASR (capa B):** `faster-whisper`, `ctranslate2` y `nemo` no están en el contenedor. Se mide en Colab, fuera de las 40 GPU-h.
 
 ### El código
