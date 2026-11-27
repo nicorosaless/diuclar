@@ -165,6 +165,22 @@ python -m eval.bench.stats scores.jsonl --baseline salamandra-7b-fc
 - **Al llegar a 32:** solo se lanza el test. Nada de dev ni de secundarios.
 - **Supuesto:** el TTS de Nico no sale de estas 40. Si sale, se quitan primero los secundarios y luego el LoRA.
 
+## Estado al 27/11 (tarde)
+
+Todo lo anterior a la voz está hecho y medido en dev; las cifras y cada job están en [cifras.md](cifras.md). Gastadas 14,69 de 40 GPU-h.
+
+- **Harness:** `telefon_mcp` (9 herramientas, estado, `/admin`, SSE), runner, scorer, estadística, orquestador y verificador, línea base del motor, CLI de frontera, LoRA de varios turnos. 60+ tests.
+- **Simulador:** Nemotron-Super-49B v1 FP8 en una GPU, aceptado tras tres pilotos.
+- **Tareas:** dev 44 (en claro), test 66 y transfer 10 (sellados con `age`), train 180 (solo para el LoRA).
+- **Resultado de dev (k=1):** salamandra-7b-fc + LoRA v2 con verificador 68,2 %, mistral-small-3.2 65,9 %, qwen3.5-4b 61,4 %, salamandra-7b-fc 36,4 %; frontera 68–73 %. El LoRA v2 da la primera frase en ~0,5 s frente a ~1,9 s de mistral-small.
+- **Modelos medidos:** el núcleo completo (salamandra-7b-fc, alia-40b-fc, qwen3.5-4b/9b/35b-a3b, mistral-small-3.2), las 4 líneas base del motor y los 2 frontera. Secundarios: no (sin cuota de disco; ver abajo).
+
+### Lo que queda antes del pitch
+
+1. **Abrir el test una vez** (66 + 10 de transfer, k=4) cuando el contrato esté congelado. Propuesta: salamandra-7b-fc y LoRA v2 en los 3 modos (ablación completa), mistral-small-3.2 y qwen3.5-4b en su mejor modo, frontera con k=1 y las líneas base del motor en lectura. **≈ 6 GPU-h.**
+2. **Capa B (ASR a 8 kHz)** en Colab y **capa C** (voz extremo a extremo) cuando exista el pipeline de Pipecat.
+3. **Cuotas:** gpfs_projects al ~240 GB de 250; scratch del grupo a ~237 de 250. Los secundarios no caben sin borrar algo (p. ej. alia-40b-fc, 76 GB).
+
 ## Calendario
 
 | Fecha | Qué |
