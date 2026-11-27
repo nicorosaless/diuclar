@@ -33,6 +33,14 @@ class ItnTests(unittest.TestCase):
     def test_mostly_single_digits(self):
         self.check("El meu NIF és el sis tres cinc sis sis set tres setze.", "El meu NIF és el 635667316.")
 
+    def test_hyphen_joined_spelling(self):  # layer C, test-g-12: the agent read this back to the citizen as is
+        self.check("En comptes d'això és Y-quatre-tres-tres-u-tres-cinc-vuit-N.", "En comptes d'això és Y4331358N.")
+        self.check("Vint-i-set anys.", "27 anys.")  # a compound number keeps its hyphens
+
+    def test_conjunction_after_dni_is_not_its_letter(self):
+        self.check("El DNI u dos tres quatre cinc sis set vuit i el telèfon.", "El DNI 12345678 i el telèfon.")
+        self.check("El DNI u dos tres quatre cinc sis set vuit y el teléfono.", "El DNI 12345678 y el teléfono.")
+
     def test_words_that_are_not_numbers(self):
         for text in ("Un moment, si us plau.", "Tinc un cotxe nou.", "Quiero una cita.", "Set de dies? No ho sé.",
                      "Deu ser això."):

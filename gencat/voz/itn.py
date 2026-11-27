@@ -41,6 +41,8 @@ LETTERS = {"a": "A", "be": "B", "ce": "C", "de": "D", "e": "E", "efa": "F", "efe
            "te": "T", "ve": "V", "uve": "V", "ics": "X", "equis": "X", "zeta": "Z", "ceta": "Z", "i grega": "Y",
            "i griega": "Y"}
 NIE_PREFIX = {"ics": "X", "equis": "X", "i grega": "Y", "i griega": "Y", "zeta": "Z", "ceta": "Z"}
+NIE_PREFIX.update({c: c.upper() for c in "xyz"})  # the ASR may write the letter itself ("Y-quatre-…")
+LETTERS.update({c: c.upper() for c in "abcdefghijklmnopqrstuvwxyz" if c not in LETTERS})
 TOKEN = re.compile(r"[\wÀ-ÿ·'-]+|[^\w\s]|\s+", re.U)
 
 
@@ -114,9 +116,17 @@ def _compose(words):
     return out
 
 
+def _unhyphen(m):
+    """Whisper writes spelled identifiers hyphen-joined ("Y-quatre-tres-tres-u-…-N"): split them back into words."""
+    parts = m.group(0).split("-")
+    known = sum(1 for x in parts if _value(x) is not None or x.lower() in LETTERS or len(x) == 1)
+    return " ".join(parts) if known == len(parts) and len(parts) >= 4 else m.group(0)
+
+
 def to_digits(text):
     """Rewrite number words as digits. Deterministic, < 1 ms per turn."""
-    toks = TOKEN.findall(text or "")
+    text = re.sub(r"[\wÀ-ÿ·']+(?:-[\wÀ-ÿ·']+){3,}", _unhyphen, text or "")
+    toks = TOKEN.findall(text)
     out, i = [], 0
     while i < len(toks):
         if not _is_num(toks[i]) or toks[i].lower() in ("y", "i"):
@@ -146,7 +156,8 @@ def to_digits(text):
         piece = " ".join(nums)
         # NIE prefix: "ics" / "i grega" / "zeta" just before a 7-digit run
         back = [t for t in out[-3:] if not t.isspace()]
-        prefix = len(piece) == 7 and piece.isdigit() and bool(back) and back[-1].lower() in NIE_PREFIX
+        prefix = (len(piece) == 7 and piece.isdigit() and bool(back) and back[-1].lower() in NIE_PREFIX
+                  and (len(back[-1]) > 1 or back[-1].isupper()))
         # DNI/NIE letter: a letter name right after 8 digits (DNI) or after prefix + 7 digits (NIE); a phone has 9
         k = end
         while k < len(toks) and toks[k].isspace():
@@ -155,7 +166,7 @@ def to_digits(text):
             two = (toks[k] + " " + toks[k + 2]).lower() if k + 2 < len(toks) else ""
             if two in LETTERS:
                 piece, end = piece + LETTERS[two], k + 3
-            elif toks[k].lower() in LETTERS:
+            elif toks[k].lower() in LETTERS and (len(toks[k]) > 1 or toks[k].isupper()):  # "i", "y", "o": and/or
                 piece, end = piece + LETTERS[toks[k].lower()], k + 1
         if prefix:
             while out and out[-1].isspace():
