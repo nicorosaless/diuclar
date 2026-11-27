@@ -13,6 +13,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49451092 | Piloto 3 (15 conversaciones con qwen3.5-9b, simulador corregido; compilación ya en caché) | 2 | 00:04:01 | 0,13 | 1,90 |
 | 27/11 | 49451157 | Pasada 1 de dev: salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador (44 tareas cada uno); cancelado durante las líneas base del motor, que esperaban búsquedas web sin internet | 2 | 00:30:32 | 1,02 | 2,92 |
 | 27/11 | 49451735 | Pasada 2 de dev: prompt nuevo; salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador, y las 4 líneas base del motor (24 tareas de lectura) | 2 | 00:38:28 | 1,28 | 4,20 |
+| 27/11 | 49454479 | Pasada 3 de dev: mistral-small-3.2 no arranca (formato HF sin procesador de imágenes); salamandra-7b-fc con el reintento de contexto | 2 | 00:08:06 | 0,27 | 4,47 |
 
 ## Resultados
 
@@ -76,3 +77,9 @@ Puntuado con el scorer corregido (solo cuentan las escrituras ejecutadas; un «s
 - **El prompt nuevo sube a los Qwen** (qwen3.5-4b de 18 a 22) y no a salamandra-7b-fc (de 15 a 14).
 - **El orquestador** sigue en 0 escrituras sin confirmar. Las 3 conversaciones sin contexto de salamandra con orquestador fallaban por 1 token; el reintento que compacta más está hecho para la pasada siguiente.
 - **qwen3.5-4b en modo prompt** tiene 5 escrituras sin confirmar: el argumento para el orquestador.
+
+
+### Pasada 3 de dev (job 49454479, solo salamandra-7b-fc)
+
+- **Reintento de contexto:** con el orquestador, 0 conversaciones sin contexto (antes 3); hizo falta en 2 turnos. pass^1: prompt 38,6 %, orquestador 36,4 %.
+- **Fallo del harness encontrado:** 5 conversaciones murieron con HTTP 400 «Unterminated string». El modelo cortaba los argumentos de una tool call (300 tokens de salida no bastan para los 14 campos de la RGC) y vLLM rechazaba el historial. Arreglado: 512 tokens y «{}» en el historial; la llamada sigue contando como inválida. **Las pasadas 1 a 3 llevan este fallo:** la tabla buena de dev es la de la pasada 4.
