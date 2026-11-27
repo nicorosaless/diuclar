@@ -77,6 +77,19 @@ async def stream_chat(client, url, body):
             {"t0": t0, "ttft": ttft, "first_sentence": first_sentence, "end": time.monotonic(), "usage": usage})
 
 
+def error_code(text):
+    """telefon_mcp errors are JSON ({"error": CODE, "missatge": ...}); older servers used "CODE: message"."""
+    try:
+        err = json.loads(text)
+        if isinstance(err, dict) and err.get("error"):
+            # argument validation (pydantic) is the model's mistake, not the citizen's data
+            return "ARGS_INVALIDS" if err.get("missatge", "").startswith("Els arguments no són vàlids") else err["error"]
+    except ValueError:
+        pass
+    m = re.match(r"(?:Error executing tool \w+: )?([A-Z_]{4,}):", text)
+    return m.group(1) if m else ("ARGS_INVALIDS" if "validation error" in text.lower() else "ERROR")
+
+
 async def call_tool(session, names, call):
     """Execute one model tool call through MCP. Never raises: errors go back to the model as text."""
     name, raw = call["function"]["name"], call["function"]["arguments"]
@@ -95,8 +108,7 @@ async def call_tool(session, names, call):
     result = await session.call_tool(name, args)
     text = prompts.tool_result_text(result)
     if result.isError:
-        m = re.match(r"(?:Error executing tool \w+: )?([A-Z_]{4,}):", text)
-        entry["error_code"] = m.group(1) if m else ("ARGS_INVALIDS" if "validation error" in text.lower() else "ERROR")
+        entry["error_code"] = error_code(text)
     else:
         entry["ok"] = True
     entry["result_excerpt"] = text[:300]

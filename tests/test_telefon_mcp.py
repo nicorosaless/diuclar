@@ -196,6 +196,13 @@ class TelefonMCPTests(unittest.IsolatedAsyncioTestCase):
             _, asked = await self.call(session, "ver_tramit", {"id": "8624", "camps": ["documents"]})
             self.assertNotIn("documents", asked)
             self.assertIn("modalitat", asked["nota"])
+            # Lenient arguments seen in dev pass 4 (DADES_INVALIDES 490 times across the models):
+            # an id with text around it, the modality as a string, field names the tool always returns anyway.
+            _, lenient = await self.call(session, "ver_tramit", {"id": "tràmit 8624 ", "modalitat": "1",
+                                                                 "camps": ["documents", "terminis", "canals"]})
+            self.assertEqual(lenient["modalitat"]["n"], 1)
+            self.assertIn("documents", lenient)
+            self.assertIn("terminis", lenient)
             _, rgc = await self.call(session, "ver_tramit", {"id": "21222", "camps": ["requisits", "formulari"]})
             # The RGC is positive in the ficha and negative in 9p3b: both are returned with their source.
             self.assertEqual({(s["font"]["dataset"], s["sentit"]) for s in rgc["silenci"]},

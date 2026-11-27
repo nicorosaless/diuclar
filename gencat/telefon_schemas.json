@@ -129,20 +129,19 @@
       "inputSchema": {
         "properties": {
           "id": {
-            "pattern": "^[0-9]{1,16}$",
             "type": "string"
           },
           "modalitat": {
             "anyOf": [
               {
-                "minimum": 1,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "default": null
+            "default": null,
+            "ge": 1
           },
           "camps": {
             "anyOf": [
@@ -467,7 +466,6 @@
       "inputSchema": {
         "properties": {
           "id": {
-            "pattern": "^[0-9]{1,16}$",
             "type": "string"
           },
           "dades": {
@@ -546,7 +544,6 @@
       "inputSchema": {
         "properties": {
           "id": {
-            "pattern": "^[0-9]{1,16}$",
             "type": "string"
           },
           "dades": {

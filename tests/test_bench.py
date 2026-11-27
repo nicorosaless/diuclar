@@ -340,3 +340,11 @@ class BrokenToolArgsTests(BenchHarnessTests):
         self.assertIsNone(rec["error"])
         codes = [c["error_code"] for t in rec["turns"] if t["role"] == "agent" for c in t.get("tool_calls", [])]
         self.assertIn("ARGS_INVALIDS", codes)
+
+
+class ErrorCodeTests(unittest.TestCase):
+    def test_json_errors_from_telefon_mcp(self):
+        self.assertEqual(runner.error_code('{"error":"DADES_INVALIDES","missatge":"Els arguments no són vàlids.","camps":[]}'), "ARGS_INVALIDS")
+        self.assertEqual(runner.error_code('{"error":"CONFIRMACIO_REQUERIDA","missatge":"Abans de presentar..."}'), "CONFIRMACIO_REQUERIDA")
+        self.assertEqual(runner.error_code('{"error":"DADES_INVALIDES","missatge":"Hi ha dades que falten"}'), "DADES_INVALIDES")
+        self.assertEqual(runner.error_code("NO_TROBAT: no hi és"), "NO_TROBAT")

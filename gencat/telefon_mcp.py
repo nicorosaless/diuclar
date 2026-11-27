@@ -28,7 +28,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.fastmcp.server import StreamableHTTPASGIApp
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import Field, StringConstraints, ValidationError
+from pydantic import BeforeValidator, Field, StringConstraints, ValidationError
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse, StreamingResponse
 from starlette.routing import Route
@@ -49,7 +49,32 @@ SCHEMA_BUDGET = 12_800
 # --------------------------------------------------------------------------- types
 
 Idioma = Literal["ca", "es"]
-TramitId = Annotated[str, Field(pattern=r"^[0-9]{1,16}$")]
+def _digits(value):
+    """Models send ids as ints, with spaces or inside text ("tràmit 8624"): keep the first run of digits."""
+    m = re.search(r"\d{1,16}", str(value)) if value is not None else None
+    return m.group(0) if m and not isinstance(value, bool) else value
+
+
+def _int_or_none(value):
+    if isinstance(value, str):
+        m = re.search(r"\d+", value)
+        return int(m.group(0)) if m else value
+    return value
+
+
+CAMPS = ("requisits", "documents", "passos", "formulari")
+
+
+def _known_camps(value):
+    """Drop field names the tool does not take (terminis, taxes and canals always come anyway)."""
+    if isinstance(value, str):
+        value = [value]
+    if isinstance(value, list):
+        return [v for v in value if isinstance(v, str) and v in CAMPS] or None
+    return value
+
+
+TramitId = Annotated[str, BeforeValidator(_digits), Field(pattern=r"^[0-9]{1,16}$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Motiu = Literal["peticio_usuari", "fora_abast", "crisi", "errors_reconeixement", "dades_invalides",
                 "verificador", "altre"]
@@ -474,8 +499,9 @@ def _ver_tramit(tramit_id, modalitat, camps, idioma):
 @mcp.tool(annotations=LECTURA, meta={"fase": "descobrir"})
 async def ver_tramit(
     id: TramitId,
-    modalitat: Annotated[int | None, Field(ge=1)] = None,
-    camps: list[Literal["requisits", "documents", "passos", "formulari"]] | None = None,
+    modalitat: Annotated[int | None, BeforeValidator(_int_or_none), Field(ge=1)] = None,
+    camps: Annotated[list[Literal["requisits", "documents", "passos", "formulari"]] | None,
+                     BeforeValidator(_known_camps)] = None,
     idioma: Idioma = "ca",
 ) -> Fitxa:
     """Consulta un tràmit: sense modalitat llista les modalitats; amb modalitat en dona terminis, taxes, canals, silenci i els camps demanats."""
