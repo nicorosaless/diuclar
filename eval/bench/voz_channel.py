@@ -42,9 +42,9 @@ class PhoneLine:
 
     def _transcribe(self, audio16):
         kw = {"task": "transcribe", **({"language": self.language} if self.language else {})}
-        # over 30 s, transformers only transcribes in long-form mode, which needs timestamps (job 49474034)
-        long = len(audio16) > 30 * 16000
-        out = self.asr({"raw": audio16, "sampling_rate": 16000}, generate_kwargs=kw, return_timestamps=long)
+        # over 30 s, Whisper needs the audio in chunks (job 49474034: long-form mode raised, and dropped text locally)
+        extra = {"chunk_length_s": 30, "stride_length_s": 5} if len(audio16) > 30 * 16000 else {}
+        out = self.asr({"raw": audio16, "sampling_rate": 16000}, generate_kwargs=kw, **extra)
         return (out.get("text") or "").strip()
 
     async def hear(self, text, task, turn):
