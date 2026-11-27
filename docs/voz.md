@@ -58,13 +58,14 @@ sh mn5/prova_tunnel.sh <job> 18001 18002 &
 uv run python -m gencat.telefon_mcp --port <mcp> &
 LLM_URL=http://127.0.0.1:18001/v1 ASR_URL=http://127.0.0.1:18002 MCP_URL=http://127.0.0.1:<mcp> \
   uv run --extra voz python -m gencat.voz.pipeline --port <voz> &
-tailscale serve --bg --https=<puerto libre> http://127.0.0.1:<voz>      # el micro necesita HTTPS
+# el micro necesita HTTPS; TCP con TLS terminado (HTTP/1.1): con --https (HTTP/2) el websocket no abrió en el navegador de Nico
+tailscale serve --bg --tls-terminated-tcp=<puerto libre> tcp://127.0.0.1:<voz>
 ```
 
 Se abre `https://<màquina>.<tailnet>.ts.net:<puerto>/prova`, mejor con auriculares. Matxa en CPU tarda 1–3 s por frase.
 
 Para cerrar:
-1. `tailscale serve --https=<puerto> off`.
+1. `tailscale serve --tls-terminated-tcp=<puerto> off`.
 2. Parar los procesos por PID.
 3. `touch $WORK/prova-<job>.stop` en MN5, que libera la GPU.
 
