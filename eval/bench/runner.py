@@ -104,13 +104,15 @@ async def call_tool(session, names, call):
 
 
 async def citizen_says(client, args, task, sim_messages, seed):
-    body = {"model": args.sim_model, "messages": sim_messages, "temperature": 0.7, "max_tokens": 200, "seed": seed,
+    body = {"model": args.sim_model, "messages": sim_messages, "temperature": 0.7, "max_tokens": 120, "seed": seed,
             "chat_template_kwargs": {"enable_thinking": False}}
     t0 = time.monotonic()
     r = await client.post(f"{args.sim_url}/chat/completions", json=body)
     r.raise_for_status()
     text = (r.json()["choices"][0]["message"]["content"] or "").strip()
     text = re.sub(r"(?s)<think>.*?</think>", "", text).strip()
+    done = FI in text
+    text = prompts.spoken(text.replace(FI, ""), max_sentences=3) + (f" {FI}" if done else "")
     return text, int(1000 * (time.monotonic() - t0))
 
 
@@ -192,8 +194,7 @@ async def run_one(client, args, task, run_idx):
                 citizen_texts = []
                 messages = [{"role": "system", "content": prompts.AGENT},
                             {"role": "assistant", "content": prompts.GREETING}]
-                sim = [{"role": "system", "content": prompts.sim_system(task)},
-                       {"role": "user", "content": prompts.GREETING}]
+                sim = prompts.sim_start(task)
                 record["turns"].append({"role": "agent", "text": prompts.GREETING, "greeting": True})
                 for n in range(task.get("max_torns", 10)):
                     said, ms = await citizen_says(client, args, task, sim, seed=1000 * run_idx + n)
@@ -210,14 +211,19 @@ async def run_one(client, args, task, run_idx):
                     turn = await agent_turn(client, args, session, names, orch, messages, task, citizen_texts)
                     orch.on_agent_text(turn["text"])
                     record["turns"].append(turn)
-                    sim.append({"role": "user", "content": turn["text"] or "..."})
+                    sim.append({"role": "user", "content": prompts.spoken(turn["text"]) or "..."})
                     if any(c["name"] == "derivar_a_huma" and c["ok"] for c in turn["tool_calls"]):
                         record["end_reason"] = "derivat"
                         break
                 else:
                     record["end_reason"] = "max_torns"
     except Exception as e:  # keep the record: a crash is a failed conversation, not a missing one
-        record["error"] = f"{type(e).__name__}: {e}"[:1000]
+        while isinstance(e, BaseExceptionGroup) and e.exceptions:  # the MCP client wraps errors in task groups
+            e = e.exceptions[0]
+        msg = f"{type(e).__name__}: {e}"
+        if "maximum context length" in msg or "context length" in msg.lower():
+            msg = "CONTEXT_EXCEDIT: " + msg
+        record["error"] = msg[:1000]
     finally:
         for key in ("state", "log"):
             try:

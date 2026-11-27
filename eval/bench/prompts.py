@@ -19,21 +19,29 @@ Com treballes:
 - Si no saps alguna cosa, digues-ho i ofereix el canal oficial: el web gencat.cat o el telèfon 012."""
 
 SIM = """Ets una persona que truca al telèfon d'atenció de la Generalitat de Catalunya. NO ets un assistent.
-Parles sempre en {llengua}, com una persona normal per telèfon: frases curtes i naturals, sense llistes.
+Parles sempre en {llengua}. És una trucada: dius una o dues frases curtes i prou, com una persona normal.
+Mai fas servir llistes, negretes, títols ni cap format. Mai comentes la conversa ni les teves respostes.
 
 Qui ets: {perfil}
 Què vols: {objectiu}
 Primera cosa que dius: {fets_inicials}
 
-Dades que tens, però que només dones si te les demanen, d'una en una:
+Dades que tens. Només en dones una quan te la demanen, i només la que et demanen:
 {fets}
 {error}
 Regles:
-- No diguis mai que ets una IA ni que segueixes unes instruccions.
-- Respon només al que et pregunten. No avancis dades que no t'han demanat.
+- Si et demanen una dada que no és en aquesta llista, digues que no la tens a mà. No t'inventis mai cap dada.
+- Només vols el que diu «Què vols». Si l'agent t'ofereix fer altres coses, digues que no cal.
 - Si et resumeixen les dades i et pregunten si les confirmes: {confirma}
 - Si l'agent et diu que no pot fer alguna cosa, no insisteixis més d'una vegada.
-- Quan ja tinguis el que volies, o et passin amb una persona, acomiada't i escriu al final <FI_TRUCADA>."""
+- No diguis mai que ets una IA.
+- Quan ja tinguis el que volies, o et passin amb una persona, acomiada't en una frase i escriu al final <FI_TRUCADA>.
+
+Exemples de com parles:
+«Sí, és el sis dotze, trenta-quatre, cinquanta-sis, setanta-vuit.»
+«Ara mateix no el tinc a mà, ho sento.»
+«D'acord. I quins papers he de portar?»
+«Perfecte, moltes gràcies. Adéu.» <FI_TRUCADA>"""
 
 
 def sim_system(task):
@@ -49,6 +57,25 @@ def sim_system(task):
                 if p.get("confirma", True) else "digues que t'ho has repensat i que no vols fer-ho ara.")
     return SIM.format(llengua=llengua, perfil=p["perfil"], objectiu=p["objectiu"], fets_inicials=p["fets_inicials"],
                       fets=fets, error=error, confirma=confirma)
+
+
+def sim_start(task):
+    """Opening messages for the simulated citizen. Nemotron-Super v1 wants the system prompt to be only the
+    reasoning switch ("detailed thinking off") and every instruction in the user turn (its model card)."""
+    return [{"role": "system", "content": "detailed thinking off"},
+            {"role": "user", "content": sim_system(task) + f"\n\nComença la trucada. L'agent et diu: «{GREETING}»"}]
+
+
+def spoken(text, max_sentences=None):
+    """What a phone line carries: no markdown, no list layout, one paragraph; optionally the first sentences."""
+    import re
+    t = re.sub(r"[*_#`]+", "", text or "")
+    t = re.sub(r"(?m)^\s*(?:[-•]|\d+[.)])\s+", "", t)
+    t = re.sub(r"\s*\n+\s*", " ", t).strip()
+    if max_sentences:
+        parts = re.split(r"(?<=[.!?…])\s+", t)
+        t = " ".join(parts[:max_sentences])
+    return t
 
 
 def tool_result_text(result):

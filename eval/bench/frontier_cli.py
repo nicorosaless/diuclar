@@ -68,7 +68,7 @@ async def start(task_id, run=0):
           "record": {"task_id": task_id, "model": model, "run": run, "mode": "frontier", "system_prompt": prompts.AGENT,
                      "turns": [{"role": "agent", "text": prompts.GREETING, "greeting": True}], "error": None,
                      "end_reason": None},
-          "sim": [{"role": "system", "content": prompts.sim_system(task)}, {"role": "user", "content": prompts.GREETING}]}
+          "sim": prompts.sim_start(task)}
     async with httpx.AsyncClient(timeout=300) as client:
         (await client.post(f"{env('MCP_URL')}/admin/{sid}/reset", json={"fixture": task["fixture"],
                                                                        "seed": task.get("seed", 1)})).raise_for_status()
@@ -102,7 +102,7 @@ async def say(text):
     turn["text"] = text
     st["record"]["turns"].append(turn)
     st["pending"] = None
-    st["sim"].append({"role": "user", "content": text or "..."})
+    st["sim"].append({"role": "user", "content": prompts.spoken(text) or "..."})
     derivat = any(c["name"] == "derivar_a_huma" and c["ok"] for c in turn["tool_calls"])
     citizen_turns = sum(1 for t in st["record"]["turns"] if t["role"] == "ciutada")
     if derivat:

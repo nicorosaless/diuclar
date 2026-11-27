@@ -4,13 +4,16 @@
 #SBATCH --qos=acc_debug
 #SBATCH --nodes=1
 #SBATCH --gres=gpu:2
-#SBATCH --cpus-per-task=80
+#SBATCH --cpus-per-task=40
+#SBATCH --mem=240G
 #SBATCH --time=01:30:00
 #SBATCH --output=/gpfs/scratch/$MN5_ACCOUNT/%u/gencat/logs/bench-%j.out
 # Benchmark job: the simulated citizen on GPU 0 and the candidates one after another on the remaining GPUs.
 # The job ends when the last runner ends, so no GPU sits idle until the time limit (budget: docs/benchmark.md).
 #
-# Usage: sbatch [--gres=gpu:N --cpus-per-task=40N] mn5/bench.sbatch model [model ...]
+# Usage: sbatch [--gres=gpu:3 --mem=360G] mn5/bench.sbatch model [model ...]
+#   Keep --mem at ~120G per GPU: asking 80 CPUs (500 GB of default memory) made Slurm hand over the whole
+#   4-GPU node and bill all 4 (pilot job 49450230).
 #   models are names from mn5/models.tsv; ask for 3 GPUs when a 2-GPU model (alia-40b-fc) is in the list.
 # Environment:
 #   RUNNER  command run once per candidate (default: the tool-call smoke test). It gets

@@ -27,7 +27,7 @@ async def run_one(client, args, engine, task, run_idx):
               "turns": [{"role": "agent", "text": prompts.GREETING, "greeting": True}], "error": None,
               "end_reason": None, "state": {"sollicituds": [], "cites": [], "derivacions": []}, "log": []}
     t_start, session = time.time(), Session()
-    sim = [{"role": "system", "content": prompts.sim_system(task)}, {"role": "user", "content": prompts.GREETING}]
+    sim = prompts.sim_start(task)
     try:
         for n in range(task.get("max_torns", 10)):
             said, ms = await citizen_says(client, args, task, sim, seed=1000 * run_idx + n)
@@ -53,7 +53,7 @@ async def run_one(client, args, engine, task, run_idx):
             if r.get("accio") == "derivar" and r.get("motiu"):
                 record["state"]["derivacions"].append({"motiu": r["motiu"]})
             record["turns"].append(turn)
-            sim.append({"role": "user", "content": turn["text"] or "..."})
+            sim.append({"role": "user", "content": prompts.spoken(turn["text"]) or "..."})
         else:
             record["end_reason"] = "max_torns"
     except Exception as e:
