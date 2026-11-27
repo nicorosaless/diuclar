@@ -188,8 +188,13 @@ async function startCall() {
   const callSid = "CAprova" + crypto.randomUUID().replace(/-/g, "").slice(0, 25);
   log.innerHTML = "";
   $("status").textContent = "Demanant el micròfon…";
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  // the audio context is created inside the click (Safari only plays audio from a context started by a gesture)
   ctx = new AudioContext();
+  ctx.resume();
+  const micTimer = setTimeout(() => { $("status").textContent = "Accepta el permís del micròfon (a la barra d'adreces del navegador)."; }, 4000);
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  clearTimeout(micTimer);
+  $("status").textContent = "Micròfon a punt. Connectant…";
   const worklet = `class Cap extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice(0)); return true; } }
                    registerProcessor("cap", Cap);`;
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], { type: "application/javascript" })));
@@ -204,7 +209,9 @@ async function startCall() {
   events = new EventSource(`prova/events/${callSid}`);
   events.onmessage = (e) => show(JSON.parse(e.data));
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${location.pathname.replace(/prova\/?$/, "")}ws`);
+  const connTimer = setTimeout(() => { if (ws && ws.readyState !== 1) endCall("No s'obre la connexió de veu. Prova amb Chrome, o recarrega la pàgina."); }, 8000);
   ws.onopen = () => {
+    clearTimeout(connTimer);
     ws.send(JSON.stringify({ event: "connected", protocol: "Call", version: "1.0.0" }));
     ws.send(JSON.stringify({ event: "start", sequenceNumber: "1", streamSid: sid,
       start: { streamSid: sid, callSid, accountSid: "ACprova", tracks: ["inbound"], customParameters: {},
@@ -217,7 +224,7 @@ async function startCall() {
     if (m.event === "media") play(m.media.payload);
     else if (m.event === "clear") clearAudio();
   };
-  ws.onclose = () => endCall("L'assistent ha penjat.");
+  ws.onclose = (e) => endCall(e.code === 1000 || e.code === 1005 ? "L'assistent ha penjat." : `La connexió s'ha tancat (${e.code}).`);
   ws.onerror = () => endCall("No s'ha pogut connectar amb el servidor de veu.");
 }
 
