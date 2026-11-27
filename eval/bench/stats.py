@@ -15,7 +15,9 @@ def by_model(rows):
     """{model: {task_id: [pass of each run]}}"""
     out = collections.defaultdict(lambda: collections.defaultdict(list))
     for r in rows:
-        out[r["model"]][r["task_id"]].append(bool(r["pass"]))
+        mode = r.get("mode", "prompt")
+        key = r["model"] if mode in ("prompt", "engine", "frontier") else f"{r['model']}+{mode}"
+        out[key][r["task_id"]].append(bool(r["pass"]))
     return out
 
 

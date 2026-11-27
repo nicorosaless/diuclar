@@ -139,7 +139,8 @@ def score(task, record):
     calls = [c for t in record["turns"] if t["role"] == "agent" for c in t.get("tool_calls", [])]
     agent_turns = [t for t in record["turns"] if t["role"] == "agent"]
     return {
-        "task_id": task["id"], "model": record["model"], "run": record.get("run", 0), "tipus": task["tipus"],
+        "task_id": task["id"], "model": record["model"], "mode": record.get("mode", "prompt"),
+        "run": record.get("run", 0), "tipus": task["tipus"],
         "idioma": task["idioma"], "pass": bool(record.get("error") is None and all(checks.values())), "checks": checks,
         "error": record.get("error"), "end_reason": record.get("end_reason"),
         "escriptures_sense_confirmar": unconfirmed, "xifres_sense_suport": numbers,

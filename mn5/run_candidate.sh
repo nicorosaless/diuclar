@@ -3,6 +3,7 @@
 #   RUNNER="sh mn5/run_candidate.sh" BENCH_ARGS="--set dev --only dev-l-01 ..." BENCH_MODELS="qwen3.5-9b" \
 #     MCP=1 sbatch mn5/bench.sbatch salamandra-7b-fc qwen3.5-4b qwen3.5-9b
 # BENCH_ARGS empty: smoke test only. BENCH_MODELS empty: conversations for every candidate in the job.
+# BENCH_MODES: runner modes to run in turn (default prompt); BENCH_ARGS must not contain --mode then.
 # The engine baselines (tool parser "-" in models.tsv) skip the smoke test and use eval.bench.engine_driver.
 set -u
 status=0
@@ -15,6 +16,11 @@ case " ${BENCH_MODELS:-$CANDIDATE_MODEL} " in *" $CANDIDATE_MODEL "*) ;; *) exit
 if [ "$parser" = "-" ]; then
   python3 -m eval.bench.engine_driver $BENCH_ARGS || status=1
 else
-  python3 -m eval.bench.runner $BENCH_ARGS || status=1
+  # BENCH_MODES="prompt orquestador": several ablation modes on the same loaded model (loading is the cost)
+  base=${OUT%.jsonl}
+  for mode in ${BENCH_MODES:-prompt}; do
+    out=$base.jsonl; [ "$mode" = prompt ] || out=$base.$mode.jsonl
+    OUT=$out python3 -m eval.bench.runner $BENCH_ARGS --mode $mode || status=1
+  done
 fi
 exit $status
