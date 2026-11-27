@@ -54,14 +54,17 @@ def fake_llm_app():
     async def chat(request: Request):
         body = await request.json()
         last = body["messages"][-1]
-        if last["role"] == "user":
+        if last["role"] == "user" and "teclejat" in last["content"]:  # the keypad turn
+            dni = next((w.strip(".") for w in last["content"].split() if any(c.isdigit() for c in w)), "?")
+            text = sse(f"Gràcies, he apuntat el document {dni}. Ara et demano la resta de dades.")
+        elif last["role"] == "user":
             text = sse(call=("buscar_tramit", {"q": last["content"]}))
         else:
             try:
-                first = json.loads(last["content"])["resultats"][0]["titol"]
+                first = json.loads(last["content"])["resultats"][0]["titol"].split(",")[0]
             except (ValueError, KeyError, IndexError, TypeError):
                 first = "cap tràmit"
-            text = sse(f"He trobat el tràmit {first}. Vols que t'expliqui els requisits?")
+            text = sse(f"He trobat el tràmit {first}. Per demanar-lo, necessito el teu DNI.")
         return StreamingResponse(iter([text]), media_type="text/event-stream")
 
     return api
@@ -80,7 +83,7 @@ def to_ulaw8k(wav22k):
     return audioop.lin2ulaw(pcm, 2)
 
 
-async def call(port, utterances, max_wait=120):
+async def call(port, utterances, max_wait=120, keys=None):
     from websockets.asyncio.client import connect
     sid, csid = "MZtest0000000000000000000000000000", "CAtest0000000000000000000000000000"
     received, marks = bytearray(), []
@@ -137,6 +140,16 @@ async def call(port, utterances, max_wait=120):
             timeline.append(("first_audio_after_turn", round(time.monotonic() - sent, 2)))
             await wait_quiet(4.0, sent + max_wait)
             timeline.append(("turn_end", round(time.monotonic() - t0, 2), len(received)))
+        if keys and not closed.is_set():  # the keypad, as Twilio sends it: one "dtmf" event per key
+            got_any[0] = False
+            for k in keys:
+                await ws.send(json.dumps({"event": "dtmf", "streamSid": sid, "dtmf": {"track": "inbound_track", "digit": k}}))
+                await send_frames(silence * 8)
+            sent = time.monotonic()
+            while not got_any[0] and time.monotonic() - sent < max_wait and not closed.is_set():
+                await send_frames(silence * 5)
+            await wait_quiet(4.0, sent + max_wait)
+            timeline.append(("keypad_turn_end", round(time.monotonic() - t0, 2), len(received)))
         if not closed.is_set():
             await ws.send(json.dumps({"event": "stop", "streamSid": sid, "stop": {"callSid": csid}}))
         timeline.append(("server_closed_call", closed.is_set()))
@@ -149,6 +162,7 @@ def main(argv=None):
     ap.add_argument("--out", default="out/e2e")
     ap.add_argument("--stt", default="Systran/faster-whisper-medium")
     ap.add_argument("--frase", action="append", help="what the citizen says, one per turn (repeatable)")
+    ap.add_argument("--teclat", help="keys to type after the last turn, e.g. 57370750#")
     ap.add_argument("--serve-fake-llm", type=int, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     if args.serve_fake_llm:
@@ -183,7 +197,7 @@ def main(argv=None):
         from gencat.voz.matxa import MatxaVoice
         voice = MatxaVoice(speaker="pere")  # a different voice from the agent's
         utterances = [to_ulaw8k(voice.say(u)) for u in (args.frase or CITIZEN)]
-        audio, timeline, marks = asyncio.run(call(voice_port, utterances))
+        audio, timeline, marks = asyncio.run(call(voice_port, utterances, keys=args.teclat))
         pcm = np.frombuffer(audioop.ulaw2lin(audio, 2), dtype="<i2").astype(np.float32) / 32768
         import soundfile as sf
         sf.write(out / "bot.wav", pcm, 8000)

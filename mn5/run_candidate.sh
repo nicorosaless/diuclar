@@ -23,8 +23,12 @@ else
     out=$base.jsonl; [ "$mode" = prompt ] || out=$base.$mode.jsonl
     if [ -n "${VOZ_ASR:-}" ]; then
       # layer C: VOZ_LANGS="ca auto" runs the citizen through the phone line once per ASR language setting
+      # VOZ_TECLATS="0 1": also with the keypad for the DNI/NIE, postal code and IBAN (gencat.voz.teclat)
       for lang in ${VOZ_LANGS:-ca}; do
-        OUT=${out%.jsonl}.voz-$lang.jsonl VOZ_LANG=$lang python3 -m eval.bench.runner $BENCH_ARGS --mode $mode || status=1
+        for kp in ${VOZ_TECLATS:-0}; do
+          sfx=voz-$lang; [ "$kp" = 1 ] && sfx=$sfx-teclat
+          OUT=${out%.jsonl}.$sfx.jsonl VOZ_LANG=$lang VOZ_TECLAT=$kp python3 -m eval.bench.runner $BENCH_ARGS --mode $mode || status=1
+        done
       done
     else
       OUT=$out python3 -m eval.bench.runner $BENCH_ARGS --mode $mode || status=1

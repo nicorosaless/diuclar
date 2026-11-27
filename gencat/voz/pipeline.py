@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import httpx
 from loguru import logger
 
-from gencat.voz import crisi
+from gencat.voz import crisi, teclat
 from gencat.voz.agent import VoiceAgent
 from gencat.voz.itn import to_digits
 from gencat.voz.normalitzador import dir_en_veu
@@ -94,7 +94,7 @@ class McpConnection:
 def make_call_processor(cfg: Config, call_id: str):
     """The FrameProcessor that runs one call. Built lazily so tests of the pure modules do not import Pipecat."""
     from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, CancelFrame, EndFrame,
-                                       EndWorkerFrame, InterruptionFrame, LLMContextFrame, StartFrame,
+                                       EndWorkerFrame, InputDTMFFrame, InterruptionFrame, LLMContextFrame, StartFrame,
                                        TTSSpeakFrame, UserStartedSpeakingFrame, UserStoppedSpeakingFrame)
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
@@ -111,6 +111,7 @@ def make_call_processor(cfg: Config, call_id: str):
             self.last_activity = time.monotonic()
             self.ticker = None
             self.seen_user = 0
+            self.keypad, self.keys, self.keys_timer = None, "", None  # gencat.voz.teclat
             self.events = []  # call log: what was heard, said, and decided
 
         # ---------------------------------------------------------------- speech out
@@ -150,7 +151,13 @@ def make_call_processor(cfg: Config, call_id: str):
                     self.events.append({"t": round(time.monotonic(), 3), "torn": {k: v for k, v in turn.items()
                                                                                   if k != "text"}})
                     if self.agent.derivat:
-                        await self.hang_up("derivat")
+                        return await self.hang_up("derivat")
+                    kp = teclat.offer(turn["text"])
+                    if kp:  # the DNI/NIE, postal code or IBAN: invite the keypad, which the ASR cannot beat
+                        self.keypad, line = kp
+                        await self.say(line, force=True)
+                        last = next(m for m in reversed(self.agent.messages) if m["role"] == "assistant")
+                        last["content"] = f"{last.get('content') or ''} {line}".strip()
                 finally:
                     self.busy, self.last_activity = False, time.monotonic()
 
@@ -161,6 +168,24 @@ def make_call_processor(cfg: Config, call_id: str):
                 await self.agent.session.call_tool("derivar_a_huma", {"motiu": motiu, "resum": resum})
             except Exception as e:  # noqa: BLE001
                 logger.error(f"derivar_a_huma failed: {e}")
+
+        async def keys_done(self):
+            keys, field = self.keys, self.keypad or teclat.guess_field(self.keys)
+            self.keys, self.keypad = "", None
+            if self.keys_timer:
+                self.keys_timer.cancel()
+                self.keys_timer = None
+            text = teclat.compose(field, keys) if field else None
+            self.events.append({"t": round(time.monotonic(), 3), "teclat": keys, "camp": field, "ok": bool(text)})
+            if text:
+                self.create_task(self.citizen_turn(text), "turn-keypad")
+            else:
+                await self.say(KEYS_AGAIN, force=True)
+
+        async def keys_wait(self):
+            await asyncio.sleep(KEYS_TIMEOUT_S)  # no hash key: take what was typed
+            self.keys_timer = None
+            await self.keys_done()
 
         async def watch_silence(self):
             while not self.ending:
@@ -208,6 +233,18 @@ def make_call_processor(cfg: Config, call_id: str):
                 # speech without a transcript: say so instead of going quiet
                 self.create_task(self.say(NOT_UNDERSTOOD[self.idioma.actual], force=True), "not-understood")
                 return  # consumed: there is no Pipecat LLM after this processor
+            if isinstance(frame, InputDTMFFrame):
+                key = frame.button.value
+                self.silences.reset()
+                self.last_activity = time.monotonic()
+                if key == "#":
+                    await self.keys_done()
+                else:
+                    self.keys += key
+                    if self.keys_timer:
+                        self.keys_timer.cancel()
+                    self.keys_timer = asyncio.ensure_future(self.keys_wait())
+                return
             if isinstance(frame, InterruptionFrame):
                 self.interrupted = True  # the rest of this answer is not said; tools already called still finish
             elif isinstance(frame, UserStartedSpeakingFrame):
@@ -233,6 +270,8 @@ def make_call_processor(cfg: Config, call_id: str):
     return CallProcessor()
 
 
+KEYS_TIMEOUT_S = 5
+KEYS_AGAIN = "No ho he pogut llegir. Torna-ho a teclejar, si us plau, i acaba amb el coixinet."
 NOT_UNDERSTOOD = {"ca": "Perdona, no t'he sentit bé. M'ho pots repetir?", "es": "Perdona, no te he oído bien. ¿Me lo puedes repetir?"}
 FALLBACK_SYSTEM = {"ca": "Ara mateix no puc atendre la consulta. Truca al 012, si us plau. Bon dia!",
                    "es": "Ahora mismo no puedo atender la consulta. Llama al 012, por favor. ¡Buenos días!"}

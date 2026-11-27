@@ -9,11 +9,13 @@ own words reach the citizen as text: a person on the phone hears far better than
 """
 import asyncio
 import hashlib
+import re
 import time
 
 import numpy as np
 
 from eval.asr.capa_b import phone_channel
+from gencat.voz import teclat
 from gencat.voz.itn import to_digits
 from gencat.voz.matxa import SAMPLE_RATE, SPEAKERS, MatxaVoice
 from gencat.voz.normalitzador import dir_en_veu
@@ -47,8 +49,19 @@ class PhoneLine:
         out = self.asr({"raw": audio16, "sampling_rate": 16000}, generate_kwargs=kw, **extra)
         return (out.get("text") or "").strip()
 
-    async def hear(self, text, task, turn):
-        """(heard text, info) for one citizen turn."""
+    async def hear(self, text, task, turn, keypad=None):
+        """(heard text, info) for one citizen turn.
+
+        keypad: the field the call has just invited the citizen to type (gencat.voz.teclat). A citizen who follows
+        the instruction types that value, which reaches the agent intact; the rest of the turn is spoken.
+        """
+        if keypad:
+            keys = teclat.keys_for(keypad, text)
+            typed = teclat.compose(keypad, keys[0]) if keys else None
+            if typed:
+                rest = keys[1]
+                heard, info = await self.hear(rest, task, turn) if re.search(r"\w{3}", rest) else ("", {})
+                return (heard + " " + typed).strip(), {**info, "teclat": keys[0]}
         if not text.strip():
             return text, {}
         spoken = dir_en_veu(text, task.get("idioma", "ca"))

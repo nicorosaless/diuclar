@@ -24,6 +24,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from eval.bench import prompts, tasks as T
 from eval.bench.orchestrator import MODES, Orchestrator
+from gencat.voz import teclat
 
 FI = "<FI_TRUCADA>"
 SENTENCE_END = re.compile(r"[.!?…](\s|$)")
@@ -232,7 +233,7 @@ async def run_one(client, args, task, run_idx):
     record = {"task_id": task["id"], "model": args.model, "run": run_idx, "mode": args.mode,
               "system_prompt": prompts.AGENT, "turns": [], "error": None, "end_reason": None}
     if args.line:
-        record["canal"] = f"voz-{args.voz_lang}"
+        record["canal"] = f"voz-{args.voz_lang}" + ("-teclat" if args.voz_teclat else "")
     t_start = time.time()
     try:
         r = await client.post(f"{args.mcp}/admin/{sid}/reset", headers=args.admin_headers,
@@ -245,6 +246,7 @@ async def run_one(client, args, task, run_idx):
                 names = {t.name for t in listing.tools}
                 orch = Orchestrator(args.mode, listing, openai_tools(listing))
                 citizen_texts = []
+                keypad = None  # layer C with --voz-teclat: the field the citizen was just invited to type
                 messages = [{"role": "system", "content": prompts.AGENT},
                             {"role": "assistant", "content": prompts.GREETING}]
                 sim = prompts.sim_start(task)
@@ -256,8 +258,9 @@ async def run_one(client, args, task, run_idx):
                     record["turns"].append({"role": "ciutada", "text": said, "ms": ms})
                     sim.append({"role": "assistant", "content": said or "..."})
                     if args.line:  # layer C: the agent hears the citizen through a phone line and an ASR
-                        said, info = await args.line.hear(said, task, 1000 * run_idx + n)
+                        said, info = await args.line.hear(said, task, 1000 * run_idx + n, keypad=keypad)
                         record["turns"][-1].update(heard=said, **info)
+                        keypad = None
                     messages.append({"role": "user", "content": said or "..."})
                     if done:
                         # the citizen is hanging up; the agent still gets the turn to finish what was just
@@ -274,7 +277,15 @@ async def run_one(client, args, task, run_idx):
                     turn = await agent_turn(client, args, session, names, orch, messages, task, citizen_texts)
                     orch.on_agent_text(turn["text"])
                     record["turns"].append(turn)
-                    sim.append({"role": "user", "content": prompts.spoken(turn["text"]) or "..."})
+                    heard_by_citizen = prompts.spoken(turn["text"])
+                    if args.line and args.voz_teclat and (kp := teclat.offer(turn["text"])):
+                        # the call invites the citizen to type it (gencat.voz.teclat); the agent's history says so too
+                        keypad, line = kp
+                        turn["teclat"] = keypad
+                        heard_by_citizen = f"{heard_by_citizen} {line}".strip()
+                        last = next(m for m in reversed(messages) if m["role"] == "assistant")
+                        last["content"] = f"{last.get('content') or ''} {line}".strip()
+                    sim.append({"role": "user", "content": heard_by_citizen or "..."})
                     if any(c["name"] == "derivar_a_huma" and c["ok"] for c in turn["tool_calls"]):
                         record["end_reason"] = "derivat"
                         break
@@ -346,6 +357,8 @@ def parse(argv=None):
     ap.add_argument("--voz-matxa", default=env("VOZ_MATXA"), help="Matxa ONNX for the citizen's voice")
     ap.add_argument("--voz-lang", default=env("VOZ_LANG", "ca"), help="ASR language: ca, es or auto")
     ap.add_argument("--voz-device", default=env("VOZ_DEVICE", "cuda:0"), help="where Whisper runs")
+    ap.add_argument("--voz-teclat", action="store_true", default=env("VOZ_TECLAT") == "1",
+                    help="layer C: offer the keypad for the DNI/NIE, postal code and IBAN (gencat.voz.teclat)")
     args = ap.parse_args(argv)
     for key in ("model", "url", "sim_url", "out"):
         if not getattr(args, key):
