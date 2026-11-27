@@ -42,6 +42,51 @@ def embed_device():
     return "cpu"
 
 
+class ClsEncoder:
+    """bge-m3 with plain transformers: CLS token, L2-normalised (what its sentence-transformers config does).
+
+    For containers that have torch and transformers but not sentence-transformers (vLLM on MN5).
+    """
+
+    def __init__(self, name, device):
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+        self.torch, self.device = torch, device
+        self.tokenizer = AutoTokenizer.from_pretrained(name)
+        self.model = AutoModel.from_pretrained(name).to(device).eval()
+
+    def encode(self, texts, batch_size=64, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False):
+        torch, out = self.torch, []
+        with torch.inference_mode():
+            for i in range(0, len(texts), batch_size):
+                batch = self.tokenizer(texts[i:i + batch_size], padding=True, truncation=True, max_length=8192,
+                                       return_tensors="pt").to(self.device)
+                cls = self.model(**batch).last_hidden_state[:, 0]
+                if normalize_embeddings:
+                    cls = torch.nn.functional.normalize(cls, dim=-1)
+                out.append(cls.float().cpu().numpy())
+        return np.concatenate(out)
+
+
+def load_encoder(name, embedder, device):
+    """sentence-transformers when installed; plain transformers for bge-m3 otherwise.
+
+    `GENCAT_EMBED_BACKEND=sentence-transformers|transformers` forces one of them.
+    """
+    backend = os.environ.get("GENCAT_EMBED_BACKEND", "auto")
+    if backend != "transformers":
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError:
+            if backend == "sentence-transformers" or embedder != "bge-m3":
+                raise
+        else:
+            return SentenceTransformer(name, device=device)
+    if embedder != "bge-m3":
+        raise ImportError(f"{embedder} needs sentence-transformers")
+    return ClsEncoder(name, device)
+
+
 class QueryEncoder:
     """Encode queries from many threads in one batch on one thread.
 
@@ -152,11 +197,10 @@ class Retriever:
             self._load_dense(texts)
 
     def _load_dense(self, texts):
-        from sentence_transformers import SentenceTransformer
         hf, self.qprefix, pprefix = EMBEDDERS[self.embedder]
         # GENCAT_EMBED_PATH points at a local copy of the model (offline nodes such as MN5).
         self.device = embed_device()
-        self.model = SentenceTransformer(os.environ.get("GENCAT_EMBED_PATH") or hf, device=self.device)
+        self.model = load_encoder(os.environ.get("GENCAT_EMBED_PATH") or hf, self.embedder, self.device)
         rows, owners = [], []
         for i, (short, long) in enumerate(texts):
             rows += [short, long]

@@ -13,7 +13,7 @@ import httpx
 from gencat import telefon_dades as td
 from gencat import telefon_mcp as t
 from gencat import tramits
-from gencat.retrieve import embed_device
+from gencat.retrieve import ClsEncoder, embed_device
 from gencat.telefon_estat import load_fixture, mask
 
 AVUI = dt.date(2026, 12, 2)
@@ -112,10 +112,17 @@ class DataRules(unittest.TestCase):
     def test_retriever_modes(self):
         with mock.patch.dict(os.environ, {"MCP_RETRIEVER": "bm25"}):
             self.assertIsNone(tramits._retriever.__wrapped__().model)
+        # No embedding stack at all (a bare container): BM25 with a warning.
         with mock.patch.dict(os.environ, {"MCP_RETRIEVER": "hybrid"}), \
-                mock.patch.dict(sys.modules, {"sentence_transformers": None}), \
+                mock.patch.dict(sys.modules, {"sentence_transformers": None, "torch": None}), \
                 self.assertLogs("gencat.tramits", logging.WARNING):
             self.assertIsNone(tramits._retriever.__wrapped__().model)
+        # torch and transformers but no sentence-transformers (the vLLM container): bge-m3 still loads.
+        with mock.patch.dict(os.environ, {"MCP_RETRIEVER": "hybrid", "GENCAT_EMBED_DEVICE": "cpu"}), \
+                mock.patch.dict(sys.modules, {"sentence_transformers": None}):
+            retriever = tramits._retriever.__wrapped__()
+        self.assertIsInstance(retriever.model, ClsEncoder)
+        self.assertEqual(retriever.search("títol de família nombrosa", k=1)[0]["id"], "8624")
         with mock.patch.dict(os.environ, {"MCP_RETRIEVER": "dense"}), self.assertRaises(SystemExit):
             tramits.retriever_mode()
 
