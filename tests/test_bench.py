@@ -21,7 +21,7 @@ from starlette.routing import Route
 from eval.bench import runner, scorer, stats
 
 SESSION = contextvars.ContextVar("session", default="")
-FAKE = {"ask": True, "invent": False}  # candidate behaviour switches for the orchestrator tests
+FAKE = {"ask": True, "invent": False, "cut_args": False}  # candidate behaviour switches for the orchestrator tests
 STATE, LOG = {}, {}
 
 
@@ -83,6 +83,15 @@ async def candidate(request):
     msgs = body["messages"]
     last = msgs[-1]
     tool_results = [m for m in msgs if m["role"] == "tool"]
+    for m in msgs:
+        for c in m.get("tool_calls") or []:
+            try:
+                json.loads(c["function"]["arguments"])
+            except ValueError:
+                return JSONResponse({"error": {"message": "Unterminated string"}}, status_code=400)
+    if FAKE["cut_args"] and last["role"] == "user" and "renda" in last["content"] and not tool_results:
+        FAKE["cut_args"] = False
+        return sse([{"tool_calls": [{"index": 0, "id": "c0", "function": {"name": "buscar_tramit", "arguments": '{"q": "ren'}}]}])
     if last["role"] == "user" and "renda" in last["content"]:
         return sse([{"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "buscar_tramit", "arguments": '{"q": "ren'}}]},
                     {"tool_calls": [{"index": 0, "function": {"arguments": 'da"}'}}]}])
@@ -138,7 +147,7 @@ class BenchHarnessTests(unittest.TestCase):
             server.should_exit = True
 
     def tearDown(self):
-        FAKE.update(ask=True, invent=False)
+        FAKE.update(ask=True, invent=False, cut_args=False)
 
     def run_task(self, mode="prompt"):
         (_, mcp_url), (_, cand), (_, sim) = self.servers
@@ -320,3 +329,14 @@ class OrchestratorRetryCompactTests(unittest.TestCase):
         self.assertEqual(msgs[1]["role"], "user")
         self.assertLessEqual(len(msgs), 11)
         self.assertEqual(msgs[-1]["content"], "a7")
+
+
+
+class BrokenToolArgsTests(BenchHarnessTests):
+    """Like vLLM, the fake candidate rejects a history whose tool-call arguments are not JSON (HTTP 400)."""
+    def test_cut_arguments_do_not_poison_the_history(self):
+        FAKE["cut_args"] = True
+        rec = self.run_task()
+        self.assertIsNone(rec["error"])
+        codes = [c["error_code"] for t in rec["turns"] if t["role"] == "agent" for c in t.get("tool_calls", [])]
+        self.assertIn("ARGS_INVALIDS", codes)

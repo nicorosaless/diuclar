@@ -166,10 +166,22 @@ async def agent_turn(client, args, session, names, orch, messages, task, citizen
             if msg.get("content"):
                 turn["text"] = (turn["text"] + " " + msg["content"]).strip()
             break
-        messages.append(msg)
+        for call in msg["tool_calls"]:
+            # a call cut mid-JSON stays counted as invalid (call_tool reports ARGS_INVALIDS), but the history
+            # keeps "{}": vLLM parses past arguments and would reject every later request with HTTP 400
+            try:
+                json.loads(call["function"]["arguments"] or "{}")
+            except ValueError:
+                call["raw_arguments"] = call["function"]["arguments"]
+        messages.append({**msg, "tool_calls": [
+            {k: v for k, v in c.items() if k != "raw_arguments"} | (
+                {"function": {**c["function"], "arguments": "{}"}} if "raw_arguments" in c else {})
+            for c in msg["tool_calls"]]})
         if msg.get("content"):
             turn["text"] = (turn["text"] + " " + msg["content"]).strip()
         for call in msg["tool_calls"]:
+            if "raw_arguments" in call:
+                call = {**call, "function": {**call["function"], "arguments": call.pop("raw_arguments")}}
             try:
                 call_args = json.loads(call["function"]["arguments"] or "{}")
             except ValueError:
@@ -292,7 +304,7 @@ def parse(argv=None):
     ap.add_argument("--out", default=env("OUT"))
     ap.add_argument("--runs", type=int, default=int(env("RUNS", "1")))
     ap.add_argument("--concurrency", type=int, default=16)
-    ap.add_argument("--max-tokens", type=int, default=300)
+    ap.add_argument("--max-tokens", type=int, default=512)  # an RGC submission with 14 fields needs ~300
     ap.add_argument("--max-model-len", type=int, default=int(env("MAX_MODEL_LEN", "0")),
                     help="candidate context; the orchestrator modes elide old tool results to fit it")
     ap.add_argument("--mode", default=env("MODE", "prompt"), choices=MODES)
