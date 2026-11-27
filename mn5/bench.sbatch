@@ -16,6 +16,9 @@
 #   RUNNER  command run once per candidate (default: the tool-call smoke test). It gets
 #           CANDIDATE_URL, CANDIDATE_MODEL, SIM_URL, SIM_MODEL and OUT (a JSONL path) in its environment.
 #   SIM=0   do not start the simulator (for jobs that do not need it).
+#   MCP=1   also start gencat.telefon_mcp on port 8010 (CPU process, embeddings on GPU 0) and export MCP_URL.
+#           The MCP and the runner use $WORK/pylib-bench (mn5/pylib_bench.sh); vLLM keeps the container's packages.
+#   Full dev pass: MCP=1 RUNNER="python3 -m eval.bench.runner --set dev" sbatch mn5/bench.sbatch qwen3.5-9b ...
 source /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo/mn5/env.sh
 cd $WORK/repo
 RUNNER=${RUNNER:-python3 eval/smoke_tools.py}
@@ -40,6 +43,14 @@ if [ "${SIM:-1}" = 1 ]; then
   export SIM_URL=http://localhost:8000/v1 SIM_MODEL=sim
 fi
 
+if [ "${MCP:-0}" = 1 ]; then
+  CUDA_VISIBLE_DEVICES=0 GENCAT_EMBED_DEVICE=cuda PYTHONPATH=$WORK/repo:$WORK/pylib-bench \
+    run python3 -m gencat.telefon_mcp --port 8010 > $LOGS/bench-$SLURM_JOB_ID-mcp.log 2>&1 &
+  mcp_pid=$!; pids+=($mcp_pid)
+  wait_server 8010 $mcp_pid || { echo "FAIL telefon_mcp did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-mcp.log; exit 1; }
+  export MCP_URL=http://localhost:8010
+fi
+
 status=0
 for name in "$@"; do
   line=$(awk -F'\t' -v n="$name" '$1 == n' mn5/models.tsv)
@@ -60,7 +71,8 @@ for name in "$@"; do
   if [ -n "${sim_pid:-}" ] && ! wait_server 8000 $sim_pid; then
     echo "$(date +%T) FAIL simulator did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-sim.log; exit 1
   fi
-  CANDIDATE_URL=http://localhost:8001/v1 CANDIDATE_MODEL=$name OUT=$RESULTS/$name.jsonl run $RUNNER || status=1
+  CANDIDATE_URL=http://localhost:8001/v1 CANDIDATE_MODEL=$name OUT=$RESULTS/$name.jsonl \
+    PYTHONPATH=$WORK/repo:$WORK/pylib-bench run $RUNNER || status=1
   echo "$(date +%T) END $name"
   stop_server $pid $name
 done

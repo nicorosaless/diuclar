@@ -2,7 +2,7 @@
 # Stream Hugging Face weights straight to MN5 scratch (MN5 has no internet; nothing is stored locally).
 # Usage: mn5/upload_models.sh org/repo [org/repo ...]
 #   default repos: salamandra-2b-instruct and salamandra-7b-instruct-2606
-# Skips duplicate formats (original/, consolidated*.safetensors). Gated repos use the local Hugging Face login (hf auth login); the token is never printed.
+# Skips duplicate formats (original/, consolidated*.safetensors, onnx/, and .bin when safetensors exist). Gated repos use the local Hugging Face login (hf auth login); the token is never printed.
 # Resumes partial files (.part) with HTTP Range and retries each file 5 times; rerun the script to finish anything that still failed.
 # MN5_SSH is the SSH destination (default: the "marenostrum-transfer" alias in ~/.ssh/config).
 # Run it detached so it survives the shell that launched it, for example:
@@ -22,7 +22,11 @@ remote_size() { $SSH "stat -c %s $1 2>/dev/null || echo 0" </dev/null 2>/dev/nul
 failed=0
 for repo in "$@"; do
   name=${repo#*/}
-  files=$(curl -sf --retry 3 ${AUTH:+-H "$AUTH"} "https://huggingface.co/api/models/$repo/tree/main?recursive=true" | python3 -c 'import json,sys; [print(f["path"], f.get("size", 0)) for f in json.load(sys.stdin) if f["type"] == "file" and not f["path"].endswith((".bin", ".pth", ".gguf", ".md", ".gitattributes")) and not f["path"].startswith(("original/", "consolidated"))]') \
+  files=$(curl -sf --retry 3 ${AUTH:+-H "$AUTH"} "https://huggingface.co/api/models/$repo/tree/main?recursive=true" | python3 -c 'import json,sys
+fs = [f for f in json.load(sys.stdin) if f["type"] == "file"]
+st = any(f["path"].endswith(".safetensors") for f in fs)  # keep .bin weights only when there is no safetensors copy
+skip = (".pth", ".gguf", ".md", ".gitattributes", ".jpg", ".png", ".onnx", ".onnx_data") + ((".bin",) if st else ())
+[print(f["path"], f.get("size", 0)) for f in fs if not f["path"].endswith(skip) and not f["path"].startswith(("original/", "consolidated", "onnx/", "imgs/"))]') \
     || { echo "FAIL $repo: no access (gated?)" >&2; failed=1; continue; }
   $SSH "mkdir -p $DEST/$name" </dev/null 2>/dev/null
   while read -r path size; do
