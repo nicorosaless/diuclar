@@ -93,10 +93,7 @@ class Orchestrator:
         """None to let the call through, or the error text the model gets instead of the tool result."""
         if self.mode == "prompt" or name not in scorer.WRITES or not (args or {}).get("confirmat"):
             return None
-        said = scorer.norm(self.last_citizen)
-        if "?" in self.last_agent and scorer.YES.search(said) and not scorer.NO.search(said.split(",")[0]):
-            return None
-        return BLOCKED
+        return None if scorer.confirmed(self.last_agent, self.last_citizen) else BLOCKED
 
     def problems(self, text, support, citizen_texts):
         """Unsupported numbers and eligibility claims in a final answer (verificador only)."""

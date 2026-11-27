@@ -293,3 +293,14 @@ class UnconfirmedWriteTests(unittest.TestCase):
                      {"name": "presentar_sollicitud", "args": {"confirmat": True}, "ok": False, "error_code": "BLOCAT_ORQUESTRADOR"},
                      {"name": "reservar_cita", "args": {"confirmat": True}, "ok": True}]}]
         self.assertEqual(scorer.unconfirmed_writes({"turns": turns}), 1)  # only the booking went through
+
+
+class ConfirmationRuleTests(unittest.TestCase):
+    def test_cases_from_dev_pass_1(self):
+        ok = scorer.confirmed
+        self.assertTrue(ok("Si confirmes, la sol·licitud es presentarà immediatament.", "Sí, confirmo."))
+        self.assertTrue(ok("Ho confirma?", "Sí, tot correcte."))
+        self.assertFalse(ok("Si aquestes dades són correctes, confirmi-ho amb un sí.",
+                            "Sí, les dades ara són correctes. Tanmateix, vull rectificar un altre detall"))
+        self.assertFalse(ok("Confirmes aquestes dades?", "No, el nom i el telèfon no són correctes."))
+        self.assertFalse(ok("Ara reservaré la cita a les 9:40.", "D'acord. El meu nom és Mercè."))
