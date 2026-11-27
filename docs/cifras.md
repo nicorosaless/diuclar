@@ -15,6 +15,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49451735 | Pasada 2 de dev: prompt nuevo; salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador, y las 4 líneas base del motor (24 tareas de lectura) | 2 | 00:38:28 | 1,28 | 4,20 |
 | 27/11 | 49454479 | Pasada 3 de dev: mistral-small-3.2 no arranca (formato HF sin procesador de imágenes); salamandra-7b-fc con el reintento de contexto | 2 | 00:08:06 | 0,27 | 4,47 |
 | 27/11 | 49456652 | Pasada 4 de dev: salamandra-7b-fc, qwen3.5-4b, qwen3.5-9b y qwen3.5-35b-a3b en prompt, orquestador y verificador | 2 | 00:34:02 | 1,13 | 5,60 |
+| 27/11 | 49457424 | Pasada 5 de dev: prompt «presentas por teléfono» y ver_tramit tolerante; 4 modelos × 3 modos | 2 | 00:27:28 | 0,92 | 6,52 |
 
 ## Resultados
 
