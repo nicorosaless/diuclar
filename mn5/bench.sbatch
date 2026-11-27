@@ -41,6 +41,10 @@ stop_server() {
 SIM_PATH=${SIM_PATH:-$WORK/models/Llama-3_3-Nemotron-Super-49B-v1-FP8}
 if [ "${SIM:-1}" = 1 ]; then
   [ -f $SIM_PATH/config.json ] || { echo "FAIL simulator weights missing at $SIM_PATH"; exit 1; }
+  # The FP8 repo's auto_map points at the bf16 repo's code ("nvidia/...-v1--configuration_decilm"), which offline
+  # transformers cannot fetch: use the DeciLM code that ships with the installed bf16 copy instead (idempotent).
+  cp -n $TEACHER/*.py $SIM_PATH/ 2>/dev/null
+  run python3 -c 'import json, sys; p = sys.argv[1] + "/config.json"; c = json.load(open(p)); m = c.get("auto_map", {}); f = {k: v.split("--")[-1] for k, v in m.items()}; f != m and json.dump({**c, "auto_map": f}, open(p, "w"), indent=2)' $SIM_PATH
   CUDA_VISIBLE_DEVICES=0 run vllm serve $SIM_PATH --served-model-name sim --trust-remote-code \
     --max-model-len 16384 --gpu-memory-utilization 0.85 --enable-prefix-caching --port 8000 \
     > $LOGS/bench-$SLURM_JOB_ID-sim.log 2>&1 &
