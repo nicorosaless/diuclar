@@ -14,6 +14,7 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49451157 | Pasada 1 de dev: salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador (44 tareas cada uno); cancelado durante las líneas base del motor, que esperaban búsquedas web sin internet | 2 | 00:30:32 | 1,02 | 2,92 |
 | 27/11 | 49451735 | Pasada 2 de dev: prompt nuevo; salamandra-7b-fc, qwen3.5-4b y qwen3.5-9b en prompt y orquestador, y las 4 líneas base del motor (24 tareas de lectura) | 2 | 00:38:28 | 1,28 | 4,20 |
 | 27/11 | 49454479 | Pasada 3 de dev: mistral-small-3.2 no arranca (formato HF sin procesador de imágenes); salamandra-7b-fc con el reintento de contexto | 2 | 00:08:06 | 0,27 | 4,47 |
+| 27/11 | 49456652 | Pasada 4 de dev: salamandra-7b-fc, qwen3.5-4b, qwen3.5-9b y qwen3.5-35b-a3b en prompt, orquestador y verificador | 2 | 00:34:02 | 1,13 | 5,60 |
 
 ## Resultados
 
@@ -83,3 +84,21 @@ Puntuado con el scorer corregido (solo cuentan las escrituras ejecutadas; un «s
 
 - **Reintento de contexto:** con el orquestador, 0 conversaciones sin contexto (antes 3); hizo falta en 2 turnos. pass^1: prompt 38,6 %, orquestador 36,4 %.
 - **Fallo del harness encontrado:** 5 conversaciones murieron con HTTP 400 «Unterminated string». El modelo cortaba los argumentos de una tool call (300 tokens de salida no bastan para los 14 campos de la RGC) y vLLM rechazaba el historial. Arreglado: 512 tokens y «{}» en el historial; la llamada sigue contando como inválida. **Las pasadas 1 a 3 llevan este fallo:** la tabla buena de dev es la de la pasada 4.
+
+
+### Pasada 4 de dev (job 49456652, harness corregido, 44 tareas, k=1)
+
+| Modelo | prompt | orquestador | verificador | Primera frase p50 (verificador) |
+|---|---:|---:|---:|---:|
+| qwen3.5-9b | 45,5 % | 45,5 % | 47,7 % | 319 ms |
+| qwen3.5-4b | 40,9 % | 47,7 % | 43,2 % | 865 ms |
+| salamandra-7b-fc | 34,1 % | 43,2 % | 45,5 % | 1.143 ms |
+| qwen3.5-35b-a3b | 36,4 % | 43,2 % | 45,5 % | 672 ms |
+
+- **El orquestador es lo que más ayuda a Salamandra** (+9,1 puntos; sus 6 errores de contexto pasan a 0). Con verificador, salamandra-7b-fc empata con qwen3.5-35b-a3b y queda a 2,3 puntos de qwen3.5-9b (IC 95 % −11,4 a 15,9).
+- **El verificador** deja en 0 las afirmaciones de elegibilidad y las cifras sin respaldo en los cuatro modelos.
+- **Ruido:** el mismo modelo varía hasta 9 puntos entre pasadas con k=1 y 44 tareas. Hace falta k=4 en el test.
+- **Techo común encontrado y corregido para la pasada 5:**
+  - 9 tareas no las pasa ninguna de las 12 configuraciones. 6 son de presentar la RGC o el título de família nombrosa: los modelos decían, con la ficha delante, que solo se tramita por internet. El prompt no decía que este agente presenta por teléfono los trámites con formulario.
+  - `ver_tramit` rechazó unas 490 llamadas por argumentos que un servicio real aceptaría (id con texto, modalitat como texto, camps de más). Ahora es tolerante.
+  - El runner clasificaba todos los errores JSON del MCP como `ERROR`.
