@@ -258,9 +258,17 @@ def main():
                 print(f"  -> saved new best adapter to {out / 'adapter'}", flush=True)
 
     if not args.full:
-        merged = model.merge_and_unload()
+        # merge the best adapter (saved above), not the weights of the last epoch
+        from peft import PeftModel
+        del model
+        torch.cuda.empty_cache()
+        base = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16)
+        merged = PeftModel.from_pretrained(base, out / "adapter").merge_and_unload()
         merged.save_pretrained(out / "merged", safe_serialization=True)
         tok.save_pretrained(out / "merged")
+        src_tm = pathlib.Path(args.model) / "tokenizer.model"
+        if src_tm.exists():
+            shutil.copy2(src_tm, out / "merged" / "tokenizer.model")
     print(f"done in {time.time() - t0:.0f}s (best score {best_score:.4f})")
 
 
