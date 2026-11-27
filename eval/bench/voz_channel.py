@@ -52,16 +52,15 @@ class PhoneLine:
     async def hear(self, text, task, turn, keypad=None):
         """(heard text, info) for one citizen turn.
 
-        keypad: the field the call has just invited the citizen to type (gencat.voz.teclat). A citizen who follows
-        the instruction types that value, which reaches the agent intact; the rest of the turn is spoken.
+        keypad: whether the call has offered the keypad (gencat.voz.teclat). From then on a citizen who follows the
+        instruction types the DNI/NIE, postal code and IBAN, which reach the agent intact; the rest is spoken.
         """
         if keypad:
-            keys = teclat.keys_for(keypad, text)
-            typed = teclat.compose(keypad, keys[0]) if keys else None
+            got, rest = teclat.typed_in(text)
+            typed = [t for t in (teclat.compose(f, k) for f, k in got) if t]
             if typed:
-                rest = keys[1]
                 heard, info = await self.hear(rest, task, turn) if re.search(r"\w{3}", rest) else ("", {})
-                return (heard + " " + typed).strip(), {**info, "teclat": keys[0]}
+                return (heard + " " + " ".join(typed)).strip(), {**info, "teclat": [k for _, k in got]}
         if not text.strip():
             return text, {}
         spoken = dir_en_veu(text, task.get("idioma", "ca"))

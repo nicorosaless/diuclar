@@ -246,7 +246,7 @@ async def run_one(client, args, task, run_idx):
                 names = {t.name for t in listing.tools}
                 orch = Orchestrator(args.mode, listing, openai_tools(listing))
                 citizen_texts = []
-                keypad = None  # layer C with --voz-teclat: the field the citizen was just invited to type
+                keypad = False  # layer C with --voz-teclat: whether the call has offered the keypad
                 messages = [{"role": "system", "content": prompts.AGENT},
                             {"role": "assistant", "content": prompts.GREETING}]
                 sim = prompts.sim_start(task)
@@ -260,7 +260,6 @@ async def run_one(client, args, task, run_idx):
                     if args.line:  # layer C: the agent hears the citizen through a phone line and an ASR
                         said, info = await args.line.hear(said, task, 1000 * run_idx + n, keypad=keypad)
                         record["turns"][-1].update(heard=said, **info)
-                        keypad = None
                     messages.append({"role": "user", "content": said or "..."})
                     if done:
                         # the citizen is hanging up; the agent still gets the turn to finish what was just
@@ -278,10 +277,10 @@ async def run_one(client, args, task, run_idx):
                     orch.on_agent_text(turn["text"])
                     record["turns"].append(turn)
                     heard_by_citizen = prompts.spoken(turn["text"])
-                    if args.line and args.voz_teclat and (kp := teclat.offer(turn["text"])):
-                        # the call invites the citizen to type it (gencat.voz.teclat); the agent's history says so too
-                        keypad, line = kp
-                        turn["teclat"] = keypad
+                    if args.line and args.voz_teclat and not keypad and (kp := teclat.offer(turn["text"])):
+                        # once per call, the line inviting the keypad (gencat.voz.teclat); the agent's history has it too
+                        keypad, line = True, kp[1]
+                        turn["teclat"] = "ofert"
                         heard_by_citizen = f"{heard_by_citizen} {line}".strip()
                         last = next(m for m in reversed(messages) if m["role"] == "assistant")
                         last["content"] = f"{last.get('content') or ''} {line}".strip()

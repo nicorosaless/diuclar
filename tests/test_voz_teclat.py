@@ -10,8 +10,17 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(offer("Ara necessito el teu codi postal.")[0], "cp")
         self.assertEqual(offer("Molt bé. Em pots dir el teu DNI?")[0], "dni")
 
+    def test_a_list_of_fields_offers_it_too(self):  # dev layer C: forms start with the whole list
+        self.assertEqual(offer("Necessito el teu nom, cognoms, DNI i telèfon.")[0], "dni")
+        self.assertEqual(offer("Per a la sol·licitud em caldrà: nom, DNI o NIE, adreça amb codi postal i l'IBAN.")[0], "dni")
+
+    def test_typed_in_a_turn(self):
+        from gencat.voz.teclat import typed_in
+        got, rest = typed_in("Em dic Carlos. El meu DNI és 41236879H i visc al 08911.")
+        self.assertEqual(got, [("dni", "41236879#"), ("cp", "08911#")])
+        self.assertNotIn("41236879", rest)
+
     def test_not_a_request(self):
-        self.assertIsNone(offer("Necessito el teu nom, cognoms, DNI i telèfon."))  # several fields: no keypad
         self.assertIsNone(offer("Et resumeixo: DNI 12345678Z, codi postal 08001. Ho confirmes?"))
         self.assertIsNone(offer("El DNI ha de ser vigent."))
         self.assertIsNone(offer(""))
@@ -81,13 +90,13 @@ class PhoneLineKeypadTests(unittest.TestCase):
 
     def test_typed_dni_reaches_the_agent_intact(self):
         pl = self.line("D'acord, aquí el tens")
-        heard, info = self.hear(pl, "D'acord, aquí el tens: 57370750X.", "dni")
-        self.assertEqual(info["teclat"], "57370750#")
+        heard, info = self.hear(pl, "D'acord, aquí el tens: 57370750X.", True)
+        self.assertEqual(info["teclat"], ["57370750#"])
         self.assertTrue(heard.endswith("El meu DNI és 57370750X (ho he teclejat)."), heard)
         self.assertNotIn("57370750", pl.voice.last)  # the number was typed, not said
 
     def test_without_the_value_it_is_all_spoken(self):
         pl = self.line("Un moment que el busco.")
-        heard, info = self.hear(pl, "Un moment que el busco.", "dni")
+        heard, info = self.hear(pl, "Un moment que el busco.", True)
         self.assertNotIn("teclat", info)
         self.assertEqual(heard, "Un moment que el busco.")

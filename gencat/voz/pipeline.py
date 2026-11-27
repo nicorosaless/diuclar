@@ -112,7 +112,7 @@ def make_call_processor(cfg: Config, call_id: str):
             self.last_activity = time.monotonic()
             self.ticker = None
             self.seen_user = 0
-            self.keypad, self.keys, self.keys_timer = None, "", None  # gencat.voz.teclat
+            self.keypad_offered, self.keys, self.keys_timer = False, "", None  # gencat.voz.teclat
             self.events = EventLog(call_id)  # call log: what was heard, said, and decided (also fed to /prova)
 
         # ---------------------------------------------------------------- speech out
@@ -153,9 +153,9 @@ def make_call_processor(cfg: Config, call_id: str):
                                                                                   if k != "text"}})
                     if self.agent.derivat:
                         return await self.hang_up("derivat")
-                    kp = teclat.offer(turn["text"])
-                    if kp:  # the DNI/NIE, postal code or IBAN: invite the keypad, which the ASR cannot beat
-                        self.keypad, line = kp
+                    kp = None if self.keypad_offered else teclat.offer(turn["text"])
+                    if kp:  # once per call: invite the keypad for the DNI/NIE, postal code and IBAN
+                        self.keypad_offered, line = True, kp[1]
                         await self.say(line, force=True)
                         last = next(m for m in reversed(self.agent.messages) if m["role"] == "assistant")
                         last["content"] = f"{last.get('content') or ''} {line}".strip()
@@ -171,8 +171,8 @@ def make_call_processor(cfg: Config, call_id: str):
                 logger.error(f"derivar_a_huma failed: {e}")
 
         async def keys_done(self):
-            keys, field = self.keys, self.keypad or teclat.guess_field(self.keys)
-            self.keys, self.keypad = "", None
+            keys, field = self.keys, teclat.guess_field(self.keys)  # keys are welcome at any point of the call
+            self.keys = ""
             if self.keys_timer:
                 self.keys_timer.cancel()
                 self.keys_timer = None

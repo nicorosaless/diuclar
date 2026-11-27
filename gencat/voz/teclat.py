@@ -3,8 +3,9 @@
 Layer C (job 49474034): through the phone line the DNI reached the agent intact 11 times out of 106 and the postal
 code 18 of 30, and the forms stalled in correction loops. The keypad loses nothing. Deterministic, not the LLM:
 
-- After each agent turn, `offer()` looks at what the agent just asked. If it asks for the DNI/NIE, the postal
-  code or the IBAN, the call adds one line inviting the citizen to type it, ending with the hash key.
+- After each agent turn, `offer()` looks at what the agent just asked. The first time it asks for (or lists) the
+  DNI/NIE, the postal code or the IBAN, the call adds one line inviting the citizen to type them, ending each with
+  the hash key. The keypad stays open for the rest of the call.
 - The keys typed are turned into the citizen's turn by `compose()`. The DNI letter is not typed: it is the mod-23
   check of the number, so the 8 digits are enough. A NIE starts with `*` and 0, 1 or 2 for X, Y or Z.
 
@@ -21,6 +22,9 @@ FIELDS = {
     "iban": r"\b(iban|compte bancari|numero de compte)\b",
 }
 ASKING = r"\?|\b(necessit\w*|digue\w*|diga\w*|em pots dir|em podeu dir|pots dir|indica\w*|quin es|quina es|demano)\b"
+OFFER_ONCE = ("Quan et demani el DNI, el codi postal o l'IBAN, els pots teclejar al teclat del telèfon i acabar amb "
+              "el coixinet. El DNI, sense la lletra; si és un NIE, comença amb l'asterisc i el zero per a la X, l'u per "
+              "a la Y o el dos per a la Z.")
 OFFER = {
     "dni": ("Pots teclejar el número del DNI al teclat del telèfon, sense la lletra, i acabar amb el coixinet. "
             "Si és un NIE, comença amb l'asterisc i el zero per a la X, l'u per a la Y o el dos per a la Z."),
@@ -34,22 +38,22 @@ def _fold(text):
 
 
 def offer(agent_text):
-    """(field, line to say) if the agent's last sentence asks for a keypad field, else None.
+    """(field, line to say) the first time the agent asks for, or lists as needed, a keypad field; else None.
 
-    Only the last sentence counts (a summary that lists the DNI before "ho confirmes?" is not a request), and a
-    sentence naming several fields is a summary too.
+    Called after every agent turn; the caller says the line once per call and keeps the keypad open from then on.
+    Dev layer C (job 49477795): the agent lists all the form's fields at once ("necessito: nom, DNI, ..., IBAN")
+    and the citizen gives the DNI straight away, so waiting for a single-field request missed almost every form.
+    A summary to confirm is not a request.
     """
-    sentences = [s for s in re.split(r"(?<=[.!?])\s+", (agent_text or "").strip()) if s]
-    if not sentences:
+    t = _fold(agent_text)
+    if not t or re.search(r"\bconfirm|\bson correct|\bes correct", t):
         return None
-    last = _fold(sentences[-1])
-    if not re.search(ASKING, last) or re.search(r"\bconfirm", last):
+    if not re.search(ASKING + r"|\b(dades|em caldra|caldra|comencem)\b", t):
         return None
-    named = [f for f, p in FIELDS.items() if re.search(p, last)]
-    others = len(re.findall(r"\b(nom|cognoms|telefon|adreca|data de naixement|municipi)\b", last))
-    if len(named) != 1 or others >= 2:
-        return None
-    return named[0], OFFER[named[0]]
+    for field, pattern in FIELDS.items():
+        if re.search(pattern, t):
+            return field, OFFER_ONCE
+    return None
 
 
 def dni_letter(number8):
@@ -77,6 +81,17 @@ def guess_field(keys):
     """Keys typed without an offer: the field by length (8 or *+8: DNI/NIE, 5: postal code, 22: IBAN)."""
     k = (keys or "").rstrip("#")
     return {8: "dni", 9: "dni" if k.startswith("*") else None, 5: "cp", 22: "iban"}.get(len(k))
+
+
+def typed_in(citizen_text):
+    """Every keypad value a citizen would type in this turn, once the keypad was offered: [(field, keys)], rest."""
+    out, rest = [], citizen_text or ""
+    for field in FIELDS:
+        found = keys_for(field, rest)
+        if found:
+            out.append((field, found[0]))
+            rest = found[1]
+    return out, rest
 
 
 def keys_for(field, citizen_text):

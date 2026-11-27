@@ -11,7 +11,8 @@ case "${1:-push}" in
   push)
     $RSH $MN5_USER@${MN5_HOST:-alogin1.bsc.es} "mkdir -p $WORK/repo/data/build $WORK/logs $WORK/pylib $WORK/out" 2>/dev/null
     # The phone MCP (gencat.telefon_mcp) needs the snapshot manifest, 8gmd and 9p3b and the bge-m3 cache.
-    rsync -az -e "$RSH" --exclude .venv --exclude .git \
+    # --no-links: a local symlink (e.g. data/ shared from another worktree) must never replace a real file on MN5
+    rsync -az --no-links -e "$RSH" --exclude .venv --exclude .git \
       --include 'data/snapshot-*/manifest.json' --include 'data/snapshot-*/8gmd-gz7i.json' \
       --include 'data/snapshot-*/9p3b-4s2k.json' --exclude 'data/snapshot-*/*' \
       --include 'data/build/emb-bge-m3-*' --exclude 'data/build/emb-*' --exclude 'data/build/synth*.jsonl' \
