@@ -1,0 +1,68 @@
+#!/bin/bash
+#SBATCH --job-name=gencat-bench
+#SBATCH --account=<compte>
+#SBATCH --qos=acc_debug
+#SBATCH --nodes=1
+#SBATCH --gres=gpu:2
+#SBATCH --cpus-per-task=80
+#SBATCH --time=01:30:00
+#SBATCH --output=/gpfs/scratch/$MN5_ACCOUNT/%u/gencat/logs/bench-%j.out
+# Benchmark job: the simulated citizen on GPU 0 and the candidates one after another on the remaining GPUs.
+# The job ends when the last runner ends, so no GPU sits idle until the time limit (budget: docs/benchmark.md).
+#
+# Usage: sbatch [--gres=gpu:N --cpus-per-task=40N] mn5/bench.sbatch model [model ...]
+#   models are names from mn5/models.tsv; ask for 3 GPUs when a 2-GPU model (alia-40b-fc) is in the list.
+# Environment:
+#   RUNNER  command run once per candidate (default: the tool-call smoke test). It gets
+#           CANDIDATE_URL, CANDIDATE_MODEL, SIM_URL, SIM_MODEL and OUT (a JSONL path) in its environment.
+#   SIM=0   do not start the simulator (for jobs that do not need it).
+source /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo/mn5/env.sh
+cd $WORK/repo
+RUNNER=${RUNNER:-python3 eval/smoke_tools.py}
+LOGS=$WORK/logs; RESULTS=$WORK/results/$SLURM_JOB_ID; mkdir -p $LOGS $RESULTS
+ngpu=$(echo "${CUDA_VISIBLE_DEVICES:-0}" | tr , '\n' | wc -l)
+first=0; pids=()
+trap 'kill ${pids[@]} 2>/dev/null' EXIT
+# stop_server <pid> <name>: stop a candidate and make sure its GPUs are free before the next one loads.
+stop_server() {
+  kill $1 2>/dev/null
+  for i in $(seq 1 30); do kill -0 $1 2>/dev/null || break; sleep 2; done
+  pkill -u $USER -f -- "--served-model-name $2 " 2>/dev/null; wait $1 2>/dev/null
+  for i in $(seq 1 30); do [ -z "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader -i ${devs})" ] && return; sleep 2; done
+  echo "WARN GPU $devs still busy after stopping $2"
+}
+
+if [ "${SIM:-1}" = 1 ]; then
+  CUDA_VISIBLE_DEVICES=0 run vllm serve $TEACHER --served-model-name sim --trust-remote-code --quantization fp8 \
+    --max-model-len 16384 --gpu-memory-utilization 0.90 --enable-prefix-caching --port 8000 \
+    > $LOGS/bench-$SLURM_JOB_ID-sim.log 2>&1 &
+  sim_pid=$!; pids+=($sim_pid); first=1
+  export SIM_URL=http://localhost:8000/v1 SIM_MODEL=sim
+fi
+
+status=0
+for name in "$@"; do
+  line=$(awk -F'\t' -v n="$name" '$1 == n' mn5/models.tsv)
+  [ -n "$line" ] || { echo "SKIP $name: not in mn5/models.tsv"; status=1; continue; }
+  IFS=$'\t' read -r _ path gpus parser maxlen extra <<< "$line"
+  if [ $((first + gpus)) -gt "$ngpu" ]; then echo "SKIP $name: needs $gpus GPUs, job has $((ngpu - first)) free"; status=1; continue; fi
+  devs=$(seq -s, $first $((first + gpus - 1)))
+  echo "$(date +%T) START $name on GPU $devs"
+  CUDA_VISIBLE_DEVICES=$devs run vllm serve $WORK/$path --served-model-name $name --port 8001 \
+    --tensor-parallel-size $gpus --max-model-len $maxlen --gpu-memory-utilization 0.90 --enable-prefix-caching \
+    --enable-auto-tool-choice --tool-call-parser $parser $extra \
+    > $LOGS/bench-$SLURM_JOB_ID-$name.log 2>&1 &
+  pid=$!; pids+=($pid)
+  if ! wait_server 8001 $pid; then
+    echo "$(date +%T) FAIL $name: vLLM did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-$name.log; status=1
+    stop_server $pid $name; continue
+  fi
+  if [ -n "${sim_pid:-}" ] && ! wait_server 8000 $sim_pid; then
+    echo "$(date +%T) FAIL simulator did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-sim.log; exit 1
+  fi
+  CANDIDATE_URL=http://localhost:8001/v1 CANDIDATE_MODEL=$name OUT=$RESULTS/$name.jsonl run $RUNNER || status=1
+  echo "$(date +%T) END $name"
+  stop_server $pid $name
+done
+echo "results in $RESULTS"
+exit $status

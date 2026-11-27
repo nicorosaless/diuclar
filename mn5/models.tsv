@@ -1,0 +1,8 @@
+# name	path (relative to $WORK)	gpus	tool parser	max len	extra vLLM args
+# Read by mn5/bench.sbatch. Tab-separated; the last column may contain spaces.
+salamandra-7b-fc	models/salamandra-7b-fc-2607	1	hermes	8192
+alia-40b-fc	models/ALIA-40b-fc-2606	2	hermes	8192
+qwen3.5-4b	models/Qwen3.5-4B	1	qwen3_coder	16384
+qwen3.5-9b	models/Qwen3.5-9B	1	qwen3_coder	16384
+qwen3.5-35b-a3b	models/Qwen3.5-35B-A3B	1	qwen3_coder	16384	--quantization fp8
+mistral-small-3.2	models/Mistral-Small-3.2-24B-Instruct-2506	1	mistral	16384	--tokenizer-mode mistral
