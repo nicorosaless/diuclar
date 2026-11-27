@@ -43,7 +43,7 @@ Plan de la parte que llevamos nosotros: el benchmark, muchos más modelos y las 
 
 ### Ciudadano simulado
 
-- **Un único simulador para todas las ejecuciones:** `Llama-3.3-Nemotron-Super-49B` en MN5, que ya está preinstalado (no hay que subir nada) y no es candidato. Va a T=0.7 con la ficha de la tarea y termina con `<FI_TRUCADA>`.
+- **Un único simulador para todas las ejecuciones:** `Llama-3.3-Nemotron-Super-49B` en MN5, que ya está preinstalado (no hay que subir nada) y no es candidato. Se sirve en FP8 (`--quantization fp8`) en 1 sola GPU para que cada job cueste 2 GPU y no 3; el piloto dice si la calidad aguanta. Va a T=0.7 con la ficha de la tarea y termina con `<FI_TRUCADA>`.
   - Se ha cambiado del plan anterior (subagentes T3) porque son unas 2.000 conversaciones y hace falta concurrencia ≥16 dentro del nodo.
   - Los subagentes T3 se quedan para generar las tareas y para los modelos frontera.
 - **Piloto el 28/11:** 15 conversaciones revisadas a mano. El simulador tiene que fallar en menos del 5 %: debe mantener el idioma, dar los hechos de uno en uno, hacer la corrección prevista y cerrar. Si falla, se cambia a `Mistral-Small-3.2-24B` y se saca de los candidatos.
@@ -83,14 +83,14 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
 
 | Modelo | Parámetros | Por qué entra | Servido |
 |---|---:|---|---|
-| `BSC-LT/salamandra-7b-fc-2607` | 7,8B | Aina con function calling; alumno del LoRA. **Restringido: Nico tiene que pedir acceso** | MN5, 1 GPU |
+| `BSC-LT/salamandra-7b-fc-2607` | 7,8B | Aina con function calling; alumno del LoRA. Restringido; acceso concedido el 27/11 | MN5, 1 GPU |
 | `BSC-LT/ALIA-40b-fc-2606` | 40B | Techo de Aina y candidato a profesor | MN5, 2 GPU (TP=2, bf16) |
 | `Qwen/Qwen3.5-9B` | 9,7B | Rival abierto del mismo tamaño | MN5, 1 GPU |
 | `Qwen/Qwen3.5-35B-A3B` | 35B MoE, 3B activos | Calidad de ~30B con la latencia de un 3B | MN5, 1 GPU en FP8 o 2 en bf16 |
 | `mistralai/Mistral-Small-3.2-24B-Instruct-2506` | 24B | Europeo y fuerte en lenguas romances; cabe en una sola H100 | MN5, 1 GPU |
 | `Qwen/Qwen3.5-4B` | 4,7B | Para latencia baja y para la L4 de respaldo | MN5, 1 GPU |
 
-### Secundarios (si sobra tiempo, en este orden)
+### Secundarios (el presupuesto cubre los 2 primeros; el resto solo si sobra margen)
 
 | Modelo | Parámetros | Por qué |
 |---|---:|---|
@@ -110,7 +110,8 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
 ## Cómo se ejecuta en MN5
 
 - **Un job con todo dentro del mismo nodo:** vLLM para los candidatos, vLLM para el simulador, `telefon_mcp` (lee el snapshot, sin internet) y el runner. El runner es un bucle en Python con un cliente OpenAI y herramientas: llama al MCP, al simulador y al candidato con 16 conversaciones en paralelo y escribe un JSONL por tarea. Así el TTFT no pasa por el túnel.
-- **Reparto de un nodo de 4 GPU:** 2 para el simulador (Nemotron con TP=2) y 2 para candidatos. Pueden ser dos modelos de 1 GPU o uno de 2. Si el piloto deja Mistral-Small como simulador, ocupa 1 GPU y quedan 3 para candidatos.
+- **No se pide el nodo entero.** MN5 cobra por GPU (`gres/gpu=1` factura 40 núcleos, según `sacct`). Un job normal pide 2 GPU: 1 para el simulador y 1 para el candidato de turno, y los candidatos de 1 GPU pasan uno detrás de otro dentro del mismo job. ALIA-40b (TP=2) va en un job de 3 GPU.
+- **El job se acaba cuando acaba el runner.** Los `gencat-serve` de Àlex llegaron todos a TIMEOUT a las 2 h con 2–4 GPU ocupadas y sin trabajo: unas 24 GPU-h. Con 40 de tope eso no se puede repetir.
 - **`mn5/serve.sbatch` se rehace como `mn5/bench.sbatch`:**
   - `--gres` como parámetro;
   - `--max-model-len 16384`;
@@ -119,29 +120,33 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
   - el job termina cuando acaba el runner.
 - **Colas:** `acc_debug` (≤2 h) para casi todo. `acc_training` solo para el LoRA y para lo que pase de 2 h, siempre con `--time` ajustado.
 - **Pesos:** `mn5/upload_models.sh` con `Authorization: Bearer` y una lista de repos. Hay espacio de sobra (scratch al 26 %; nuestro directorio ocupa 116 GB). El núcleo ronda los 250 GB.
-- **ASR (capa B):** `faster-whisper`, `ctranslate2` y `nemo` no están en el contenedor. Se suben como wheels a `pylib/` o se mide en Colab, que es poco cómputo.
+- **ASR (capa B):** `faster-whisper`, `ctranslate2` y `nemo` no están en el contenedor. Se mide en Colab, fuera de las 40 GPU-h.
 
 ### Presupuesto de GPU-h
 
-| Bloque | GPU-h estimadas |
-|---|---:|
-| Smoke tests de parsers (núcleo y secundarios) | 4 |
-| Piloto del simulador | 2 |
-| Dev, 2–3 iteraciones (núcleo, líneas base y secundarios) | 18 |
-| Test (60 tareas más transfer; k=4 en los 3 mejores y en la ablación, k=1 en el resto) | 16 |
-| Ablación (prompt → orquestador → verificador → LoRA) | 4 |
-| Capa B (ASR, si va en MN5) | 3 |
-| LoRA: barrido de 4–5 configuraciones y medición | 6 |
-| **Total estimado** | **~53** |
+**Tope duro: 40 GPU-h** (Nico, 27/11). Se planifican 26 y quedan 14 de margen para repetir jobs que fallen. Cuenta en `docs/cifras.md` con `sacct` después de cada job.
 
-**Tope: 80 GPU-h nuevas, con una revisión al llegar a 50.** Se lleva la cuenta en `docs/cifras.md` con `sacct` después de cada job. El TTS sigue usando la misma cuenta.
+| Bloque | Cómo | GPU-h |
+|---|---|---:|
+| Smoke test de parsers y piloto del simulador | Un job de 2 GPU, ~1,5 h: los 6 del núcleo cargan y hacen 3 llamadas cada uno; 15 conversaciones piloto | 3 |
+| Dev, pasada 1 | 40 tareas, k=1: los 6 del núcleo y las 4 líneas base de `engine.py` | 4 |
+| Dev, pasadas 2 y 3 | Solo los 3 mejores y `salamandra-7b-fc`, tras cambiar prompt u orquestador | 5 |
+| Secundarios | Los 2 primeros, una pasada de dev | 2 |
+| Test | 70 tareas; k=4 en los 3 mejores y en `salamandra-7b-fc`, k=1 en el resto; ablación incluida | 8 |
+| LoRA | Solo si pasa la compuerta: 2 configuraciones (no 5) y su medición | 4 |
+| Capa B (ASR) | Colab | 0 |
+| **Planificado** | | **26** |
+
+- **Revisión al llegar a 20:** si vamos por encima de lo previsto, se recorta en el orden de abajo antes de seguir.
+- **Al llegar a 32:** solo se lanza el test. Nada de dev ni de secundarios.
+- **Supuesto:** el TTS de Nico no sale de estas 40. Si sale, se quitan primero los secundarios y luego el LoRA.
 
 ## Calendario
 
 | Fecha | Qué |
 |---|---|
-| **26/11 (jue)** | Nico pide acceso a `salamandra-7b-fc-2607`. Empieza la subida de pesos: ALIA-40b, Qwen3.5-9B, Qwen3.5-35B-A3B, Mistral-Small y Qwen3.5-4B |
-| **27/11 (vie)** | `bench.sbatch` y `upload_models.sh` arreglados. Plantillas de chat y parsers comprobados. `telefon_mcp` con lectura y el esqueleto de sesión y `/admin`. Arreglos del JSON en vLLM, de CUDA en `retrieve.py` y del evaluador |
+| **26/11 (jue)** | Nico pide acceso a `salamandra-7b-fc-2607` (concedido el 27/11). Primer intento de subida de pesos; se cortó a los 2 minutos |
+| **27/11 (vie)** | Subida de pesos relanzada como servicio, con reanudación: salamandra-7b-fc, Qwen3.5-4B, Qwen3.5-9B, ALIA-40b, Mistral-Small y Qwen3.5-35B-A3B. `bench.sbatch` arreglado. Plantillas de chat y parsers comprobados. `telefon_mcp` con lectura y el esqueleto de sesión y `/admin`. Arreglos del JSON en vLLM, de CUDA en `retrieve.py` y del evaluador |
 | **28/11 (sáb)** | Smoke test de parsers en `acc_debug`. Generador de tareas y 40 de dev. Piloto del simulador (15 conversaciones) |
 | **29–30/11** | `telefon_mcp` con escrituras y estado. Runner con concurrencia de 16. Primera pasada en dev del núcleo, los frontera y las líneas base |
 | **01/12 (mar) 12:00** | Inscripción. Iteración del prompt y del orquestador, solo en dev. Secundarios |
@@ -156,10 +161,11 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
 
 En este orden:
 1. Los secundarios.
-2. k=4 solo en los 3 mejores.
-3. El LoRA, porque la ablación sin él sigue valiendo.
-4. Capa B con 2 ASR.
-5. Capa C reducida a latencia y carga.
+2. La pasada 3 de dev.
+3. k=4 solo en los 3 mejores.
+4. El LoRA, porque la ablación sin él sigue valiendo.
+5. Capa B con 2 ASR.
+6. Capa C reducida a latencia y carga.
 
 ## Lo que el pitch necesita sí o sí
 
@@ -174,5 +180,5 @@ En este orden:
 - Que los parsers y `strict` de los dos modelos fc de Aina funcionan en vLLM 0.27. Se ve en el smoke test del 28/11.
 - Que Qwen3.5 y Gemma 4 funcionan con transformers 5.15 y vLLM 0.27.
 - El catalán real de Qwen3.5 y de Mistral-Small. Lo dice la pasada de dev.
-- Que Nemotron-49B sirve como ciudadano en catalán. Lo dice el piloto.
+- Que Nemotron-49B en FP8 sirve como ciudadano en catalán. Lo dice el piloto.
 - Si los Whisper de Aina se entrenaron con los datasets públicos de la capa B. Hay que revisar sus model cards.
