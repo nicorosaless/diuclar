@@ -77,17 +77,23 @@ class PoliticaTests(unittest.TestCase):
         self.assertEqual(lang.turn("es"), "es")
         self.assertEqual(lang.turn("ca"), "es")
 
-    def test_sentence_gate(self):
-        from gencat.voz.politica import gate, sentences
-        done, rest = sentences("Hola. Necessites el DNI. I també el lli")
-        self.assertEqual((done, rest), (["Hola.", "Necessites el DNI."], "I també el lli"))
-        ok, probs, spoken = gate("L'import és de 664,20 €.", '{"import": "664,20"}')
-        self.assertTrue(ok)
-        self.assertIn("sis-cents", spoken)
-        self.assertFalse(gate("Cobraràs 950 euros al mes.", "{}")[0])
-        self.assertFalse(gate("Té dret a la prestació.", "")[0])
-        self.assertTrue(gate("No sé si té dret a la prestació.", "")[0])
-        self.assertTrue(gate("Truqui al 012.", "")[0])
+    def test_language_of_a_turn(self):
+        from gencat.voz.politica import detect_lang
+        self.assertEqual(detect_lang("Hola, quiero pedir una cita para renovar el DNI"), "es")
+        self.assertEqual(detect_lang("Bon dia, vull demanar una beca per al meu fill"), "ca")
+        self.assertIsNone(detect_lang("sí"))  # too short to move the policy
+        self.assertIsNone(detect_lang("612 34 56 78"))
+
+    def test_emergency_numbers_digit_by_digit(self):
+        from gencat.voz.normalitzador import dir_en_veu
+        self.assertEqual(dir_en_veu("Truca al 112.", "ca"), "Truca al u u dos.")
+        self.assertEqual(dir_en_veu("Llama al 112.", "es"), "Llama al uno uno dos.")
+        self.assertIn("cent dotze euros", dir_en_veu("Són 112 euros.", "ca"))
+
+    def test_acronyms_in_parentheses_are_not_read(self):
+        from gencat.voz.normalitzador import dir_en_veu
+        self.assertEqual(dir_en_veu("Ajuts per a llibres en català (MANUALS).", "ca"), "Ajuts per a llibres en català.")
+        self.assertIn("(per exemple", dir_en_veu("Porta un document (per exemple el DNI).", "ca"))
 
     def test_helplines_are_spoken_in_digit_groups(self):
         from gencat.voz.normalitzador import dir_en_veu

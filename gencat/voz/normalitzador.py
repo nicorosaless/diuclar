@@ -99,6 +99,7 @@ def dir_en_veu(text, idioma="ca"):
     t = re.sub(r"https?://\S+|www\.\S+", "", t)  # never read URLs; the agent says "al web gencat.cat" instead
     t = re.sub(r"\bgencat\.cat\b", "gencat punt cat", t)
     t = re.sub(r"[*_#`>]+", "", t)  # markdown
+    t = re.sub(r"\s*\((?:[A-ZÀ-Ú][A-ZÀ-Ú0-9·.\- ]{1,20})\)", "", t)  # "(MANUALS)", "(RGC)": acronyms are not said
     t = re.sub(r"(?m)^\s*(?:[-•]|\d+[.)])\s+", "", t)
     for pat, rep in ABBREV[lang].items():
         t = re.sub(pat, rep, t)
@@ -106,7 +107,7 @@ def dir_en_veu(text, idioma="ca"):
     t = re.sub(r"\b[A-Z]{2,4}-\d{4}-\d{6}\b", lambda m: spell(m.group(0), lang), t)  # registration numbers
     t = re.sub(r"\bES\d{2}(?:\s?\d{4}){5}\b", lambda m: spell(m.group(0), lang), t)  # IBAN
     t = re.sub(r"\b[XYZ]\s?\d{7}\s?[A-Z]\b|\b\d{8}\s?-?\s?[A-Z]\b", lambda m: spell(re.sub(r"[\s-]", "", m.group(0)), lang), t)
-    t = re.sub(r"\b0\d{2}\b", lambda m: digits(m.group(0), lang), t)  # 012, 016, 024
+    t = re.sub(r"\b0\d{2}\b|\b112\b(?![.,]\d|\s?(?:€|EUR\b|euros?\b|%))", lambda m: digits(m.group(0), lang), t)  # 012, 016, 024 and 112, digit by digit
     t = re.sub(r"\b[89]00\s\d{3}\s\d{3}\b", lambda m: ", ".join(digits(g, lang) for g in m.group(0).split()), t)  # 900 900 120
     t = re.sub(r"\b(?:\+34\s?)?[6789]\d{2}(?:[\s.]?\d{2}){3}\b|\b(?:\+34\s?)?[6789]\d{8}\b", lambda m: _phone(m, lang), t)
     t = re.sub(r"\b(?:0[1-9]|[1-4]\d|5[0-2])\d{3}\b(?=[^\d€%]|$)", lambda m: digits(m.group(0), lang) if re.search(

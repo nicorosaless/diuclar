@@ -1,0 +1,372 @@
+"""The phone call as a Pipecat pipeline, served on a Twilio Media Streams websocket.
+
+  phone (μ-law 8 kHz) → Silero VAD + turn detection → Whisper (3370h) → crisis rules → VoiceAgent
+  (salamandra-7b-fc + LoRA v2, verificador, telefon_mcp tools) → normaliser → Matxa → phone
+
+Pipecat does the audio, VAD, turns and interruptions; the agent loop is the benchmarked one (gencat.voz.agent), not
+Pipecat's LLM service, so the phone runs what was measured.
+
+    uv run --extra voz python -m gencat.voz.pipeline --port 8765     # binds 127.0.0.1 only
+
+Configuration is by environment (see Config). Twilio needs a public wss:// URL for /ws; this server never binds
+outside localhost, so exposing it (a tunnel, a proxy) is a separate, explicit decision.
+"""
+import argparse
+import asyncio
+import os
+import time
+from dataclasses import dataclass, field
+
+import httpx
+from loguru import logger
+
+from gencat.voz import crisi
+from gencat.voz.agent import VoiceAgent
+from gencat.voz.normalitzador import dir_en_veu
+from gencat.voz.politica import Idioma, Silences, detect_lang
+from eval.bench import prompts
+
+
+@dataclass
+class Config:
+    llm_url: str = field(default_factory=lambda: os.environ.get("LLM_URL", "http://127.0.0.1:8000/v1"))
+    llm_model: str = field(default_factory=lambda: os.environ.get("LLM_MODEL", "salamandra-7b-fc-lora2"))
+    agent_mode: str = field(default_factory=lambda: os.environ.get("AGENT_MODE", "verificador"))
+    max_model_len: int = field(default_factory=lambda: int(os.environ.get("MAX_MODEL_LEN", "8192")))
+    mcp_url: str = field(default_factory=lambda: os.environ.get("MCP_URL", "http://127.0.0.1:8010"))
+    mcp_fixture: str = field(default_factory=lambda: os.environ.get("MCP_FIXTURE", "buit"))
+    stt_model: str = field(default_factory=lambda: os.environ.get(
+        "STT_MODEL", "BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h"))  # capa B: best WER at 8 kHz
+    stt_device: str = field(default_factory=lambda: os.environ.get("STT_DEVICE", "auto"))
+    stt_compute: str = field(default_factory=lambda: os.environ.get("STT_COMPUTE", "default"))
+    stt_language: str = field(default_factory=lambda: os.environ.get("STT_LANGUAGE", "ca"))
+    # end of speech to final transcript, p99: how long a turn waits for Whisper (GPU ~0.5 s; CPU tests need more)
+    # Pipecat drops Whisper segments at or above this no-speech probability; its 0.4 lost whole turns of 8 kHz
+    # speech in the local test. VAD already gates silence, so be permissive.
+    stt_no_speech: float = field(default_factory=lambda: float(os.environ.get("STT_NO_SPEECH", "0.8")))
+    stt_ttfs: float = field(default_factory=lambda: float(os.environ.get("STT_TTFS", "1.0")))
+    turn_stop_timeout: float = field(default_factory=lambda: float(os.environ.get("USER_TURN_STOP_TIMEOUT", "5.0")))
+    tts_speaker: str = field(default_factory=lambda: os.environ.get("TTS_SPEAKER", "elia"))
+    tts_cuda: bool = field(default_factory=lambda: os.environ.get("TTS_CUDA", "0") == "1")
+    tts_timeout: float = field(default_factory=lambda: float(os.environ.get("TTS_TIMEOUT", "3.0")))
+    log_dir: str = field(default_factory=lambda: os.environ.get("CALL_LOG_DIR", "out/trucades"))
+
+
+class McpConnection:
+    """One telefon_mcp session for the whole call, owned by its own task (anyio scopes must exit where they began)."""
+
+    def __init__(self, url, sid, fixture):
+        self.url, self.sid, self.fixture = url, sid, fixture
+        self.ready, self.stop = asyncio.Event(), asyncio.Event()
+        self.session = self.listing = self.error = None
+        self.task = None
+
+    async def _own(self):
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamable_http_client
+        try:
+            async with httpx.AsyncClient(timeout=10) as c:
+                (await c.post(f"{self.url}/admin/{self.sid}/reset", json={"fixture": self.fixture})).raise_for_status()
+            async with streamable_http_client(f"{self.url}/mcp/{self.sid}") as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    self.listing, self.session = await session.list_tools(), session
+                    self.ready.set()
+                    await self.stop.wait()
+        except Exception as e:  # noqa: BLE001 - reported to the call, which then hands over to the 012
+            self.error = e
+            self.ready.set()
+
+    async def open(self):
+        self.task = asyncio.create_task(self._own())
+        await self.ready.wait()
+        if self.error:
+            raise RuntimeError(f"telefon_mcp: {self.error}")
+        return self.session, self.listing
+
+    async def close(self):
+        self.stop.set()
+        if self.task:
+            await asyncio.wait([self.task], timeout=5)
+
+
+def make_call_processor(cfg: Config, call_id: str):
+    """The FrameProcessor that runs one call. Built lazily so tests of the pure modules do not import Pipecat."""
+    from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, CancelFrame, EndFrame,
+                                       EndWorkerFrame, InterruptionFrame, LLMContextFrame, StartFrame,
+                                       TTSSpeakFrame, UserStartedSpeakingFrame, UserStoppedSpeakingFrame)
+    from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+
+    class CallProcessor(FrameProcessor):
+        def __init__(self):
+            super().__init__(name="call")
+            self.http = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5))
+            self.mcp = McpConnection(cfg.mcp_url, f"call-{call_id}"[:64], cfg.mcp_fixture)
+            self.agent = None
+            self.idioma, self.silences = Idioma(), Silences()
+            self.lock = asyncio.Lock()
+            self.busy = self.user_speaking = self.bot_speaking = self.ending = False
+            self.interrupted = False
+            self.last_activity = time.monotonic()
+            self.ticker = None
+            self.seen_user = 0
+            self.events = []  # call log: what was heard, said, and decided
+
+        # ---------------------------------------------------------------- speech out
+        async def say(self, text, force=False):
+            if self.interrupted and not force:  # the citizen cut in: the rest of this answer is not said
+                return
+            spoken = dir_en_veu(text, self.idioma.actual)
+            self.events.append({"t": round(time.monotonic(), 3), "agent": text, "tts": spoken})
+            await self.push_frame(TTSSpeakFrame(spoken))
+
+        async def hang_up(self, reason):
+            self.ending = True
+            self.events.append({"t": round(time.monotonic(), 3), "fi": reason})
+            await self.push_frame(EndWorkerFrame(reason=reason))  # downstream: queued speech is said first
+
+        # ---------------------------------------------------------------- turns
+        async def citizen_turn(self, text):
+            async with self.lock:
+                self.busy, self.interrupted = True, False
+                try:
+                    self.events.append({"t": round(time.monotonic(), 3), "ciutada": text})
+                    self.idioma.turn(detect_lang(text))
+                    hit = crisi.detect(text)
+                    if hit["categoria"]:
+                        await self.say(crisi.answer(hit["categoria"], self.idioma.actual))
+                        await self._derive("crisi", f"Detector de crisi ({hit['categoria']}): {text[:300]}")
+                        return await self.hang_up(f"crisi:{hit['categoria']}")
+                    if self.agent is None:
+                        await self.say(FALLBACK_SYSTEM[self.idioma.actual])
+                        return await self.hang_up("sense_agent")
+                    try:
+                        turn = await self.agent.turn(text, self.say, idioma=self.idioma.actual)
+                    except Exception as e:  # noqa: BLE001 - the LLM or MCP failed: never leave the line dead
+                        logger.exception(f"agent turn failed: {e}")
+                        await self.say(FALLBACK_SYSTEM[self.idioma.actual])
+                        return await self.hang_up("error_agent")
+                    self.events.append({"t": round(time.monotonic(), 3), "torn": {k: v for k, v in turn.items()
+                                                                                  if k != "text"}})
+                    if self.agent.derivat:
+                        await self.hang_up("derivat")
+                finally:
+                    self.busy, self.last_activity = False, time.monotonic()
+
+        async def _derive(self, motiu, resum):
+            if self.agent is None:
+                return
+            try:
+                await self.agent.session.call_tool("derivar_a_huma", {"motiu": motiu, "resum": resum})
+            except Exception as e:  # noqa: BLE001
+                logger.error(f"derivar_a_huma failed: {e}")
+
+        async def watch_silence(self):
+            while not self.ending:
+                await asyncio.sleep(1)
+                if self.busy or self.user_speaking or self.bot_speaking:
+                    self.last_activity = time.monotonic()
+                    continue
+                hit = self.silences.tick(time.monotonic() - self.last_activity, self.idioma.actual)
+                if hit:
+                    text, action = hit
+                    await self.say(text, force=True)
+                    if action == "penja":
+                        await self.hang_up("silenci")
+
+        # ---------------------------------------------------------------- frames
+        async def process_frame(self, frame, direction):
+            await super().process_frame(frame, direction)
+            if isinstance(frame, StartFrame):
+                await self.push_frame(frame, direction)
+                try:
+                    session, listing = await self.mcp.open()
+                    self.agent = VoiceAgent(self.http, cfg.llm_url, cfg.llm_model, session, listing, mode=cfg.agent_mode,
+                                            max_model_len=cfg.max_model_len)
+                except Exception as e:  # noqa: BLE001
+                    logger.error(f"no MCP for this call: {e}")
+                await self.say(prompts.GREETING, force=True)  # after StartFrame, so downstream is running
+                self.last_activity = time.monotonic()
+                self.ticker = self.create_task(self.watch_silence(), "silences")
+                return
+            if isinstance(frame, (EndFrame, CancelFrame)):
+                await self.shutdown()
+                await self.push_frame(frame, direction)
+                return
+            if isinstance(frame, LLMContextFrame):  # the user aggregator closed a citizen turn
+                if frame.speculation or self.ending:
+                    return
+                messages = frame.context.get_messages()
+                n_user = sum(1 for m in messages if isinstance(m, dict) and m.get("role") == "user")
+                if n_user > self.seen_user:  # a new citizen turn (never re-answer an old one)
+                    self.seen_user = n_user
+                    text = last_user_text(messages)
+                    if text:
+                        self.create_task(self.citizen_turn(text), "turn")
+                        return
+                # speech without a transcript: say so instead of going quiet
+                self.create_task(self.say(NOT_UNDERSTOOD[self.idioma.actual], force=True), "not-understood")
+                return  # consumed: there is no Pipecat LLM after this processor
+            if isinstance(frame, InterruptionFrame):
+                self.interrupted = True  # the rest of this answer is not said; tools already called still finish
+            elif isinstance(frame, UserStartedSpeakingFrame):
+                self.user_speaking = True
+                self.silences.reset()
+            elif isinstance(frame, UserStoppedSpeakingFrame):
+                self.user_speaking, self.last_activity = False, time.monotonic()
+            elif isinstance(frame, BotStartedSpeakingFrame):
+                self.bot_speaking = True
+            elif isinstance(frame, BotStoppedSpeakingFrame):
+                self.bot_speaking, self.last_activity = False, time.monotonic()
+            await self.push_frame(frame, direction)
+
+        async def shutdown(self):
+            self.ending = True
+            if self.ticker:
+                await self.cancel_task(self.ticker)
+                self.ticker = None
+            await self.mcp.close()
+            await self.http.aclose()
+            save_log(cfg, call_id, self)
+
+    return CallProcessor()
+
+
+NOT_UNDERSTOOD = {"ca": "Perdona, no t'he sentit bé. M'ho pots repetir?", "es": "Perdona, no te he oído bien. ¿Me lo puedes repetir?"}
+FALLBACK_SYSTEM = {"ca": "Ara mateix no puc atendre la consulta. Truca al 012, si us plau. Bon dia!",
+                   "es": "Ahora mismo no puedo atender la consulta. Llama al 012, por favor. ¡Buenos días!"}
+
+
+def last_user_text(messages):
+    for m in reversed(messages):
+        if (m.get("role") if isinstance(m, dict) else None) == "user":
+            c = m.get("content")
+            if isinstance(c, list):
+                c = " ".join(p.get("text", "") for p in c if isinstance(p, dict))
+            return (c or "").strip()
+    return ""
+
+
+def save_log(cfg, call_id, proc):
+    import json
+    import pathlib
+    try:
+        out = pathlib.Path(cfg.log_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        record = {"call_id": call_id, "events": proc.events,
+                  "turns": proc.agent.log if proc.agent else [], "messages": proc.agent.messages if proc.agent else []}
+        (out / f"{call_id}.json").write_text(json.dumps(record, ensure_ascii=False, indent=1))
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"call log not saved: {e}")
+
+
+# -------------------------------------------------------------------------------------------------- the call
+
+
+async def run_call(websocket, cfg: Config, stt=None, tts=None):
+    """Serve one Twilio Media Streams websocket until the call ends."""
+    from pipecat.audio.vad.silero import SileroVADAnalyzer
+    from pipecat.pipeline.pipeline import Pipeline
+    from pipecat.workers.runner import WorkerRunner
+    from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregator, LLMUserAggregatorParams
+    from pipecat.runner.utils import parse_telephony_websocket
+    from pipecat.serializers.twilio import TwilioFrameSerializer
+    from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
+
+    kind, call = await parse_telephony_websocket(websocket)
+    if kind != "twilio":
+        raise ValueError(f"only Twilio Media Streams is wired, got {kind}")
+    call_id = call["call_id"] or call["stream_id"]
+    serializer = TwilioFrameSerializer(stream_sid=call["stream_id"], call_sid=call["call_id"],
+                                       account_sid=os.environ.get("TWILIO_ACCOUNT_SID"),
+                                       auth_token=os.environ.get("TWILIO_AUTH_TOKEN"))
+    transport = FastAPIWebsocketTransport(websocket=websocket, params=FastAPIWebsocketParams(
+        audio_in_enabled=True, audio_out_enabled=True, add_wav_header=False, serializer=serializer))
+    stt = stt or make_stt(cfg)
+    tts = tts or make_tts(cfg)
+    user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
+        vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout))
+    logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}), mcp {cfg.mcp_url}")
+    call_proc = make_call_processor(cfg, call_id)
+    pipeline = Pipeline([transport.input(), stt, user, call_proc, tts, transport.output()])
+    worker = PipelineWorker(pipeline, params=PipelineParams(audio_in_sample_rate=8000, audio_out_sample_rate=8000,
+                                                            enable_metrics=True))
+
+    runner = WorkerRunner(handle_sigint=False)
+
+    @transport.event_handler("on_client_disconnected")
+    async def _disconnected(_transport, _ws):
+        await runner.cancel()
+
+    await runner.add_workers(worker)
+    await runner.run()
+
+
+_SHARED = {}
+
+
+def make_stt(cfg):
+    """Whisper, with one loaded model shared by every call (loading large-v3 takes seconds and 3 GB)."""
+    from pipecat.services.whisper.stt import WhisperSTTService
+
+    class SharedWhisperSTTService(WhisperSTTService):
+        def _load(self):
+            key = (cfg.stt_model, cfg.stt_device, cfg.stt_compute)
+            if key not in _SHARED:
+                super()._load()
+                _SHARED[key] = self._model
+            self._model = _SHARED[key]
+
+    return SharedWhisperSTTService(
+        device=cfg.stt_device, compute_type=cfg.stt_compute, ttfs_p99_latency=cfg.stt_ttfs,
+        settings=WhisperSTTService.Settings(model=cfg.stt_model, language=cfg.stt_language or None,
+                                            no_speech_prob=cfg.stt_no_speech))
+
+
+def make_tts(cfg):
+    from gencat.voz.matxa import MatxaVoice, make_service
+    if "voice" not in _SHARED:
+        _SHARED["voice"] = MatxaVoice(speaker=cfg.tts_speaker, use_cuda=cfg.tts_cuda)
+    return make_service(_SHARED["voice"], stop_frame_timeout_s=cfg.tts_timeout)
+
+
+def app(cfg: Config | None = None):
+    from fastapi import FastAPI, Request, WebSocket
+    from fastapi.responses import PlainTextResponse, Response
+    cfg = cfg or Config()
+    api = FastAPI()
+
+    @api.get("/health")
+    async def health():
+        return PlainTextResponse("ok")
+
+    @api.post("/twiml")
+    async def twiml(request: Request):
+        """What Twilio fetches when the number rings: open a Media Stream to /ws on PUBLIC_HOST."""
+        host = os.environ.get("PUBLIC_HOST") or request.headers.get("host", "")
+        return Response(f'<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://{host}/ws"/>'
+                        f'</Connect><Pause length="40"/></Response>', media_type="application/xml")
+
+    @api.websocket("/ws")
+    async def ws(websocket: WebSocket):
+        await websocket.accept()
+        try:
+            await run_call(websocket, cfg)
+        except Exception as e:  # noqa: BLE001
+            logger.exception(f"call failed: {e}")
+
+    return api
+
+
+def main(argv=None):
+    import uvicorn
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8765)
+    args = ap.parse_args(argv)
+    uvicorn.run(app(), host="127.0.0.1", port=args.port)  # localhost only; see the module docstring
+
+
+if __name__ == "__main__":
+    main()

@@ -1,8 +1,6 @@
-"""Call policies that do not need the LLM: silences, language of the call, and the per-sentence gate before the TTS."""
+"""Call policies that do not need the LLM: silences and the language of the call. The per-sentence check before the
+TTS is the benchmark's verificador (gencat.voz.agent), not a second rule set."""
 import re
-import unicodedata
-
-from gencat.voz.normalitzador import dir_en_veu
 
 # ---------------------------------------------------------------------------------------------------------- silences
 
@@ -35,6 +33,22 @@ class Silences:
 
 # ---------------------------------------------------------------------------------------------------------- language
 
+ONLY_CA = re.compile(r"\b(vull|puc|tinc|sóc|estic|però|també|perquè|això|amb|molt|gràcies|si us plau|"
+                     r"bon dia|em|meu|meva|els|les|dels|vosaltres|ara|doncs|què|com|quan|on|res)\b")
+ONLY_ES = re.compile(r"\b(quiero|puedo|tengo|soy|estoy|pero|también|porque|esto|eso|con|muy|gracias|por favor|"
+                     r"buenos días|me|mi|los|las|del|ustedes|ahora|pues|qué|cómo|cuándo|dónde|nada|necesito|hola)\b")
+
+
+def detect_lang(text):
+    """ca, es or None for one citizen turn, by function words (the ASR is fine-tuned for Catalan, so its language
+    id is not trusted). Short or mixed turns give None and do not move the Idioma policy."""
+    t = (text or "").lower()
+    ca, es = len(ONLY_CA.findall(t)), len(ONLY_ES.findall(t))
+    if ca == es or max(ca, es) < 2 and abs(ca - es) < 2:
+        return None
+    return "ca" if ca > es else "es"
+
+
 class Idioma:
     """Catalan by default; switch only after 2 turns in a row in the other language (plan.md)."""
 
@@ -50,37 +64,3 @@ class Idioma:
         if self.racha >= self.llindar:
             self.actual, self.racha, self.candidat = detectat, 0, None
         return self.actual
-
-
-# ---------------------------------------------------------------------------------------------------------- sentences
-
-SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
-ELIGIBILITY = re.compile(r"\b(tens|te|teniu|tiene|tienes) (dret|derecho)\b|\b(compleix|cumple|cumples|compleixes) (els|los) requisits?\b")
-NUMBER = re.compile(r"\d[\d.,]*\d|\d")
-FALLBACK = {"ca": "Això no ho sé amb seguretat. Si vols, et passo amb una persona.",
-            "es": "Eso no lo sé con seguridad. Si quieres, te paso con una persona."}
-
-
-def sentences(stream_text):
-    """Split what the LLM has produced so far into finished sentences and the unfinished rest."""
-    parts = SENTENCE_END.split(stream_text)
-    return parts[:-1], parts[-1]
-
-
-def gate(sentence, support, idioma="ca"):
-    """Check one sentence before it is spoken. Returns (ok, problems, spoken_text).
-
-    support: tool results and citizen words seen in this call (numbers the agent may say). Deterministic, < 5 ms.
-    A failing sentence is regenerated once by the caller; if it fails again, FALLBACK is spoken instead.
-    """
-    plain = re.sub(r"[.,\s]", "", support or "")
-    problems = []
-    for n in NUMBER.findall(sentence):
-        d = re.sub(r"[.,]", "", n)
-        if len(d) >= 2 and d not in plain and d not in ("012", "112", "016", "024"):
-            problems.append(f"xifra sense suport: {n}")
-    folded = unicodedata.normalize("NFKD", sentence.lower()).encode("ascii", "ignore").decode()
-    m = ELIGIBILITY.search(folded)
-    if m and not re.search(r"\b(si|no)\b", folded[max(0, m.start() - 12):m.start()]):
-        problems.append("afirmació d'elegibilitat")
-    return (not problems), problems, dir_en_veu(sentence, idioma)
