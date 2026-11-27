@@ -65,7 +65,7 @@ for name in "$@"; do
   echo "$(date +%T) START $name on GPU $devs"
   CUDA_VISIBLE_DEVICES=$devs run vllm serve $WORK/$path --served-model-name $name --port 8001 \
     --tensor-parallel-size $gpus --max-model-len $maxlen --gpu-memory-utilization 0.90 --enable-prefix-caching \
-    --enable-auto-tool-choice --tool-call-parser $parser $extra \
+    $( [ "$parser" = - ] || echo --enable-auto-tool-choice --tool-call-parser $parser ) $extra \
     > $LOGS/bench-$SLURM_JOB_ID-$name.log 2>&1 &
   pid=$!; pids+=($pid)
   if ! wait_server 8001 $pid; then
