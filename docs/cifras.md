@@ -24,6 +24,9 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49459787 | salamandra-7b-fc-lora y salamandra-7b-fc en dev, 3 modos (MCP corregido) | 2 | 00:18:00 | 0,60 | 9,50 |
 | 27/11 | 49459374 | alia-40b-fc en dev, 3 modos (MCP corregido) | 3 | 00:14:53 | 0,74 | 10,24 |
 | 27/11 | 49460423 | Solo el simulador (HOLD) para los modelos frontera por túnel | 1 | 00:19:07 | 0,32 | 10,56 |
+| 27/11 | 49461310 | Pasada 7 de dev (harness final): salamandra-7b-fc ± LoRA, 3 Qwen; mistral no arrancó por chat_template_kwargs | 2 | 00:42:28 | 1,42 | 11,98 |
+| 27/11 | 49461311 | Pasada 7 de dev: alia-40b-fc | 3 | 00:16:52 | 0,84 | 12,82 |
+| 27/11 | 49461796 | Pasada 7 de dev: mistral-small-3.2 (formato mistral, sin chat_template_kwargs) | 2 | 00:13:28 | 0,45 | 13,27 |
 
 ## Resultados
 
@@ -152,3 +155,24 @@ Cada modelo hizo las 44 tareas de dev en dos subagentes de 22, con el mismo prom
 - La RGC tiene una sola modalidad y `ver_tramit` iba directo al detalle sin la marca `formulari`. El prompt dice que esa marca permite presentar por teléfono, así que nadie ofrecía presentar la RGC.
 - El ciudadano dijo en voz alta una acotación entre paréntesis («después del resumen, échate atrás»).
 - Los números de registro y de cita se repetían entre sesiones.
+
+
+## Tabla de dev con el harness final (pasada 7, jobs 49461310, 49461311 y 49461796)
+
+44 tareas, k=1. Diferencia pareada contra salamandra-7b-fc con verificador. Latencias dentro del nodo, sin voz. Los frontera son de la sesión anterior (job 49460423, sin la marca `formulari` de la RGC).
+
+| Modelo | prompt | orquestador | verificador | Mejor vs salamandra-7b-fc (IC 95 %, p) | Primera frase p50 (mejor modo) |
+|---|---:|---:|---:|---|---:|
+| claude-haiku-5-5 (frontera) | — | — | 72,7 % | — | — |
+| gpt-6.2-sol (frontera) | — | — | 68,2 % | — | — |
+| mistral-small-3.2 | 63,6 % | 65,9 % | 63,6 % | +29,5 (13,6 a 45,5; p = 0,002) | 1.922 ms |
+| qwen3.5-4b | 54,5 % | 61,4 % | 45,5 % | +25,0 (9,1 a 40,9; p = 0,007) | 696 ms |
+| qwen3.5-9b | 54,5 % | 43,2 % | 43,2 % | +18,2 (0,0 a 36,4; p = 0,10) | 323 ms |
+| qwen3.5-35b-a3b | 43,2 % | 50,0 % | 52,3 % | +15,9 (0,0 a 31,8; p = 0,12) | 384 ms |
+| **salamandra-7b-fc + LoRA** | 50,0 % | 52,3 % | 50,0 % | +15,9 (0,0 a 31,8; p = 0,12) | **152 ms** |
+| alia-40b-fc | 36,4 % | 36,4 % | 40,9 % | +4,5 | 2.068 ms |
+| salamandra-7b-fc | 36,4 % | 34,1 % | 36,4 % | — | 922 ms |
+
+- **Regla de elección (benchmark.md):** Salamandra no gana: mistral-small-3.2 le saca 13,6 puntos al LoRA. Pero el LoRA da la primera frase 12 veces antes (152 ms frente a 1,9 s), que en voz es la diferencia entre conversación y espera.
+- **Ruido:** con k=1, el mismo modelo varía hasta ~10 puntos entre pasadas y modos. El test (66 + 10 de transfer, k=4) es lo que vale.
+- **Sin el orquestador,** el LoRA de salamandra se queda sin contexto en 10 de 44 llamadas; con él, en 0.
