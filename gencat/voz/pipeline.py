@@ -50,7 +50,9 @@ class Config:
     turn_stop_timeout: float = field(default_factory=lambda: float(os.environ.get("USER_TURN_STOP_TIMEOUT", "5.0")))
     tts_speaker: str = field(default_factory=lambda: os.environ.get("TTS_SPEAKER", "elia"))
     tts_cuda: bool = field(default_factory=lambda: os.environ.get("TTS_CUDA", "0") == "1")
-    tts_timeout: float = field(default_factory=lambda: float(os.environ.get("TTS_TIMEOUT", "3.0")))
+    # Pipecat's wait for a sentence's first audio; Matxa on CPU takes over 3 s for a long sentence, and three silent
+    # contexts in a row mark the TTS unusable (prova on the box, 27/11)
+    tts_timeout: float = field(default_factory=lambda: float(os.environ.get("TTS_TIMEOUT", "8.0")))
     log_dir: str = field(default_factory=lambda: os.environ.get("CALL_LOG_DIR", "out/trucades"))
 
 
@@ -372,7 +374,9 @@ def make_remote_stt(cfg):
 
     class RemoteWhisperSTTService(SegmentedSTTService):
         def __init__(self, **kw):
-            super().__init__(ttfs_p99_latency=cfg.stt_ttfs, **kw)
+            from pipecat.services.settings import STTSettings
+            super().__init__(ttfs_p99_latency=cfg.stt_ttfs,
+                             settings=STTSettings(model="whisper-3370h-remote", language=cfg.stt_language or None), **kw)
             self._http = httpx.AsyncClient(timeout=httpx.Timeout(30, connect=5))
 
         @property

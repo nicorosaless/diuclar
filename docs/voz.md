@@ -78,7 +78,7 @@ Para cerrar:
 | `STT_MODEL` | `BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h` | El ganador de la capa B |
 | `STT_DEVICE`, `STT_COMPUTE`, `STT_LANGUAGE` | `auto`, `default`, `ca` | |
 | `STT_NO_SPEECH` | `0.8` | Pipecat descarta los segmentos de Whisper con una probabilidad de no-voz igual o superior a este valor. Con su 0,4 se perdían turnos enteros a 8 kHz |
-| `STT_TTFS`, `USER_TURN_STOP_TIMEOUT`, `TTS_TIMEOUT` | `1.0`, `5.0`, `3.0` s | Subirlos solo en CPU (`e2e_local` usa 25, 30 y 20) |
+| `STT_TTFS`, `USER_TURN_STOP_TIMEOUT`, `TTS_TIMEOUT` | `1.0`, `5.0`, `8.0` s | Subirlos solo en CPU (`e2e_local` usa 25, 30 y 20) |
 | `TTS_SPEAKER`, `TTS_CUDA` | `elia`, `0` | |
 | `CALL_LOG_DIR` | `out/trucades` | Un JSON por llamada: eventos, turnos y mensajes |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | — | Solo para que Pipecat cuelgue la llamada en Twilio |
