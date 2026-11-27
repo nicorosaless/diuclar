@@ -14,7 +14,10 @@ DEST=${MN5_DEST:-/gpfs/scratch/$MN5_ACCOUNT/$MN5_USER/gencat/models}
 SSH="ssh -o BatchMode=yes -o ServerAliveInterval=30 ${MN5_SSH:-marenostrum-transfer}"
 HF_TOKEN=${HF_TOKEN:-$(python3 -c 'from huggingface_hub import get_token; print(get_token() or "")' 2>/dev/null \
   || uvx --from huggingface_hub python -c 'from huggingface_hub import get_token; print(get_token() or "")' 2>/dev/null || true)}
-AUTH=""; [ -n "$HF_TOKEN" ] && AUTH="Authorization: Bearer $HF_TOKEN"
+# The token goes in a 0600 header file read by curl (-H @file), never on a command line where ps would show it.
+HDR=$(mktemp); chmod 600 "$HDR"; trap 'rm -f "$HDR"' EXIT
+AUTH=""; if [ -n "$HF_TOKEN" ]; then printf 'Authorization: Bearer %s\n' "$HF_TOKEN" > "$HDR"; AUTH="@$HDR"; fi
+unset HF_TOKEN
 [ $# -gt 0 ] || set -- BSC-LT/salamandra-2b-instruct BSC-LT/salamandra-7b-instruct-2606
 
 # remote_size FILE: size in bytes on MN5, 0 if missing, empty if SSH failed.
