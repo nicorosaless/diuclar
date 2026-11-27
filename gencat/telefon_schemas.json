@@ -134,14 +134,14 @@
           "modalitat": {
             "anyOf": [
               {
+                "minimum": 1,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "default": null,
-            "ge": 1
+            "default": null
           },
           "camps": {
             "anyOf": [

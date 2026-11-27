@@ -201,6 +201,9 @@ class TelefonMCPTests(unittest.IsolatedAsyncioTestCase):
             _, lenient = await self.call(session, "ver_tramit", {"id": "tràmit 8624 ", "modalitat": "1",
                                                                  "camps": ["documents", "terminis", "canals"]})
             self.assertEqual(lenient["modalitat"]["n"], 1)
+            # Explicit null modality (ALIA sends it on every call): the list, not ERROR_INTERN (dev job 49458771).
+            _, nulled = await self.call(session, "ver_tramit", {"id": "8624", "modalitat": None, "camps": None})
+            self.assertEqual([m["n"] for m in nulled["modalitats"]], [1, 2, 3])
             self.assertIn("documents", lenient)
             self.assertIn("terminis", lenient)
             # Near-miss form keys (dev pass 5: salamandra sent "dni", read "falten: dni_nie" as NIE and looped).

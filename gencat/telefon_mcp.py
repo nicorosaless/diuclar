@@ -500,7 +500,9 @@ def _ver_tramit(tramit_id, modalitat, camps, idioma):
 @mcp.tool(annotations=LECTURA, meta={"fase": "descobrir"})
 async def ver_tramit(
     id: TramitId,
-    modalitat: Annotated[int | None, BeforeValidator(_int_or_none), Field(ge=1)] = None,
+    # ge=1 on the int branch only: on the whole Optional, pydantic applied it to None and every explicit
+    # "modalitat": null became ERROR_INTERN (ALIA's habit; 35 of its 44 dev calls in job 49458771)
+    modalitat: Annotated[Annotated[int, Field(ge=1)] | None, BeforeValidator(_int_or_none)] = None,
     camps: Annotated[list[Literal["requisits", "documents", "passos", "formulari"]] | None,
                      BeforeValidator(_known_camps)] = None,
     idioma: Idioma = "ca",
