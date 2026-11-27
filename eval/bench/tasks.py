@@ -82,7 +82,13 @@ def _key():
 
 
 def load(conjunt, tasks_dir=TASKS_DIR):
-    """Load and validate a set. Sealed sets are decrypted in memory and checked against their hash."""
+    """Load and validate a set ("test,transfer" loads several). Sealed sets are decrypted in memory and
+    checked against their hash; a plaintext copy next to them (as sent to MN5 for a test run) wins."""
+    if "," in conjunt:
+        out = [t for c in conjunt.split(",") if c.strip() for t in load(c.strip(), tasks_dir)]
+        if len({t["id"] for t in out}) != len(out):
+            raise TaskError(f"{conjunt}: duplicate ids across sets")
+        return out
     plain = tasks_dir / f"{conjunt}.jsonl"
     if conjunt in SEALED and not plain.exists():
         data = subprocess.run(["age", "-d", "-i", _key(), str(tasks_dir / f"{conjunt}.jsonl.age")],

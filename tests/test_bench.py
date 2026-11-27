@@ -356,3 +356,10 @@ class SpokenTests(unittest.TestCase):
         # frontier haiku-b, dev-g-10: the citizen said its own note aloud
         self.assertEqual(spoken("D'acord (després del resum, digues que t'ho has repensat). Gràcies.", 3), "D'acord. Gràcies.")
         self.assertEqual(spoken("**Sí**, és el 612 34 56 78."), "Sí, és el 612 34 56 78.")
+
+
+class TaskSetsTests(unittest.TestCase):
+    def test_several_sets_load_together(self):
+        from eval.bench import tasks as T
+        both = T.load("dev,train")
+        self.assertEqual(len(both), len(T.load("dev")) + len(T.load("train")))
