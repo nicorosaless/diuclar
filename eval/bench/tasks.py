@@ -4,7 +4,7 @@ A task is one JSON object per line in eval/bench/tasks/<set>.jsonl (test and tra
 encrypted as <set>.jsonl.age, with the sha256 of the plaintext in <set>.sha256). Fields:
 
   id          unique, e.g. "dev-g-007"
-  conjunt     dev | test | transfer
+  conjunt     dev | test | transfer | train
   tipus       lectura | gestio
   idioma      ca | es (language the citizen speaks)
   tramit      procedure id the task is about ("" if out of scope)
@@ -34,7 +34,7 @@ import pathlib
 import subprocess
 
 TASKS_DIR = pathlib.Path(__file__).with_name("tasks")
-SETS = ("dev", "test", "transfer")
+SETS = ("dev", "test", "transfer", "train")  # train: only for the LoRA teacher's trajectories
 SEALED = ("test", "transfer")
 MOTIUS = {"peticio_usuari", "fora_abast", "crisi", "errors_reconeixement", "dades_invalides", "verificador", "altre"}
 

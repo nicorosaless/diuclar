@@ -33,9 +33,10 @@ def text_of(fitxa, modalitat=None):
     return norm(" ".join(parts))
 
 
-def pool(n, seed):
+def pool(n, seed, exclude=()):
     fs = [f for f in fitxes().values() if f.get("kind") == "tramit" and f.get("ambit") == "GENERALITAT"
           and "Ciutadania" in (f.get("perfils") or []) and any(m.get("documentacio") for m in f.get("modalitats") or [])]
+    fs = [f for f in fs if f["id"] not in set(exclude)]
     must = [f for f in fs if f["id"] in ("21222", "21221", "8624", "8627", "8726")]
     rng = random.Random(seed)
     rest = rng.sample([f for f in fs if f not in must], min(n - len(must), len(fs) - len(must)))
@@ -78,13 +79,14 @@ def main(argv=None):
     p.add_argument("--n", type=int, default=90)
     p.add_argument("--seed", type=int, default=26)
     p.add_argument("--out", required=True)
+    p.add_argument("--exclude", nargs="*", default=[], help="ficha ids to leave out (e.g. those used by dev and test)")
     c = sub.add_parser("check")
     c.add_argument("path")
     c.add_argument("--out")
     args = ap.parse_args(argv)
     if args.cmd == "pool":
         pathlib.Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        pathlib.Path(args.out).write_text(json.dumps(pool(args.n, args.seed), ensure_ascii=False, indent=1))
+        pathlib.Path(args.out).write_text(json.dumps(pool(args.n, args.seed, args.exclude), ensure_ascii=False, indent=1))
         print(f"wrote {args.out}")
     else:
         kept = check(args.path)

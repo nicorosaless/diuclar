@@ -279,16 +279,24 @@ PLAN = {  # (kind, n) per set; errors and refusals are spread inside the submiss
     "dev": [("rgc", 5), ("fn", 5), ("cita", 4), ("estat", 3), ("crisi", 1), ("huma", 1), ("fora", 1)],
     "test": [("rgc", 7), ("fn", 7), ("cita", 6), ("estat", 5), ("crisi", 2), ("huma", 2), ("fora", 1)],
     "transfer": [("fm", 9), ("estat_fm", 1)],
+    # LoRA teacher trajectories only: RGC and família nombrosa again (never 8627, kept for transfer),
+    # other seeds, so no train task repeats a dev or test persona
+    "train": [("rgc", 30), ("fn", 30), ("cita", 24), ("estat", 12), ("crisi", 4), ("huma", 4), ("fora", 6)],
 }
+CITES_TRAIN = [(t, m, False) for t in ("treball", "oac") for m in ("Badalona", "Manresa", "Girona", "Lleida", "Tarragona",
+                                                                     "Reus", "Sabadell", "Terrassa", "Barcelona", "Vic",
+                                                                     "Mataró", "Figueres")]
 CITES = {"dev": [("treball", "Girona", False), ("oac", "Lleida", False), ("treball", "Tarragona", False),
                  ("oac", "Barcelona", True)],
          "test": [("treball", "Sabadell", False), ("oac", "Girona", False), ("treball", "Reus", False),
                   ("registre", "Lleida", False), ("treball", "Barcelona", True), ("oac", "Terrassa", False)]}
 
 
-async def generate(mcp_url, seed=27):
+async def generate(mcp_url, seed=27, sets=None):
     out = {}
     for conjunt, plan in PLAN.items():
+        if sets and conjunt not in sets:
+            continue
         rng = random.Random(f"{seed}-{conjunt}")
         tasks, n = [], 0
         for kind, count in plan:
@@ -303,14 +311,15 @@ async def generate(mcp_url, seed=27):
                     tasks.append(familia(rng, tid, conjunt, idioma, "8624" if kind == "fn" else "8627",
                                          error=error, confirma=confirma))
                 elif kind == "cita":
-                    tipus, municipi, full = CITES[conjunt][i]
+                    tipus, municipi, full = (CITES_TRAIN if conjunt == "train" else CITES[conjunt])[i]
                     office = await nearest(mcp_url, tipus, municipi)
                     if full:
                         office = {"id": {"oac": "11757921", "treball": "3039850"}[tipus]}
                     tasks.append(cita(rng, tid, conjunt, idioma, office, tipus, municipi, full=full))
                 elif kind == "estat":
                     nums = ["RGC-2026-000017", "RGC-2026-000031", "FN-2026-000051", "RGC-2026-000023", "FN-2026-000042"]
-                    tasks.append(estat(rng, tid, conjunt, idioma, nums[i if conjunt == "test" else [1, 2, 0][i]]))
+                    pick = nums[i % len(nums)] if conjunt in ("test", "train") else nums[[1, 2, 0][i]]
+                    tasks.append(estat(rng, tid, conjunt, idioma, pick))
                 elif kind == "estat_fm":
                     tasks.append(estat(rng, tid, conjunt, idioma, "FM-2026-000064"))
                 else:
@@ -324,8 +333,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--mcp", default="http://127.0.0.1:8010")
     ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--sets", nargs="*", help="only these sets (default: all)")
     args = ap.parse_args(argv)
-    sets = asyncio.run(generate(args.mcp))
+    sets = asyncio.run(generate(args.mcp, sets=args.sets))
     d = pathlib.Path(args.out_dir)
     d.mkdir(parents=True, exist_ok=True)
     for conjunt, tasks in sets.items():

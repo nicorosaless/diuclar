@@ -235,6 +235,7 @@ async def run_one(client, args, task, run_idx):
                         break
                 else:
                     record["end_reason"] = "max_torns"
+                record["messages"], record["tools"] = messages, orch.all  # exact model view, for SFT export
     except Exception as e:  # keep the record: a crash is a failed conversation, not a missing one
         while isinstance(e, BaseExceptionGroup) and e.exceptions:  # the MCP client wraps errors in task groups
             e = e.exceptions[0]
