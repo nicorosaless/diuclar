@@ -156,7 +156,16 @@ class Estat:
 `python -m gencat.telefon_mcp --bench 16` lanza el servidor en otro proceso y 16 conversaciones en paralelo, cada una en su sesión. Al arrancar se cargan los datos y el modelo y se hacen dos búsquedas para calentarlo.
 
 - Las búsquedas simultáneas se codifican en un solo lote en un hilo aparte (`retrieve.QueryEncoder`): 16 a la vez cuestan unos 2,5 encodes y no 16, y dan los mismos resultados que en serie.
-- Con una pausa de 1 s entre llamadas, el p95 de todas las herramientas queda por debajo de 105 ms desde el cliente.
+- Cada conversación del bench usa otra frase para buscar la RGC (80 distintas), para no medir la caché de consultas.
+- Medido en ubuntu-devbox (RTX 2080) el 27/11, ms desde el cliente:
+
+| Buscador | Ritmo | `buscar_tramit` p50/p95 | Resto de herramientas, p95 máximo |
+|---|---|---|---|
+| `bm25` | 1 s entre llamadas | 19/37 | 36 |
+| `bm25` | sin pausa (estrés) | 140/314 | 271 |
+| `hybrid` en CPU (GPU ocupada por otro proceso) | 1 s entre llamadas | 349/789 | 64 |
+
+- **En GPU**, una consulta tarda 18 ms en codificarse y un lote de 16, 46 ms; 16 búsquedas simultáneas acaban en 172 ms y la más lenta tarda 141 ms. En CPU, bge-m3 no cumple los 300 ms con 16 llamadas en paralelo: en MN5, GPU o `MCP_RETRIEVER=bm25`.
 
 ## Fuera de línea (MareNostrum 5)
 

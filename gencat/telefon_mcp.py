@@ -929,7 +929,20 @@ FORM_RGC = {"nom": "Anna", "cognoms": "Puig Vila", "dni_nie": "12345678Z", "data
             "iban": "ES9121000418450200051332"}
 
 
-async def conversation(mcp_session, pause=None):
+GREETINGS = ("", "Hola, ", "Bon dia, ", "Escolti, ", "Mira, ", "Perdona, ", "Bona tarda, ", "Una pregunta: ",
+             "Truco perquè ", "Necessito ajuda: ")
+RGC_QUERIES = ("no tinc feina ni ingressos, la renda garantida", "vull demanar la renda garantida de ciutadania",
+               "com sol·licito la renda garantida (RGC)", "estic a l'atur i no cobro res, hi ha la renda garantida?",
+               "la renda garantida per a persones activables", "quins papers calen per a la renda garantida de ciutadania",
+               "vull cobrar la renda mínima de la Generalitat, la renda garantida", "informació de la renda garantida")
+
+
+def rgc_query(variant):
+    """80 distinct phrasings, so the bench does not measure the query-embedding cache."""
+    return GREETINGS[variant // len(RGC_QUERIES) % len(GREETINGS)] + RGC_QUERIES[variant % len(RGC_QUERIES)]
+
+
+async def conversation(mcp_session, pause=None, variant=0):
     """One call per tool in a realistic order. Returns [(tool, ms, result)]."""
     out = []
 
@@ -946,7 +959,7 @@ async def conversation(mcp_session, pause=None):
         out.append((name, ms, result.structuredContent))
         return result.structuredContent
 
-    found = await call("buscar_tramit", {"q": "no tinc feina ni ingressos, la renda garantida"})
+    found = await call("buscar_tramit", {"q": rgc_query(variant)})
     assert {"21221", "21222"} & {r["id"] for r in found["resultats"]}, found
     await call("ver_tramit", {"id": "21222", "camps": ["requisits", "formulari"]})
     check = await call("validar_formulari", {"id": "21222", "dades": {**FORM_RGC, "dni_nie": "12345678A"}})
@@ -1046,9 +1059,10 @@ async def bench(parallel, rounds, pause, url=None):
                 name = f"bench-{i}"
                 rng = random.Random(i)
                 async with client(base, name) as session:
-                    for _ in range(rounds):
+                    for r in range(rounds):
                         await http.post(f"/admin/{name}/reset", json={"fixture": "buit", "seed": i + 1})
-                        for tool, ms, _ in await conversation(session, pause=lambda: pause * rng.uniform(0.5, 1.5)):
+                        for tool, ms, _ in await conversation(session, pause=lambda: pause * rng.uniform(0.5, 1.5),
+                                                              variant=i * rounds + r):
                             per_tool.setdefault(tool, []).append(ms)
                         for entry in (await http.get(f"/admin/{name}/log")).json()["log"]:
                             server_ms.setdefault(entry["tool"], []).append(entry["ms"])
