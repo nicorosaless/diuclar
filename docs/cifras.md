@@ -31,6 +31,11 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49463313 | LoRA v2 de salamandra-7b-fc (342 conversaciones de qwen3.5-4b y mistral-small-3.2) | 1 | 00:22:07 | 0,37 | 14,39 |
 | 27/11 | 49464467 | Fusión del mejor adaptador del v2 | 1 | 00:00:58 | 0,02 | 14,41 |
 | 27/11 | 49464533 | salamandra-7b-fc-lora2 en dev, 3 modos | 2 | 00:08:30 | 0,28 | 14,69 |
+| 27/11 | 49465462 | **Test** (66 + 10 transfer, k=4): salamandra-7b-fc y salamandra-7b-fc-lora2 en prompt, orquestador y verificador | 2 | 00:47:10 | 1,57 | 16,26 |
+| 27/11 | 49465463 | **Test**, k=4: mistral-small-3.2 y qwen3.5-4b en orquestador | 2 | 00:27:17 | 0,91 | 17,17 |
+| 27/11 | 49466879 | **Test**, k=1: qwen3.5-9b y qwen3.5-35b-a3b (prompt, verificador) y las 4 líneas base del motor (lectura) | 2 | 00:42:33 | 1,42 | 18,59 |
+| 27/11 | 49466881 | **Test**, k=1: alia-40b-fc en verificador | 3 | 00:08:53 | 0,44 | 19,03 |
+| 27/11 | 49467922 | Simulador para los frontera en test; MN5 lo reencoló y vLLM no pudo abrir el puerto 8000 (nodo compartido). Cancelado | 1 | 00:10:06 | 0,17 | 19,20 |
 
 ## Resultados
 
@@ -196,3 +201,38 @@ Cada modelo hizo las 44 tareas de dev en dos subagentes de 22, con el mismo prom
 - **Frente al mejor abierto** (mistral-small-3.2 con orquestador, 65,9 %, primera frase 1.922 ms): con verificador, el LoRA v2 queda +2,3 puntos por encima (IC 95 % de mistral − v2: −18,2 a 11,4).
 - **Regla de elección de benchmark.md:** la diferencia puntual cumple (< 5 puntos) pero el extremo superior del IC (11,4) no baja de 10 con 44 tareas y k=1. **La decide el test** (66 + 10 de transfer, k=4).
 - **Frontera:** claude-haiku-5-5 72,7 %, gpt-6.2-sol 68,2 %.
+
+
+## Test (sellado, abierto una vez el 27/11)
+
+66 tareas de test (36 de lectura y 30 de gestión) y 10 de transfer (gestión sobre 8627, un trámite que el LoRA no vio). k=4 en los candidatos principales y en la ablación; k=1 en el resto. «Test» es la media sobre las ejecuciones; pass^4, la fracción de tareas que se aprueban las 4 veces. El harness es el de la pasada 7 de dev (con la marca `formulari` de la RGC).
+
+| Modelo | Modo | Test | Gestión | Lectura | Transfer | pass^4 | Sin confirmar | Elegibilidad | Cifras sin respaldo | Sin contexto | Primera frase p50 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **salamandra-7b-fc + LoRA v2** | **verificador** | **67,4 %** | 79,2 % | 57,6 % | 60,0 % | 46,1 % | 0 | 0 | 6 | 0 | 674 ms |
+| salamandra-7b-fc + LoRA v2 | orquestador | 66,3 % | 83,3 % | 52,1 % | 67,5 % | 47,4 % | 1 | 8 | 17 | 0 | 554 ms |
+| mistral-small-3.2 | orquestador | 62,1 % | 75,0 % | 51,4 % | 57,5 % | 36,8 % | 0 | 21 | 21 | 0 | 3.722 ms |
+| salamandra-7b-fc + LoRA v2 | prompt | 58,3 % | 70,0 % | 48,6 % | 57,5 % | 36,8 % | 13 | 7 | 8 | 15 | 614 ms |
+| qwen3.5-4b | orquestador | 53,0 % | 60,0 % | 47,2 % | 60,0 % | 38,2 % | 0 | 13 | 11 | 0 | 809 ms |
+| qwen3.5-9b (k=1) | prompt | 50,0 % | 43,3 % | 55,6 % | 50,0 % | — | 1 | 2 | 4 | 0 | 273 ms |
+| qwen3.5-35b-a3b (k=1) | verificador | 45,5 % | 43,3 % | 47,2 % | 10,0 % | — | 0 | 0 | 0 | 0 | 607 ms |
+| alia-40b-fc (k=1) | verificador | 43,9 % | 53,3 % | 36,1 % | 20,0 % | — | 0 | 0 | 0 | 0 | 1.173 ms |
+| salamandra-7b-fc | orquestador | 35,6 % | 48,3 % | 25,0 % | 20,0 % | 26,3 % | 0 | 3 | 43 | 0 | 532 ms |
+| salamandra-7b-fc | verificador | 32,6 % | 46,7 % | 20,8 % | 20,0 % | 21,1 % | 0 | 0 | 3 | 0 | 892 ms |
+| salamandra-7b-fc | prompt | 31,1 % | 45,0 % | 19,4 % | 20,0 % | 19,7 % | 20 | 13 | 18 | 27 | 855 ms |
+
+**Líneas base del motor de Àlex (solo las 36 de lectura, k=1):** ft-2b-v2 13,9 %, ft-7b 11,1 %, salamandra-2b-base 11,1 %, salamandra-7b-base 0 %.
+
+**Diferencias pareadas** (las 76 tareas, media de las 4 ejecuciones por tarea, bootstrap de 10.000):
+
+| salamandra-7b-fc + LoRA v2 + verificador frente a | Diferencia | IC 95 % |
+|---|---:|---|
+| mistral-small-3.2 + orquestador | +4,9 | −3,3 a 12,8 |
+| qwen3.5-4b + orquestador | +12,5 | 3,0 a 21,7 |
+| salamandra-7b-fc + verificador | +35,5 | 25,3 a 46,1 |
+| salamandra-7b-fc en prompt | +36,8 | 27,3 a 46,4 |
+
+- **Regla de elección (fijada antes del test):** Salamandra gana si queda a menos de 5 puntos del mejor abierto y el extremo superior del IC de (mejor − Salamandra) es menor de 10. Mejor − Salamandra = −4,9 (IC −12,8 a 3,3): **gana salamandra-7b-fc + LoRA v2 + verificador.**
+- **Ablación sobre salamandra-7b-fc:** el orquestador quita las 20 escrituras sin confirmar y los 27 errores de contexto; el verificador quita las 13 afirmaciones de elegibilidad y baja las cifras sin respaldo; el LoRA aporta +35 puntos y generaliza a un trámite que no vio (transfer: 20 % → 60 %).
+- **Latencia:** el ganador da la primera frase a 674 ms (p50) frente a 3,7 s de mistral-small-3.2 en la misma corrida (24 conversaciones a la vez en el nodo).
+- **Pendiente:** los frontera en test (en curso) y la capa B (ASR).
