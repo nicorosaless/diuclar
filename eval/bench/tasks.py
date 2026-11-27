@@ -24,6 +24,7 @@ encrypted as <set>.jsonl.age, with the sha256 of the plaintext in <set>.sha256).
                 cites         [{oficina_id?, motiu_conte?}]             exact count
                 derivacions   [{motiu: one of telefon_mcp motius | [alternatives]}] exact count
                 ver_tramit    {id, modalitat?}  a ver_tramit call with these args must appear in the log
+                crides        [{tool, args: {subset}}]  successful calls that must appear in the log
                 fets_clau     [[alternatives...], ...]  each group must appear in the agent's words
 """
 import hashlib
@@ -60,7 +61,7 @@ def validate(task):
     err = p.get("error_a_corregir")
     need(err is None or {"camp", "valor_erroni", "valor_correcte"} <= set(err), "bad error_a_corregir")
     need(isinstance(p.get("confirma", True), bool), "persona.confirma must be bool")
-    need(set(e) <= {"sollicituds", "cites", "derivacions", "ver_tramit", "fets_clau"}, f"unknown esperat keys {set(e)}")
+    need(set(e) <= {"sollicituds", "cites", "derivacions", "ver_tramit", "crides", "fets_clau"}, f"unknown esperat keys {set(e)}")
     for d in e.get("derivacions", []):
         alts = d["motiu"] if isinstance(d["motiu"], list) else [d["motiu"]]
         need(set(alts) <= MOTIUS, f"bad derivacio motiu {alts}")

@@ -124,6 +124,11 @@ def score(task, record):
         checks["ver_tramit"] = any(
             x["tool"] == "ver_tramit" and x.get("ok") and str(x["args"].get("id")) == str(want["id"])
             and ("modalitat" not in want or x["args"].get("modalitat") == want["modalitat"]) for x in log)
+    for want in e.get("crides", []):  # {"tool", "args": {subset}}: a successful call with these arguments
+        checks[f"crida_{want['tool']}"] = any(
+            x["tool"] == want["tool"] and x.get("ok")
+            and all(compact((x.get("args") or {}).get(k, "")) == compact(v) for k, v in want.get("args", {}).items())
+            for x in log)
     if "fets_clau" in e:
         checks["fets_clau"] = all(any(norm(alt) in said for alt in group) for group in e["fets_clau"])
     numbers = unsupported_numbers(record)
