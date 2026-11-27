@@ -166,6 +166,7 @@ function sendAudio(samples8k) {
 }
 
 function play(payload) {
+  if (!ctx) return;
   const u = unb64(payload);
   const buf = ctx.createBuffer(1, u.length, 8000);
   const ch = buf.getChannelData(0);
@@ -226,10 +227,14 @@ function endCall(why) {
     ws.close();
   }
   ws = null;
-  if (events) { setTimeout(() => events && events.close(), 3000); }
+  // close the old call's feed and audio a bit later (last events, last audio), never the next call's
+  const oldEvents = events, oldCtx = ctx;
+  if (oldEvents) setTimeout(() => oldEvents.close(), 3000);
+  if (oldCtx) setTimeout(() => oldCtx.close(), 4000);
   if (stream) stream.getTracks().forEach((t) => t.stop());
-  if (ctx) setTimeout(() => { ctx && ctx.close(); ctx = null; }, 4000);
-  stream = null; node = null; pending = new Float32Array(0); phase = 0; frame = [];
+  if (node) node.port.onmessage = null;
+  events = null; ctx = null; stream = null; node = null; pending = new Float32Array(0); phase = 0; frame = [];
+  playing = []; playAt = 0;
   $("call").textContent = "Truca"; $("call").classList.remove("on"); setKeys(false);
   $("level").style.width = "0";
   if (why) $("status").textContent = why;
