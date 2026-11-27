@@ -925,11 +925,13 @@ FORM_RGC = {"nom": "Anna", "cognoms": "Puig Vila", "dni_nie": "12345678Z", "data
             "iban": "ES9121000418450200051332"}
 
 
-async def conversation(mcp_session):
+async def conversation(mcp_session, pause=None):
     """One call per tool in a realistic order. Returns [(tool, ms, result)]."""
     out = []
 
     async def call(name, args, expect_error=None):
+        if pause:
+            await asyncio.sleep(pause())  # the caller talks between tool calls
         start = time.perf_counter()
         result = await mcp_session.call_tool(name, args)
         ms = (time.perf_counter() - start) * 1000
@@ -1000,29 +1002,64 @@ def _percentile(values, p):
     return values[min(len(values) - 1, max(0, round(p / 100 * (len(values) - 1))))]
 
 
-async def bench(parallel, rounds):
+@contextlib.asynccontextmanager
+async def server_process():
+    """The server in its own process, as in production: bench clients must not share its GIL."""
     import httpx
-    per_tool = {}
-    async with running_server() as base:
-        async with httpx.AsyncClient(base_url=base, headers=_admin_headers(), timeout=30) as http:
+    with listening_socket("127.0.0.1", 0) as probe:
+        port = probe.getsockname()[1]
+    proc = await asyncio.create_subprocess_exec(sys.executable, "-m", "gencat.telefon_mcp", "--port", str(port),
+                                                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    try:
+        async with httpx.AsyncClient(base_url=base) as http:
+            for _ in range(600):
+                if proc.returncode is not None:
+                    raise RuntimeError("El servidor s'ha aturat abans d'arrencar")
+                try:
+                    if (await http.get("/health")).status_code == 200:
+                        break
+                except httpx.HTTPError:
+                    pass
+                await asyncio.sleep(0.5)
+        yield base
+    finally:
+        proc.terminate()
+        await proc.wait()
+
+
+async def bench(parallel, rounds, pause, url=None):
+    """N conversations at once, each on its own session; client wall time and server time per tool."""
+    import random
+    import httpx
+    per_tool, server_ms = {}, {}
+    context = contextlib.nullcontext(url) if url else server_process()
+    async with context as base:
+        async with httpx.AsyncClient(base_url=base, headers=_admin_headers(), timeout=60) as http:
+            health_ = (await http.get("/health")).json()
+
             async def one(i):
                 name = f"bench-{i}"
-                await http.post(f"/admin/{name}/reset", json={"fixture": "buit", "seed": i + 1})
+                rng = random.Random(i)
                 async with client(base, name) as session:
                     for _ in range(rounds):
-                        for tool, ms, _ in await conversation(session):
-                            per_tool.setdefault(tool, []).append(ms)
                         await http.post(f"/admin/{name}/reset", json={"fixture": "buit", "seed": i + 1})
+                        for tool, ms, _ in await conversation(session, pause=lambda: pause * rng.uniform(0.5, 1.5)):
+                            per_tool.setdefault(tool, []).append(ms)
+                        for entry in (await http.get(f"/admin/{name}/log")).json()["log"]:
+                            server_ms.setdefault(entry["tool"], []).append(entry["ms"])
+
             start = time.perf_counter()
             await asyncio.gather(*(one(i) for i in range(parallel)))
             wall = time.perf_counter() - start
     total = sum(len(v) for v in per_tool.values())
-    print(f"{parallel} sessions en paral·lel × {rounds} converses: {total} crides en {wall:.1f} s "
-          f"(cercador {retriever_actual()})")
-    print(f"{'eina':22s} {'n':>5s} {'p50 ms':>8s} {'p95 ms':>8s} {'max ms':>8s}")
+    print(f"{parallel} sessions en paral·lel × {rounds} converses, pausa {pause} s: {total} crides en {wall:.1f} s "
+          f"(cercador {health_['cercador']})")
+    print(f"{'eina':22s} {'n':>5s} {'p50 ms':>8s} {'p95 ms':>8s} {'max ms':>8s} {'servidor p50/p95':>18s}")
     for tool, values in per_tool.items():
+        inner = server_ms.get(tool, [0])
         print(f"{tool:22s} {len(values):5d} {statistics.median(values):8.1f} {_percentile(values, 95):8.1f} "
-              f"{max(values):8.1f}")
+              f"{max(values):8.1f} {statistics.median(inner):8.1f}/{_percentile(inner, 95):.1f}")
     return 0
 
 
@@ -1034,6 +1071,8 @@ def main():
     parser.add_argument("--schemas", action="store_true", help=f"Escriu {os.path.basename(SCHEMAS)}")
     parser.add_argument("--bench", type=int, metavar="N", help="N sessions en paral·lel; mesura p50/p95")
     parser.add_argument("--rounds", type=int, default=5, help="Converses per sessió a --bench")
+    parser.add_argument("--pausa", type=float, default=0.0, help="Segons mitjans entre crides a --bench")
+    parser.add_argument("--url", help="Servidor ja engegat per a --bench (si no, n'engega un)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     tramits.retriever_mode()  # fail fast on a bad MCP_RETRIEVER
@@ -1043,7 +1082,7 @@ def main():
     if args.smoke:
         return asyncio.run(smoke())
     if args.bench:
-        return asyncio.run(bench(args.bench, args.rounds))
+        return asyncio.run(bench(args.bench, args.rounds, args.pausa, args.url))
     import uvicorn
     log.info("MCP a http://%s:%d/mcp/<session>", args.host, args.port)
     listener = listening_socket(args.host, args.port)

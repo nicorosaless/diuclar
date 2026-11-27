@@ -202,10 +202,10 @@ def _search(q) -> SearchResponse:
     ).get("tipus") == "altra_administracio":
         return {"resultats": [], "font": source}
 
-    with _search_lock:
+    with _search_lock:  # only the first call builds them; searching itself is thread-safe
         retriever = _retriever()
-        hits = {h["id"]: h for h in retriever.search(q, k=40)}
         records, primary, docs, index, vocab = _titles()
+    hits = {h["id"]: h for h in retriever.search(q, k=40)}
 
     tokens = _query_terms(q)
     expanded = set(tokens)
