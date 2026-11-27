@@ -48,7 +48,7 @@ if [ "${SIM:-1}" = 1 ]; then
 fi
 
 if [ "${MCP:-0}" = 1 ]; then
-  CUDA_VISIBLE_DEVICES=0 GENCAT_EMBED_DEVICE=cuda PYTHONPATH=$WORK/repo:$WORK/pylib-bench \
+  CUDA_VISIBLE_DEVICES=0 GENCAT_EMBED_DEVICE=cuda GENCAT_EMBED_PATH=$WORK/models/bge-m3 PYTHONPATH=$WORK/repo:$WORK/pylib-bench \
     run python3 -m gencat.telefon_mcp --port 8010 > $LOGS/bench-$SLURM_JOB_ID-mcp.log 2>&1 &
   mcp_pid=$!; pids+=($mcp_pid)
   wait_server 8010 $mcp_pid || { echo "FAIL telefon_mcp did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-mcp.log; exit 1; }
