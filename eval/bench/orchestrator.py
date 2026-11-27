@@ -1,14 +1,20 @@
 """What wraps the model in each ablation mode (docs/benchmark.md: prompt → orquestador → verificador → LoRA).
 
   prompt        the model sees all tools; nothing checks it.
-  orquestador   tools are offered by phase (docs/mcp.md `_meta.fase`), and a write with confirmat=true is
-                blocked unless the citizen has just said yes to a question (the same rule the scorer applies).
+  orquestador   tools are offered by phase (docs/mcp.md `_meta.fase`), a write with confirmat=true is blocked
+                unless the citizen has just said yes to a question (the same rule the scorer applies), and old tool
+                results are elided when the conversation nears the model's context (8k for the Aina fc models).
   verificador   orquestador, plus a check of each final answer: numbers that no tool result or citizen gave,
                 and eligibility claims, get one regeneration; what still fails is cut out of the answer.
 """
+import json
 import re
 
 from eval.bench import scorer
+
+ELIDED = "[omès: resultat antic d'una eina; torna-la a cridar si el necessites]"
+CHARS_PER_TOKEN = 2.8  # conservative for Catalan text mixed with JSON
+RESERVED_TOKENS = 300 + 2300 + 400  # reply, tool schemas in the template, margin
 
 MODES = ("prompt", "orquestador", "verificador")
 CONTRACT_PHASES = {"buscar_tramit": "descobrir", "ver_tramit": "descobrir", "oficines_properes": "cita",
@@ -67,6 +73,21 @@ class Orchestrator:
             self.active.add("formulari")
         if entry.get("ok") and entry["name"] in ("oficines_properes", "disponibilitat_cita"):
             self.active.add("cita")
+
+    def compact(self, messages, max_len):
+        """Elide the oldest tool results (keeping the last two) until the history fits the model's context."""
+        if self.mode == "prompt" or not max_len:
+            return 0
+        budget = (max_len - RESERVED_TOKENS) * CHARS_PER_TOKEN
+        size = lambda: sum(len(m.get("content") or "") + len(json.dumps(m.get("tool_calls") or "")) for m in messages)
+        elided = 0
+        for m in [m for m in messages if m["role"] == "tool"][:-2]:
+            if size() <= budget:
+                break
+            if m["content"] != ELIDED:
+                m["content"] = ELIDED
+                elided += 1
+        return elided
 
     def gate(self, name, args):
         """None to let the call through, or the error text the model gets instead of the tool result."""

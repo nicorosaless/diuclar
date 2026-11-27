@@ -122,6 +122,7 @@ async def agent_turn(client, args, session, names, orch, messages, task, citizen
     start = time.monotonic()
     retried = False
     for _ in range(MAX_TOOL_ROUNDS + 1):
+        turn["elidits"] = turn.get("elidits", 0) + orch.compact(messages, args.max_model_len)
         body = {"model": args.model, "messages": messages, "tools": orch.tools(), "tool_choice": "auto",
                 "temperature": 0, "max_tokens": args.max_tokens, "chat_template_kwargs": {"enable_thinking": False}}
         msg, tm = await stream_chat(client, args.url, body)
@@ -281,6 +282,8 @@ def parse(argv=None):
     ap.add_argument("--runs", type=int, default=int(env("RUNS", "1")))
     ap.add_argument("--concurrency", type=int, default=16)
     ap.add_argument("--max-tokens", type=int, default=300)
+    ap.add_argument("--max-model-len", type=int, default=int(env("MAX_MODEL_LEN", "0")),
+                    help="candidate context; the orchestrator modes elide old tool results to fit it")
     ap.add_argument("--mode", default=env("MODE", "prompt"), choices=MODES)
     ap.add_argument("--only", nargs="*", help="task ids to run (default: the whole set)")
     args = ap.parse_args(argv)

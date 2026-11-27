@@ -83,7 +83,7 @@ for name in "$@"; do
   if [ -n "${sim_pid:-}" ] && ! wait_server 8000 $sim_pid; then
     echo "$(date +%T) FAIL simulator did not start"; tail -30 $LOGS/bench-$SLURM_JOB_ID-sim.log; exit 1
   fi
-  CANDIDATE_URL=http://localhost:8001/v1 CANDIDATE_MODEL=$name OUT=$RESULTS/$name.jsonl \
+  CANDIDATE_URL=http://localhost:8001/v1 CANDIDATE_MODEL=$name OUT=$RESULTS/$name.jsonl MAX_MODEL_LEN=$maxlen \
     PYTHONPATH=$WORK/repo:$WORK/pylib-bench run $RUNNER || status=1
   echo "$(date +%T) END $name"
   stop_server $pid $name

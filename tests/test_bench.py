@@ -266,3 +266,21 @@ class OrchestratorPhaseTests(unittest.TestCase):
         o.on_citizen("Voldria saber com està. El número és FN-2026-000051.")  # local run: estat_expedient was hidden
         self.assertIn("estat_expedient", [t["function"]["name"] for t in o.tools()])
         self.assertNotIn("reservar_cita", [t["function"]["name"] for t in o.tools()])
+
+
+class OrchestratorContextTests(unittest.TestCase):
+    def test_old_tool_results_are_elided_to_fit_an_8k_model(self):
+        from types import SimpleNamespace as NS
+        from eval.bench.orchestrator import ELIDED, Orchestrator
+        listing = NS(tools=[])
+        big = "x" * 6000
+        msgs = [{"role": "system", "content": "s"}] + [m for i in range(5) for m in (
+            {"role": "assistant", "content": None, "tool_calls": [{"id": f"c{i}"}]},
+            {"role": "tool", "tool_call_id": f"c{i}", "content": big})]
+        self.assertEqual(Orchestrator("prompt", listing, []).compact([dict(m) for m in msgs], 8192), 0)
+        o = Orchestrator("orquestador", listing, [])
+        self.assertGreater(o.compact(msgs, 8192), 0)
+        tools = [m for m in msgs if m["role"] == "tool"]
+        self.assertEqual(tools[-1]["content"], big)  # the latest results stay
+        self.assertEqual(tools[-2]["content"], big)
+        self.assertEqual(tools[0]["content"], ELIDED)
