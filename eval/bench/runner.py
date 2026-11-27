@@ -35,8 +35,23 @@ def openai_tools(listing):
                                               "parameters": t.inputSchema}} for t in listing.tools]
 
 
+NO_TEMPLATE_KWARGS = set()  # servers that reject chat_template_kwargs (vLLM with the Mistral tokenizer)
+
+
 async def stream_chat(client, url, body):
     """Stream one chat completion. Returns (message, timings) with tool_calls reassembled from deltas."""
+    try:
+        return await _stream_chat(client, url, body)
+    except RuntimeError as e:
+        if "chat_template is not supported" in str(e) and "chat_template_kwargs" in body:
+            NO_TEMPLATE_KWARGS.add(url)
+            return await _stream_chat(client, url, {k: v for k, v in body.items() if k != "chat_template_kwargs"})
+        raise
+
+
+async def _stream_chat(client, url, body):
+    if url in NO_TEMPLATE_KWARGS:
+        body = {k: v for k, v in body.items() if k != "chat_template_kwargs"}
     body = {**body, "stream": True, "stream_options": {"include_usage": True}}
     t0 = time.monotonic()
     ttft = first_sentence = None

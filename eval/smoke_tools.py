@@ -9,6 +9,7 @@ import os
 import pathlib
 import sys
 import time
+import urllib.error
 import urllib.request
 
 TOOLS = [
@@ -82,7 +83,13 @@ def main():
                 "messages": [{"role": "system", "content": SYSTEM}] + case["messages"],
                 "chat_template_kwargs": {"enable_thinking": False}}
         try:
-            resp, secs = chat(url, body)
+            try:
+                resp, secs = chat(url, body)
+            except urllib.error.HTTPError as e:  # vLLM's Mistral tokenizer rejects chat_template_kwargs
+                if e.code != 400:
+                    raise
+                body.pop("chat_template_kwargs", None)
+                resp, secs = chat(url, body)
             row = {"case": case["id"], "secs": round(secs, 2), **check(case, resp["choices"][0]["message"]),
                    "usage": resp.get("usage")}
         except Exception as e:  # report and keep going: one broken case must not hide the others
