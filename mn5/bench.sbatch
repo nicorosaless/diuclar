@@ -35,9 +35,13 @@ stop_server() {
   echo "WARN GPU $devs still busy after stopping $2"
 }
 
+# Simulated citizen: NVIDIA's official FP8 checkpoint of the same Nemotron-Super-49B v1 that is installed in
+# /apps (bf16, 93 GB, would not fit one H100; vLLM's online --quantization fp8 loads bf16 first).
+SIM_PATH=${SIM_PATH:-$WORK/models/Llama-3_3-Nemotron-Super-49B-v1-FP8}
 if [ "${SIM:-1}" = 1 ]; then
-  CUDA_VISIBLE_DEVICES=0 run vllm serve $TEACHER --served-model-name sim --trust-remote-code --quantization fp8 \
-    --max-model-len 16384 --gpu-memory-utilization 0.90 --enable-prefix-caching --port 8000 \
+  [ -f $SIM_PATH/config.json ] || { echo "FAIL simulator weights missing at $SIM_PATH"; exit 1; }
+  CUDA_VISIBLE_DEVICES=0 run vllm serve $SIM_PATH --served-model-name sim --trust-remote-code \
+    --max-model-len 16384 --gpu-memory-utilization 0.85 --enable-prefix-caching --port 8000 \
     > $LOGS/bench-$SLURM_JOB_ID-sim.log 2>&1 &
   sim_pid=$!; pids+=($sim_pid); first=1
   export SIM_URL=http://localhost:8000/v1 SIM_MODEL=sim

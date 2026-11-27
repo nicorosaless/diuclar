@@ -43,7 +43,7 @@ Plan de la parte que llevamos nosotros: el benchmark, muchos más modelos y las 
 
 ### Ciudadano simulado
 
-- **Un único simulador para todas las ejecuciones:** `Llama-3.3-Nemotron-Super-49B` en MN5, que ya está preinstalado (no hay que subir nada) y no es candidato. Se sirve en FP8 (`--quantization fp8`) en 1 sola GPU para que cada job cueste 2 GPU y no 3; el piloto dice si la calidad aguanta. Va a T=0.7 con la ficha de la tarea y termina con `<FI_TRUCADA>`.
+- **Un único simulador para todas las ejecuciones:** `Llama-3.3-Nemotron-Super-49B` en MN5, que ya está preinstalado (no hay que subir nada) y no es candidato. Se sirve el checkpoint FP8 oficial de NVIDIA del mismo modelo (`nvidia/Llama-3_3-Nemotron-Super-49B-v1-FP8`, 52 GB) en 1 sola GPU, para que cada job cueste 2 GPU y no 3. El de `/apps` es bf16 (93 GB) y no cabe en una H100; el FP8 al vuelo de vLLM carga antes el bf16. El piloto dice si la calidad aguanta. Va a T=0.7 con la ficha de la tarea y termina con `<FI_TRUCADA>`.
   - Se ha cambiado del plan anterior (subagentes T3) porque son unas 2.000 conversaciones y hace falta concurrencia ≥16 dentro del nodo.
   - Los subagentes T3 se quedan para generar las tareas y para los modelos frontera.
 - **Piloto el 28/11:** 15 conversaciones revisadas a mano. El simulador tiene que fallar en menos del 5 %: debe mantener el idioma, dar los hechos de uno en uno, hacer la corrección prevista y cerrar. Si falla, se cambia a `Mistral-Small-3.2-24B` y se saca de los candidatos.
