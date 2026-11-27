@@ -12,7 +12,10 @@ import pathlib
 import random
 import sys
 
+from types import SimpleNamespace
+
 from eval.bench import scorer, tasks as T
+from eval.bench.orchestrator import Orchestrator
 
 
 def main(argv=None):
@@ -21,6 +24,8 @@ def main(argv=None):
     ap.add_argument("--set", default="train")
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--fit-context", type=int, default=0,
+                    help="elide old tool results like the orchestrator does at inference, for a student with this context")
     args = ap.parse_args(argv)
     if args.set != "train":
         sys.exit("SFT data comes only from the train set")
@@ -46,7 +51,10 @@ def main(argv=None):
             key = (rec["task_id"], rec.get("run", 0))
             if key not in seen:
                 seen.add(key)
-                rows.append({"task_id": rec["task_id"], "messages": rec["messages"], "tools": rec.get("tools")})
+                messages = [dict(m) for m in rec["messages"]]
+                if args.fit_context:
+                    Orchestrator("orquestador", SimpleNamespace(tools=[]), []).compact(messages, args.fit_context)
+                rows.append({"task_id": rec["task_id"], "messages": messages, "tools": rec.get("tools")})
     random.Random(args.seed).shuffle(rows)
     n_dev = max(1, len(rows) // 10)
     out = pathlib.Path(args.out)
