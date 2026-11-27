@@ -284,3 +284,12 @@ class OrchestratorContextTests(unittest.TestCase):
         self.assertEqual(tools[-1]["content"], big)  # the latest results stay
         self.assertEqual(tools[-2]["content"], big)
         self.assertEqual(tools[0]["content"], ELIDED)
+
+
+class UnconfirmedWriteTests(unittest.TestCase):
+    def test_blocked_or_refused_writes_are_not_writes(self):
+        turns = [{"role": "agent", "text": "Ho presento."}, {"role": "ciutada", "text": "Vale"},
+                 {"role": "agent", "text": "", "tool_calls": [
+                     {"name": "presentar_sollicitud", "args": {"confirmat": True}, "ok": False, "error_code": "BLOCAT_ORQUESTRADOR"},
+                     {"name": "reservar_cita", "args": {"confirmat": True}, "ok": True}]}]
+        self.assertEqual(scorer.unconfirmed_writes({"turns": turns}), 1)  # only the booking went through
