@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Tinta sobre papel y un solo color con significado: el azul es nuestro sistema (y lo que es de Aina).
+   El ámbar discontinuo marca una cifra que aún no existe. */
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-papel: #fbfaf7;
+  --color-fondo: #efede7;
+  --color-tinta: #15161a;
+  --color-tinta-2: #52535b;
+  --color-tinta-3: #8a8b93;
+  --color-linea: #e6e3dc;
+  --color-linea-2: #d4d0c7;
+  --color-gris: #c9c6be;
+  --color-aina: #2447d6;
+  --color-aina-tinta: #1a36a8;
+  --color-aina-suave: #e9edfc;
+  --color-pendent: #a85d06;
+  --color-pendent-suave: #fdf3e3;
+  --color-avis: #c2410c;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-fondo);
+  color: var(--color-tinta);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "tnum" 1, "ss01" 1;
+}
+
+@layer components {
+  /* La presentación: un lienzo 16:9 que se mide a sí mismo. Dentro, todo va en cqw. */
+  .lienzo {
+    width: min(100vw, calc(100vh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    container-type: size;
+  }
+}
