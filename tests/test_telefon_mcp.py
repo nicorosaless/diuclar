@@ -190,6 +190,12 @@ class TelefonMCPTests(unittest.IsolatedAsyncioTestCase):
 
             _, listed = await self.call(session, "ver_tramit", {"id": "8624"})
             self.assertEqual([m["n"] for m in listed["modalitats"]], [1, 2, 3])
+            self.assertNotIn("nota", listed)
+            # Asking for fields without a modalitat must say how to get them (pilot 2: the model asked twice
+            # for documents, got only the modality list and told the citizen it could not find them).
+            _, asked = await self.call(session, "ver_tramit", {"id": "8624", "camps": ["documents"]})
+            self.assertNotIn("documents", asked)
+            self.assertIn("modalitat", asked["nota"])
             _, rgc = await self.call(session, "ver_tramit", {"id": "21222", "camps": ["requisits", "formulari"]})
             # The RGC is positive in the ficha and negative in 9p3b: both are returned with their source.
             self.assertEqual({(s["font"]["dataset"], s["sentit"]) for s in rgc["silenci"]},

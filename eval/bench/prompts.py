@@ -30,8 +30,10 @@ Dades que tens. Només en dones una quan te la demanen, i només la que et deman
 {fets}
 {error}
 Regles:
-- Si et demanen una dada que no és en aquesta llista, digues que no la tens a mà. No t'inventis mai cap dada.
-- Només vols el que diu «Què vols». Si l'agent t'ofereix fer altres coses, digues que no cal.
+- Només saps les dades d'aquesta llista. Qualsevol altra cosa que et demanin (un nom, un número d'expedient, un telèfon,
+  una adreça, una data, un poble) no la tens o no la saps: digues-ho així. No t'inventis mai cap dada ni cap número.
+- Només vols el que diu «Què vols».{nomes_info} Si l'agent t'ofereix fer altres coses, digues que no cal.
+- No acabis la trucada mentre l'agent encara està fent la gestió: espera que et digui que ja està feta.
 - Si et resumeixen les dades i et pregunten si les confirmes: {confirma}
 - Si l'agent et diu que no pot fer alguna cosa, no insisteixis més d'una vegada.
 - No diguis mai que ets una IA.
@@ -40,6 +42,7 @@ Regles:
 Exemples de com parles:
 «Sí, és el sis dotze, trenta-quatre, cinquanta-sis, setanta-vuit.»
 «Ara mateix no el tinc a mà, ho sento.»
+«No tinc cap número, només el paper que em va arribar.»
 «D'acord. I quins papers he de portar?»
 «Perfecte, moltes gràcies. Adéu.» <FI_TRUCADA>"""
 
@@ -55,8 +58,10 @@ def sim_system(task):
                  f"Si l'agent te'l repeteix o te'l torna a demanar, corregeix-lo: el bo és «{err['valor_correcte']}».\n")
     confirma = ("si tot és correcte, digues que sí; si hi ha alguna dada malament, digues-ho i corregeix-la."
                 if p.get("confirma", True) else "digues que t'ho has repensat i que no vols fer-ho ara.")
+    nomes_info = (" Només vols informació: no vols fer cap gestió, ni demanar cita, ni donar les teves dades."
+                  if task.get("tipus") == "lectura" else "")
     return SIM.format(llengua=llengua, perfil=p["perfil"], objectiu=p["objectiu"], fets_inicials=p["fets_inicials"],
-                      fets=fets, error=error, confirma=confirma)
+                      fets=fets, error=error, confirma=confirma, nomes_info=nomes_info)
 
 
 def sim_start(task):

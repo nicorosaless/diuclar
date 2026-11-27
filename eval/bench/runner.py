@@ -202,10 +202,17 @@ async def run_one(client, args, task, run_idx):
                     said = said.replace(FI, "").strip()
                     record["turns"].append({"role": "ciutada", "text": said, "ms": ms})
                     sim.append({"role": "assistant", "content": said or "..."})
+                    messages.append({"role": "user", "content": said or "..."})
                     if done:
+                        # the citizen is hanging up; the agent still gets the turn to finish what was just
+                        # agreed (a pilot citizen confirmed a booking and said goodbye in the same breath)
+                        orch.on_citizen(said)
+                        citizen_texts.append(said)
+                        turn = await agent_turn(client, args, session, names, orch, messages, task, citizen_texts)
+                        turn["despres_de_penjar"] = True
+                        record["turns"].append(turn)
                         record["end_reason"] = "fi_trucada"
                         break
-                    messages.append({"role": "user", "content": said or "..."})
                     orch.on_citizen(said)
                     citizen_texts.append(said)
                     turn = await agent_turn(client, args, session, names, orch, messages, task, citizen_texts)

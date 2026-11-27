@@ -82,6 +82,7 @@ class Fitxa(TypedDict):
     titol: str
     curat: bool
     modalitats: NotRequired[list[dict[str, Any]]]
+    nota: NotRequired[str]
     modalitat: NotRequired[dict[str, Any]]
     terminis: NotRequired[str]
     taxes: NotRequired[str]
@@ -432,6 +433,11 @@ def _ver_tramit(tramit_id, modalitat, camps, idioma):
         out["modalitats"] = [{"n": m["n"], "titol": (_mod_es(es, m["n"], len(mods)) or m)["titol"]} for m in mods]
         if curat:
             out["modalitats"][curat["modalitat"] - 1]["formulari"] = True
+        if camps:  # the fields depend on the modality: say so instead of dropping them silently
+            out["nota"] = td.tr({"ca": f"Aquest tràmit té {len(mods)} modalitats. Per veure {', '.join(camps)}, "
+                                       "torna a cridar ver_tramit amb modalitat=n.",
+                                 "es": f"Este trámite tiene {len(mods)} modalidades. Para ver {', '.join(camps)}, "
+                                       "vuelve a llamar a ver_tramit con modalitat=n."}, idioma)
         return out
     n = modalitat or 1
     mod = next((m for m in mods if m["n"] == n), None)

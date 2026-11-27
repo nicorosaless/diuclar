@@ -217,6 +217,9 @@
             },
             "type": "array"
           },
+          "nota": {
+            "type": "string"
+          },
           "modalitat": {
             "additionalProperties": true,
             "type": "object"
