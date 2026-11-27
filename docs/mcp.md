@@ -160,7 +160,7 @@ class Estat:
 
 ## Fuera de línea (MareNostrum 5)
 
-- `MCP_RETRIEVER=bm25|hybrid` (por defecto `hybrid`). Si el embedder no carga (falta torch, falta memoria en la GPU, falta el modelo), avisa y sigue con BM25.
+- `MCP_RETRIEVER=bm25|hybrid` (por defecto `hybrid`). Si la GPU no tiene memoria, el embedder se carga en la CPU; si aun así no carga (falta torch o el modelo), avisa y sigue con BM25. `/health` dice el buscador (`cercador`) y el dispositivo (`dispositiu`).
 - `retrieve.py` elige cuda, mps o cpu (`GENCAT_EMBED_DEVICE` lo fuerza) y, si falta sentence-transformers, carga bge-m3 con transformers a secas (pooling CLS, los mismos vectores).
 - `mn5/telefon_deps.py` lista qué paquetes faltan en el contenedor; `mn5/sync.sh push` copia el manifest, 8gmd, 9p3b y la caché de bge-m3.
 

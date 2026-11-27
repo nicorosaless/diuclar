@@ -153,7 +153,7 @@ curl -N localhost:8010/events/conv-01            # SSE: tool_call, tool_result, 
 | `MCP_ADMIN_TOKEN` | unset | If set, `/admin` and `/events` need `Authorization: Bearer <token>` (`/events` also accepts `?token=`). If unset, they only answer requests from localhost. Keep it in `.env`. |
 | `MCP_SNAPSHOT` | the catalogue's snapshot | Snapshot folder, `snapshot-YYYY-MM-DD` or a date. `/health` reports its date and sha256. |
 | `MCP_RETRIEVER` | `hybrid` | `hybrid` uses BM25 and bge-m3 and falls back to BM25 with a warning if the embedder cannot load; `bm25` never loads it. |
-| `GENCAT_EMBED_DEVICE` | cuda → mps → cpu | Device for bge-m3. |
+| `GENCAT_EMBED_DEVICE` | cuda → mps → cpu | Device for bge-m3. Unless set, a full GPU makes it load on the CPU. |
 | `GENCAT_EMBED_PATH` | `BAAI/bge-m3` | Local model folder for offline nodes. |
 | `GENCAT_EMBED_BACKEND` | `auto` | `auto` uses sentence-transformers if installed, plain transformers otherwise (same vectors). |
 
