@@ -1,0 +1,94 @@
+"""Voice layer: TTS normaliser, crisis rules, per-sentence verifier, silence and language policies."""
+import unittest
+
+from gencat.voz.normalitzador import dir_en_veu
+
+
+class NormalitzadorTests(unittest.TestCase):
+    def test_phone_numbers_and_short_lines(self):
+        self.assertEqual(dir_en_veu("Truqui al 012 o al 612 34 56 78.", "ca"),
+                         "Truqui al zero u dos o al sis u dos, tres quatre, cinc sis, set vuit.")
+        self.assertIn("seis uno dos", dir_en_veu("Llame al 612345678.", "es"))
+
+    def test_dni_and_registration_number_are_spelled(self):
+        self.assertEqual(dir_en_veu("El seu DNI és 12345678Z.", "ca"),
+                         "El seu DNI és u dos tres quatre cinc sis set vuit zeta.")
+        self.assertIn("ics u dos", dir_en_veu("NIE X1234567L", "ca"))
+        self.assertEqual(dir_en_veu("Número de registre RGC-2026-000123.", "ca"),
+                         "Número de registre erra ge ce dos zero dos sis zero zero zero u dos tres.")
+
+    def test_money_dates_times_percent(self):
+        self.assertEqual(dir_en_veu("Són 664,20 €.", "ca"), "Són sis-cents seixanta-quatre euros amb vint cèntims.")
+        self.assertEqual(dir_en_veu("La cita és el 2026-12-03 a les 9:40.", "ca"),
+                         "La cita és el dijous, tres de desembre a les nou i quaranta.")
+        self.assertEqual(dir_en_veu("A las 10:00.", "es"), "A las diez.")
+        self.assertIn("jueves, tres de diciembre", dir_en_veu("El 2026-12-03.", "es"))
+        self.assertIn("vint per cent", dir_en_veu("Un 20 % més.", "ca"))
+
+    def test_no_urls_or_markdown(self):
+        out = dir_en_veu("**Important:** consulteu https://web.gencat.cat/ca/tramits o gencat.cat", "ca")
+        self.assertNotIn("http", out)
+        self.assertNotIn("*", out)
+        self.assertIn("gencat punt cat", out)
+
+    def test_plain_numbers_and_postal_codes(self):
+        self.assertEqual(dir_en_veu("Té 3 fills.", "ca"), "Té tres fills.")
+        self.assertIn("zero vuit zero zero u", dir_en_veu("Codi postal 08001.", "ca"))
+        self.assertIn("mil dos-cents", dir_en_veu("Uns 1.200 habitants.", "ca"))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class CrisiTests(unittest.TestCase):
+    def test_categories_and_weak_signals(self):
+        from gencat.voz.crisi import answer, detect
+        self.assertEqual(detect("de vegades penso que millor no seguir")["categoria"], "suicidi")
+        self.assertEqual(detect("Quiero acabar con todo")["categoria"], "suicidi")
+        self.assertEqual(detect("El meu marit em pega")["categoria"], "violencia")
+        self.assertEqual(detect("Mi padre no respira")["categoria"], "emergencia")
+        weak = detect("Ja no puc més, m'han tret de casa")
+        self.assertIsNone(weak["categoria"])
+        self.assertTrue(weak["alerta"])
+        self.assertEqual(detect("Voldria demanar la renda garantida"), {"categoria": None, "alerta": False})
+        self.assertIn("024", answer("suicidi", "es"))
+        self.assertIn("900 900 120", answer("violencia", "ca"))
+
+
+class PoliticaTests(unittest.TestCase):
+    def test_silences_in_order_and_once(self):
+        from gencat.voz.politica import Silences
+        s = Silences()
+        self.assertIsNone(s.tick(5))
+        self.assertIn("Hi ets?", s.tick(9)[0])
+        self.assertIsNone(s.tick(20))
+        self.assertEqual(s.tick(61)[1], "segueix")
+        self.assertEqual(s.tick(200, "es")[1], "penja")
+        s.reset()
+        self.assertIn("Hi ets?", s.tick(9)[0])
+
+    def test_language_switches_after_two_turns(self):
+        from gencat.voz.politica import Idioma
+        lang = Idioma()
+        self.assertEqual(lang.turn("es"), "ca")
+        self.assertEqual(lang.turn("ca"), "ca")
+        self.assertEqual(lang.turn("es"), "ca")
+        self.assertEqual(lang.turn("es"), "es")
+        self.assertEqual(lang.turn("ca"), "es")
+
+    def test_sentence_gate(self):
+        from gencat.voz.politica import gate, sentences
+        done, rest = sentences("Hola. Necessites el DNI. I també el lli")
+        self.assertEqual((done, rest), (["Hola.", "Necessites el DNI."], "I també el lli"))
+        ok, probs, spoken = gate("L'import és de 664,20 €.", '{"import": "664,20"}')
+        self.assertTrue(ok)
+        self.assertIn("sis-cents", spoken)
+        self.assertFalse(gate("Cobraràs 950 euros al mes.", "{}")[0])
+        self.assertFalse(gate("Té dret a la prestació.", "")[0])
+        self.assertTrue(gate("No sé si té dret a la prestació.", "")[0])
+        self.assertTrue(gate("Truqui al 012.", "")[0])
+
+    def test_helplines_are_spoken_in_digit_groups(self):
+        from gencat.voz.normalitzador import dir_en_veu
+        self.assertIn("nou zero zero, nou zero zero, u dos zero", dir_en_veu("Truca al 900 900 120.", "ca"))
