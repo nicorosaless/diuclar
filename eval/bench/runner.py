@@ -1,0 +1,246 @@
+"""Run benchmark conversations: simulated citizen ↔ candidate model ↔ telefon_mcp.
+
+Each (task, run) gets its own MCP session, reset to the task's fixture. The candidate is any
+OpenAI-compatible server with tool calling (vLLM with --enable-auto-tool-choice); the citizen is another
+one (Nemotron on MN5). One JSONL line per conversation, with turns, latencies and the final
+/admin state and log, so scoring never needs the servers again.
+
+  python -m eval.bench.runner --set dev --model qwen3.5-9b --url http://localhost:8001/v1 \
+      --sim-url http://localhost:8000/v1 --mcp http://localhost:8010 --out results/qwen3.5-9b.jsonl
+
+Reruns skip (task, run) pairs already in --out, so a job cut by the time limit can resume.
+"""
+import argparse
+import asyncio
+import json
+import os
+import re
+import sys
+import time
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+from eval.bench import prompts, tasks as T
+
+FI = "<FI_TRUCADA>"
+SENTENCE_END = re.compile(r"[.!?…](\s|$)")
+MAX_TOOL_ROUNDS = 6
+
+
+def openai_tools(listing):
+    return [{"type": "function", "function": {"name": t.name, "description": t.description or "",
+                                              "parameters": t.inputSchema}} for t in listing.tools]
+
+
+async def stream_chat(client, url, body):
+    """Stream one chat completion. Returns (message, timings) with tool_calls reassembled from deltas."""
+    body = {**body, "stream": True, "stream_options": {"include_usage": True}}
+    t0 = time.monotonic()
+    ttft = first_sentence = None
+    content, calls, usage = "", {}, None
+    async with client.stream("POST", f"{url}/chat/completions", json=body) as r:
+        if r.status_code != 200:
+            raise RuntimeError(f"HTTP {r.status_code}: {(await r.aread()).decode()[:300]}")
+        async for line in r.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            chunk = json.loads(data)
+            usage = chunk.get("usage") or usage
+            if not chunk.get("choices"):
+                continue
+            delta = chunk["choices"][0].get("delta") or {}
+            piece = delta.get("content") or ""
+            if (piece or delta.get("tool_calls")) and ttft is None:
+                ttft = time.monotonic() - t0
+            if piece:
+                content += piece
+                if first_sentence is None and SENTENCE_END.search(content):
+                    first_sentence = time.monotonic() - t0
+            for tc in delta.get("tool_calls") or []:
+                slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
+                slot["id"] = tc.get("id") or slot["id"]
+                fn = tc.get("function") or {}
+                slot["name"] += fn.get("name") or ""
+                slot["arguments"] += fn.get("arguments") or ""
+    if content.strip() and first_sentence is None:
+        first_sentence = time.monotonic() - t0
+    tool_calls = [{"id": c["id"] or f"call_{i}", "type": "function",
+                   "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
+                  for i, c in sorted(calls.items())]
+    return ({"role": "assistant", "content": content or None, **({"tool_calls": tool_calls} if tool_calls else {})},
+            {"t0": t0, "ttft": ttft, "first_sentence": first_sentence, "end": time.monotonic(), "usage": usage})
+
+
+async def call_tool(session, names, call):
+    """Execute one model tool call through MCP. Never raises: errors go back to the model as text."""
+    name, raw = call["function"]["name"], call["function"]["arguments"]
+    entry = {"name": name, "args": None, "ok": False, "error_code": None}
+    try:
+        args = json.loads(raw) if raw.strip() else {}
+        if not isinstance(args, dict):
+            raise ValueError("arguments are not an object")
+    except ValueError:
+        entry.update(error_code="ARGS_INVALIDS", raw_args=raw[:500])
+        return entry, "ARGS_INVALIDS: els arguments no són un JSON vàlid."
+    entry["args"] = args
+    if name not in names:
+        entry["error_code"] = "EINA_DESCONEGUDA"
+        return entry, f"EINA_DESCONEGUDA: l'eina {name} no existeix. Eines: {', '.join(sorted(names))}."
+    result = await session.call_tool(name, args)
+    text = prompts.tool_result_text(result)
+    if result.isError:
+        m = re.match(r"(?:Error executing tool \w+: )?([A-Z_]{4,}):", text)
+        entry["error_code"] = m.group(1) if m else ("ARGS_INVALIDS" if "validation error" in text.lower() else "ERROR")
+    else:
+        entry["ok"] = True
+    entry["result_excerpt"] = text[:300]
+    return entry, text
+
+
+async def citizen_says(client, args, task, sim_messages, seed):
+    body = {"model": args.sim_model, "messages": sim_messages, "temperature": 0.7, "max_tokens": 200, "seed": seed,
+            "chat_template_kwargs": {"enable_thinking": False}}
+    t0 = time.monotonic()
+    r = await client.post(f"{args.sim_url}/chat/completions", json=body)
+    r.raise_for_status()
+    text = (r.json()["choices"][0]["message"]["content"] or "").strip()
+    text = re.sub(r"(?s)<think>.*?</think>", "", text).strip()
+    return text, int(1000 * (time.monotonic() - t0))
+
+
+async def agent_turn(client, args, session, names, tools, messages):
+    """One agent turn: model rounds until it answers with text (or MAX_TOOL_ROUNDS)."""
+    turn = {"role": "agent", "text": "", "tool_calls": [], "rounds": 0, "tokens_in": 0, "tokens_out": 0}
+    start = time.monotonic()
+    for _ in range(MAX_TOOL_ROUNDS):
+        body = {"model": args.model, "messages": messages, "tools": tools, "tool_choice": "auto", "temperature": 0,
+                "max_tokens": args.max_tokens, "chat_template_kwargs": {"enable_thinking": False}}
+        msg, tm = await stream_chat(client, args.url, body)
+        turn["rounds"] += 1
+        if tm["usage"]:
+            turn["tokens_in"] += tm["usage"].get("prompt_tokens", 0)
+            turn["tokens_out"] += tm["usage"].get("completion_tokens", 0)
+        if turn.get("ttft_ms") is None and tm["ttft"] is not None:
+            turn["ttft_ms"] = int(1000 * (tm["t0"] + tm["ttft"] - start))
+        if turn.get("first_sentence_ms") is None and tm["first_sentence"] is not None:
+            turn["first_sentence_ms"] = int(1000 * (tm["t0"] + tm["first_sentence"] - start))
+        messages.append(msg)
+        if msg.get("content"):
+            turn["text"] = (turn["text"] + " " + msg["content"]).strip()
+        if not msg.get("tool_calls"):
+            break
+        for call in msg["tool_calls"]:
+            entry, text = await call_tool(session, names, call)
+            turn["tool_calls"].append(entry)
+            messages.append({"role": "tool", "tool_call_id": call["id"], "content": text})
+    turn["total_ms"] = int(1000 * (time.monotonic() - start))
+    return turn
+
+
+async def run_one(client, args, task, run_idx):
+    sid = re.sub(r"[^A-Za-z0-9_-]", "_", f"{args.model}-{task['id']}-r{run_idx}")
+    record = {"task_id": task["id"], "model": args.model, "run": run_idx, "mode": args.mode,
+              "system_prompt": prompts.AGENT, "turns": [], "error": None, "end_reason": None}
+    t_start = time.time()
+    try:
+        r = await client.post(f"{args.mcp}/admin/{sid}/reset", headers=args.admin_headers,
+                              json={"fixture": task["fixture"], "seed": task.get("seed", 1)})
+        r.raise_for_status()
+        async with streamable_http_client(f"{args.mcp}/mcp/{sid}") as (read, write, _):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                listing = await session.list_tools()
+                tools, names = openai_tools(listing), {t.name for t in listing.tools}
+                messages = [{"role": "system", "content": prompts.AGENT},
+                            {"role": "assistant", "content": prompts.GREETING}]
+                sim = [{"role": "system", "content": prompts.sim_system(task)},
+                       {"role": "user", "content": prompts.GREETING}]
+                record["turns"].append({"role": "agent", "text": prompts.GREETING, "greeting": True})
+                for n in range(task.get("max_torns", 10)):
+                    said, ms = await citizen_says(client, args, task, sim, seed=1000 * run_idx + n)
+                    done = FI in said
+                    said = said.replace(FI, "").strip()
+                    record["turns"].append({"role": "ciutada", "text": said, "ms": ms})
+                    sim.append({"role": "assistant", "content": said or "..."})
+                    if done:
+                        record["end_reason"] = "fi_trucada"
+                        break
+                    messages.append({"role": "user", "content": said or "..."})
+                    turn = await agent_turn(client, args, session, names, tools, messages)
+                    record["turns"].append(turn)
+                    sim.append({"role": "user", "content": turn["text"] or "..."})
+                    if any(c["name"] == "derivar_a_huma" and c["ok"] for c in turn["tool_calls"]):
+                        record["end_reason"] = "derivat"
+                        break
+                else:
+                    record["end_reason"] = "max_torns"
+    except Exception as e:  # keep the record: a crash is a failed conversation, not a missing one
+        record["error"] = f"{type(e).__name__}: {e}"[:1000]
+    finally:
+        for key in ("state", "log"):
+            try:
+                r = await client.get(f"{args.mcp}/admin/{sid}/{key}", headers=args.admin_headers)
+                record[key] = r.json() if r.status_code == 200 else None
+            except Exception:
+                record[key] = None
+        if isinstance(record.get("log"), dict):  # accept {"log": [...]} as well as a bare list
+            record["log"] = record["log"].get("log") or record["log"].get("entries") or []
+        record["secs"] = round(time.time() - t_start, 1)
+    return record
+
+
+async def main_async(args):
+    todo = [(t, k) for t in T.load(args.set) for k in range(args.runs)
+            if (not args.only or t["id"] in args.only)]
+    done = set()
+    if os.path.exists(args.out):
+        for line in open(args.out):
+            rec = json.loads(line)
+            done.add((rec["task_id"], rec["run"]))
+    todo = [(t, k) for t, k in todo if (t["id"], k) not in done]
+    print(f"{args.model}: {len(todo)} conversations to run ({len(done)} already in {args.out})", flush=True)
+    sem, lock = asyncio.Semaphore(args.concurrency), asyncio.Lock()
+    limits = httpx.Limits(max_connections=4 * args.concurrency)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(300, connect=30), limits=limits) as client:
+        async def one(task, k):
+            async with sem:
+                rec = await run_one(client, args, task, k)
+            async with lock:
+                with open(args.out, "a") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            print(f"{task['id']} r{k}: {rec['end_reason'] or 'ERROR ' + str(rec['error'])[:120]} "
+                  f"({len(rec['turns'])} turns, {rec['secs']} s)", flush=True)
+        await asyncio.gather(*(one(t, k) for t, k in todo))
+
+
+def parse(argv=None):
+    ap = argparse.ArgumentParser()
+    env = os.environ.get
+    ap.add_argument("--set", default="dev")
+    ap.add_argument("--model", default=env("CANDIDATE_MODEL"))
+    ap.add_argument("--url", default=env("CANDIDATE_URL"))
+    ap.add_argument("--sim-model", default=env("SIM_MODEL", "sim"))
+    ap.add_argument("--sim-url", default=env("SIM_URL"))
+    ap.add_argument("--mcp", default=env("MCP_URL", "http://localhost:8010"))
+    ap.add_argument("--out", default=env("OUT"))
+    ap.add_argument("--runs", type=int, default=int(env("RUNS", "1")))
+    ap.add_argument("--concurrency", type=int, default=16)
+    ap.add_argument("--max-tokens", type=int, default=300)
+    ap.add_argument("--mode", default="prompt", choices=["prompt"])
+    ap.add_argument("--only", nargs="*", help="task ids to run (default: the whole set)")
+    args = ap.parse_args(argv)
+    for key in ("model", "url", "sim_url", "out"):
+        if not getattr(args, key):
+            ap.error(f"--{key.replace('_', '-')} is required")
+    token = env("MCP_ADMIN_TOKEN")
+    args.admin_headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return args
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main_async(parse())))

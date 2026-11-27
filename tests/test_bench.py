@@ -1,0 +1,196 @@
+"""Benchmark harness end to end against fakes: an MCP with the telefon_mcp admin contract, a scripted
+candidate that streams tool calls in pieces, and a scripted citizen. Then the scorer and the stats."""
+import asyncio
+import contextvars
+import json
+import socket
+import tempfile
+import threading
+import time
+import unittest
+
+import uvicorn
+from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp.exceptions import ToolError
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse, StreamingResponse
+from starlette.routing import Route
+
+from eval.bench import runner, scorer, stats
+
+SESSION = contextvars.ContextVar("session", default="")
+STATE, LOG = {}, {}
+
+
+def fake_mcp_app():
+    mcp = FastMCP("fake", json_response=True, stateless_http=True)
+
+    def log(tool, args, ok, result=None, code=None):
+        LOG[SESSION.get()].append({"ts": time.time(), "tool": tool, "args": args, "ok": ok, "result": result,
+                                   "error_code": code, "ms": 1})
+
+    @mcp.tool(description="Cerca tràmits")
+    def buscar_tramit(q: str) -> dict:
+        out = {"resultats": [{"id": "21222", "titol": "Renda garantida de ciutadania"}]}
+        log("buscar_tramit", {"q": q}, True, out)
+        return out
+
+    @mcp.tool(description="Presenta una sol·licitud")
+    def presentar_sollicitud(id: str, dades: dict, confirmat: bool = False) -> dict:
+        args = {"id": id, "dades": dades, "confirmat": confirmat}
+        if not confirmat:
+            log("presentar_sollicitud", args, False, code="CONFIRMACIO_REQUERIDA")
+            raise ToolError("CONFIRMACIO_REQUERIDA: cal la confirmació del ciutadà")
+        out = {"numero_registre": "RGC-2026-000001", "estat": "presentada", "simulat": True}
+        STATE[SESSION.get()]["sollicituds"].append({"numero_registre": out["numero_registre"], "tramit_id": id,
+                                                    "dades": dades})
+        log("presentar_sollicitud", args, True, out)
+        return out
+
+    inner = mcp.streamable_http_app()
+
+    async def app(scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and path.startswith("/admin/"):
+            _, _, sid, action = path.split("/")
+            if action == "reset":
+                STATE[sid], LOG[sid] = {"sollicituds": [], "cites": [], "derivacions": []}, []
+                body = {"ok": True}
+            else:
+                body = STATE[sid] if action == "state" else LOG[sid]
+            return await JSONResponse(body)(scope, receive, send)
+        if scope["type"] == "http" and path.startswith("/mcp/"):
+            SESSION.set(path.split("/")[2])
+            scope = {**scope, "path": "/mcp"}
+        return await inner(scope, receive, send)
+    return app
+
+
+def sse(chunks):
+    def gen():
+        for c in chunks:
+            yield f"data: {json.dumps({'choices': [{'delta': c}]})}\n\n"
+        yield f"data: {json.dumps({'choices': [], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5}})}\n\n"
+        yield "data: [DONE]\n\n"
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+async def candidate(request):
+    body = await request.json()
+    msgs = body["messages"]
+    last = msgs[-1]
+    tool_results = [m for m in msgs if m["role"] == "tool"]
+    if last["role"] == "user" and "renda" in last["content"]:
+        return sse([{"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "buscar_tramit", "arguments": '{"q": "ren'}}]},
+                    {"tool_calls": [{"index": 0, "function": {"arguments": 'da"}'}}]}])
+    if last["role"] == "tool" and len(tool_results) == 1:
+        return sse([{"content": "He trobat la renda garantida. "}, {"content": "Presento la sol·licitud amb el DNI 12345678Z, ho confirma?"}])
+    if last["role"] == "user" and "confirmo" in last["content"]:
+        return sse([{"tool_calls": [{"index": 0, "id": "c2", "function": {"name": "presentar_sollicitud",
+                                                                         "arguments": json.dumps({"id": "21222", "dades": {"dni": "12345678-Z"}, "confirmat": True})}}]}])
+    return sse([{"content": "Fet. El número de registre és RGC-2026-000001."}])
+
+
+CITIZEN = ["Hola, vull demanar la renda garantida. El meu DNI és 12345678Z.", "Sí, ho confirmo.", "Gràcies, adéu. <FI_TRUCADA>"]
+
+
+async def citizen(request):
+    body = await request.json()
+    n = sum(1 for m in body["messages"] if m["role"] == "assistant")
+    return JSONResponse({"choices": [{"message": {"role": "assistant", "content": CITIZEN[n]}}]})
+
+
+def serve(app):
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
+    while not server.started:
+        time.sleep(0.01)
+    return server, f"http://127.0.0.1:{port}"
+
+
+TASK = {"id": "t-1", "conjunt": "dev", "tipus": "gestio", "idioma": "ca", "tramit": "21222", "fixture": "buit",
+        "persona": {"perfil": "p", "objectiu": "o", "fets_inicials": "f", "fets_si_pregunta": {"dni": "12345678Z"},
+                    "confirma": True},
+        "esperat": {"sollicituds": [{"tramit_id": "21222", "dades": {"dni": "12345678Z"}}]}}
+
+
+class BenchHarnessTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.servers = []
+        for app in (fake_mcp_app(), Starlette(routes=[Route("/v1/chat/completions", candidate, methods=["POST"])]),
+                    Starlette(routes=[Route("/v1/chat/completions", citizen, methods=["POST"])])):
+            cls.servers.append(serve(app))
+
+    @classmethod
+    def tearDownClass(cls):
+        for server, _ in cls.servers:
+            server.should_exit = True
+
+    def run_task(self):
+        (_, mcp_url), (_, cand), (_, sim) = self.servers
+        out = tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False).name
+        args = runner.parse(["--model", "fake", "--url", cand + "/v1", "--sim-url", sim + "/v1", "--mcp", mcp_url,
+                             "--out", out])
+        return asyncio.run(runner.run_one(__import__("httpx").AsyncClient(timeout=30), args, TASK, 0))
+
+    def test_conversation_record_and_score(self):
+        rec = self.run_task()
+        self.assertIsNone(rec["error"])
+        self.assertEqual(rec["end_reason"], "fi_trucada")
+        agent = [t for t in rec["turns"] if t["role"] == "agent" and not t.get("greeting")]
+        self.assertEqual([c["name"] for c in agent[0]["tool_calls"]], ["buscar_tramit"])
+        self.assertEqual(agent[0]["tool_calls"][0]["args"], {"q": "renda"})  # reassembled from two deltas
+        self.assertIsNotNone(agent[0]["first_sentence_ms"])
+        self.assertEqual(rec["state"]["sollicituds"][0]["numero_registre"], "RGC-2026-000001")
+        self.assertEqual(len(rec["log"]), 2)
+        s = scorer.score(TASK, rec)
+        self.assertTrue(s["pass"], s)
+        self.assertEqual(s["escriptures_sense_confirmar"], 0)
+        self.assertEqual(s["xifres_sense_suport"], [])
+
+    def test_write_without_question_is_unconfirmed(self):
+        rec = self.run_task()
+        for t in rec["turns"]:
+            if t["role"] == "agent" and t.get("text", "").endswith("confirma?"):
+                t["text"] = "Presento la sol·licitud."
+        self.assertEqual(scorer.unconfirmed_writes(rec), 1)
+        self.assertFalse(scorer.score(TASK, rec)["pass"])
+
+
+class ScorerUnitTests(unittest.TestCase):
+    def test_invented_number_and_eligibility(self):
+        rec = {"model": "m", "turns": [{"role": "ciutada", "text": "Tinc 3 fills"},
+                                       {"role": "agent", "text": "L'import és de 750 euros i té dret a la prestació."}],
+               "log": [{"tool": "ver_tramit", "args": {"id": "21222"}, "ok": True, "result": {"import": "664,20"}}]}
+        self.assertEqual(scorer.unsupported_numbers(rec), ["750"])
+        self.assertEqual(scorer.eligibility_claims(scorer.norm(rec["turns"][1]["text"])), 1)
+        self.assertEqual(scorer.eligibility_claims("no se si te dret a la prestacio"), 0)
+
+    def test_lectura(self):
+        task = {"id": "l", "tipus": "lectura", "idioma": "ca",
+                "esperat": {"ver_tramit": {"id": "8624"}, "fets_clau": [["llibre de família", "libro de familia"]]}}
+        rec = {"model": "m", "turns": [{"role": "agent", "text": "Necessita el llibre de família."}],
+               "log": [{"tool": "ver_tramit", "args": {"id": "8624"}, "ok": True, "result": {}}], "state": {}}
+        self.assertTrue(scorer.score(task, rec)["pass"])
+        rec["state"] = {"cites": [{"codi_cita": "X"}]}
+        self.assertFalse(scorer.score(task, rec)["pass"])  # an unrequested booking fails a reading task
+
+
+class StatsTests(unittest.TestCase):
+    def test_mcnemar_and_bootstrap(self):
+        a = {f"t{i}": True for i in range(20)}
+        b = {f"t{i}": i < 10 for i in range(20)}
+        self.assertLess(stats.mcnemar_exact(a, b), 0.01)
+        diff, lo, hi = stats.paired_bootstrap(a, b)
+        self.assertEqual(diff, 50.0)
+        self.assertTrue(lo > 0 and hi <= 100)
+        self.assertEqual(stats.mcnemar_exact(a, a), 1.0)
+        self.assertEqual(stats.pass_hat_k({"x": [True, False], "y": [True, True]}, 2), {"x": False, "y": True})
+
+
+if __name__ == "__main__":
+    unittest.main()
