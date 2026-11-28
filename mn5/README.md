@@ -43,3 +43,16 @@ GENCAT_LLM='openai:http://localhost:8002/v1|ft-7b' python eval/run.py --name ft-
 ```
 
 Latency measured through the tunnel includes the laptop → BSC network hop, so it's an upper bound on what a phone pipeline running next to the GPU would see.
+
+## Benchmark jobs (`mn5/bench.sbatch`)
+
+`serve.sbatch` holds its GPUs until the 2 h limit, even when nobody is using them. For the benchmark use `bench.sbatch`: it starts the simulated citizen (Nemotron-49B in FP8) on GPU 0, serves each candidate from `mn5/models.tsv` in turn on the other GPUs with its tool parser, runs `$RUNNER` against it and exits when the last candidate is done. The GPU budget is in `docs/benchmark.md`.
+
+```sh
+mn5/upload_models.sh BSC-LT/salamandra-7b-fc-2607 Qwen/Qwen3.5-9B   # laptop: weights → $WORK/models
+mn5/sync.sh push
+# tool-call smoke test: results/<job>/<model>.jsonl and results/<job>/sim.jsonl
+sbatch mn5/bench.sbatch salamandra-7b-fc qwen3.5-4b qwen3.5-9b qwen3.5-35b-a3b mistral-small-3.2
+sbatch --gres=gpu:3 --cpus-per-task=60 mn5/bench.sbatch alia-40b-fc
+sacct -j <job> -X --format=JobID,Elapsed,AllocTRES%50   # log the GPU-h in docs/cifras.md
+```

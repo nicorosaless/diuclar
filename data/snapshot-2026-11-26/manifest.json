@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-26",
+  "source": "analisi.transparenciacatalunya.cat",
+  "license": "Llicència oberta d'ús d'informació - Catalunya",
+  "files": {
+    "mpt8-vn6c.json": {
+      "title": "Tràmits de la Generalitat de Catalunya",
+      "rows": 32470,
+      "sha256": "18922f595fcd4c78167fddcf3cbb265702e59c6cbb16a93d20f10e0a9d568756",
+      "url": "https://analisi.transparenciacatalunya.cat/resource/mpt8-vn6c.json"
+    },
+    "8gmd-gz7i.json": {
+      "title": "Equipaments de Catalunya",
+      "rows": 33568,
+      "sha256": "83d28e120cace3c90fca6b5ad41801de6dd6c1cd42465df89f8e22997e073b8f",
+      "url": "https://analisi.transparenciacatalunya.cat/resource/8gmd-gz7i.json",
+      "fetched": "2026-11-27"
+    },
+    "9p3b-4s2k.json": {
+      "title": "Catàleg de procediments administratius de la Generalitat de Catalunya",
+      "rows": 6162,
+      "sha256": "b40d96c2d5636fb5377f085051f76202315f0a1936d773f10a91a8a05919f458",
+      "url": "https://analisi.transparenciacatalunya.cat/resource/9p3b-4s2k.json",
+      "fetched": "2026-11-27"
+    }
+  }
+}

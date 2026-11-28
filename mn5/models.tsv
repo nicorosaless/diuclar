@@ -1,0 +1,16 @@
+# name	path (relative to $WORK, or absolute)	gpus	tool parser	max len	extra vLLM args
+# Big weights live in gpfs_projects: the $MN5_ACCOUNT scratch group quota (250 GB) is shared and was full on 27/11.
+# Read by mn5/bench.sbatch. Tab-separated; the last column may contain spaces.
+# tool parser "-": no tool calling (the engine baselines, run with RUNNER=eval.bench.engine_driver).
+salamandra-7b-fc	models/salamandra-7b-fc-2607	1	hermes	8192
+alia-40b-fc	/gpfs/projects/$MN5_ACCOUNT/$USER/models/ALIA-40b-fc-2606	2	hermes	8192
+qwen3.5-4b	models/Qwen3.5-4B	1	qwen3_coder	16384
+qwen3.5-9b	/gpfs/projects/$MN5_ACCOUNT/$USER/models/Qwen3.5-9B	1	qwen3_coder	16384
+qwen3.5-35b-a3b	/gpfs/projects/$MN5_ACCOUNT/$USER/models/Qwen3.5-35B-A3B-FP8	1	qwen3_coder	16384	
+mistral-small-3.2	/gpfs/projects/$MN5_ACCOUNT/$USER/models/Mistral-Small-3.2-24B-Instruct-2506	1	mistral	16384	--tokenizer-mode mistral --config-format mistral --load-format mistral
+salamandra-7b-base	models/salamandra-7b-instruct-2606	1	-	8192	
+ft-7b	out/ft-7b/merged	1	-	8192	
+salamandra-2b-base	models/salamandra-2b-instruct	1	-	8192	
+ft-2b-v2	out/ft-2b-v2/merged	1	-	8192	
+salamandra-7b-fc-lora	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora/merged	1	hermes	8192	
+salamandra-7b-fc-lora2	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v2/merged	1	hermes	8192	

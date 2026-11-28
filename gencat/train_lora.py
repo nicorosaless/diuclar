@@ -1,9 +1,13 @@
-"""LoRA SFT of Salamandra on the decision task (runs on MN5 in the vLLM container: torch + transformers + peft).
+"""LoRA SFT of Salamandra (runs on MN5 in the vLLM container: torch + transformers + peft).
 
-Loss only on the assistant JSON. Each model is trained in its own chat template, the same one vLLM
-applies when serving, so train and inference formats match.
+Two data formats, both rendered with the model's own chat template (the one vLLM applies when serving):
+  --format decision  (default) the engine's single-call JSON decision; loss on the assistant JSON.
+  --format conv      multi-turn phone calls with tool calls ({"messages", "tools"} rows from
+                     eval/bench/export_sft.py); loss on every assistant turn after the scripted greeting,
+                     tool calls included, never on system, user or tool messages.
 
   python -m gencat.train_lora --model $WORK/models/salamandra-7b-instruct-2606 --out $WORK/out/ft-7b
+  python -m gencat.train_lora --format conv --data data/build/sft-conv --model $WORK/models/salamandra-7b-fc-2607 --out $WORK/out/fc-lora
 """
 import argparse
 import json
@@ -36,6 +40,53 @@ def encode(tok, row, max_len):
         if ids[: len(d_ids)] == d_ids:
             dec_end = len(d_ids)
     return ids, [-100] * len(p_ids) + ids[len(p_ids):], dec_end
+
+
+def _render(tok, msgs, tools, **kw):
+    # enable_thinking=False: the benchmark serves every model with thinking off, so train on that rendering
+    return tok.apply_chat_template(msgs, tools=tools or None, tokenize=False, enable_thinking=False, **kw)
+
+
+def _dict_args(msgs):
+    """Some templates (Qwen3.5) iterate tool-call arguments as a mapping; vLLM passes them parsed."""
+    out = []
+    for m in msgs:
+        if m.get("tool_calls"):
+            m = {**m, "tool_calls": [{**c, "function": {**c["function"], "arguments": json.loads(c["function"]["arguments"] or "{}")
+                                                         if isinstance(c["function"]["arguments"], str) else c["function"]["arguments"]}}
+                                     for c in m["tool_calls"]]}
+        out.append(m)
+    return out
+
+
+def encode_conv(tok, row, max_len):
+    """Token ids and labels for a whole call: labels only on assistant turns (index > 1: the first assistant
+    message is the scripted greeting). Returns None if too long or if the template is not prefix-stable."""
+    msgs, tools = row["messages"], row.get("tools")
+    try:
+        full = _render(tok, msgs, tools)
+    except TypeError:
+        msgs = _dict_args(msgs)
+        full = _render(tok, msgs, tools)
+    ids = tok(full, add_special_tokens=False)["input_ids"]
+    if len(ids) > max_len:
+        return None
+    labels = [-100] * len(ids)
+    for i, m in enumerate(msgs):
+        if m["role"] != "assistant" or i <= 1:
+            continue
+        pre = _render(tok, msgs[:i], tools, add_generation_prompt=True)
+        upto = _render(tok, msgs[: i + 1], tools)
+        if not (full.startswith(upto) and upto.startswith(pre)):
+            return None
+        a = len(tok(pre, add_special_tokens=False)["input_ids"])
+        b = len(tok(upto, add_special_tokens=False)["input_ids"])
+        if ids[:a] != tok(pre, add_special_tokens=False)["input_ids"]:
+            return None
+        labels[a:b] = ids[a:b]
+    if all(x == -100 for x in labels):
+        return None
+    return ids, labels, 0
 
 
 def batches(data, tokens_per_batch, rng):
@@ -108,6 +159,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--data", default="data/build/sft")
+    ap.add_argument("--format", choices=["decision", "conv"], default="decision")
     ap.add_argument("--out", required=True)
     ap.add_argument("--epochs", type=float, default=2)
     ap.add_argument("--lr", type=float, default=2e-4)
@@ -132,7 +184,9 @@ def main():
     rows = {s: [json.loads(l) for l in open(f"{args.data}/{s}.jsonl")] for s in ("train", "dev")}
     if args.limit:
         rows = {s: r[: args.limit] for s, r in rows.items()}
-    data = {s: [e for e in (encode(tok, r, args.max_len) for r in rs) if e] for s, rs in rows.items()}
+    enc = encode_conv if args.format == "conv" else encode
+    data = {s: [e for e in (enc(tok, r, args.max_len) for r in rs) if e] for s, rs in rows.items()}
+    print({s: f"{len(data[s])}/{len(rs)} kept" for s, rs in rows.items()}, flush=True)
     print({s: len(d) for s, d in data.items()}, "examples; mean len",
           sum(len(x) for x, _, _ in data["train"]) / len(data["train"]), flush=True)
 
@@ -204,9 +258,17 @@ def main():
                 print(f"  -> saved new best adapter to {out / 'adapter'}", flush=True)
 
     if not args.full:
-        merged = model.merge_and_unload()
+        # merge the best adapter (saved above), not the weights of the last epoch
+        from peft import PeftModel
+        del model
+        torch.cuda.empty_cache()
+        base = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16)
+        merged = PeftModel.from_pretrained(base, out / "adapter").merge_and_unload()
         merged.save_pretrained(out / "merged", safe_serialization=True)
         tok.save_pretrained(out / "merged")
+        src_tm = pathlib.Path(args.model) / "tokenizer.model"
+        if src_tm.exists():
+            shutil.copy2(src_tm, out / "merged" / "tokenizer.model")
     print(f"done in {time.time() - t0:.0f}s (best score {best_score:.4f})")
 
 
