@@ -32,7 +32,7 @@ El **Aina Kit** es la colección curada de los modelos, datasets y herramientas 
 | Transcripción (ASR) | `BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h`, `projecte-aina/faster-whisper-large-v3-ca-3catparla` | Las versiones *faster* son más ligeras. Las *punctuated* devuelven texto con puntuación |
 | ASR con mezcla de catalán y castellano | `BSC-LT/whisper-timestamped-cs`, `projecte-aina/stt_ca-es_conformer_transducer_large`, `projecte-aina/whisper-large-v3-tiny-caesar` | |
 | Síntesis de voz (TTS) por dialecto | `projecte-aina/matxa-tts-cat-multiaccent` + vocoder `alvocat-vocos-22khz` | Balear, central, noroccidental y valenciano; 8 voces. **CC BY‑NC** |
-| TTS, licencia comercial | `projecte-aina/matxa-tts-cat-multispeaker` | 47 voces, central. Apache 2.0. Funciona en CPU. Más reciente: `BSC-LT/matxa-tts-v2-ca-central-graphemes` |
+| TTS, licencia comercial | `projecte-aina/matxa-tts-cat-multispeaker` | 47 voces, central. Apache 2.0. Funciona en CPU. Más reciente: `BSC-LT/matxa-tts-v2-ca-central-graphemes`, que es GPL-3.0 según Hugging Face (28/11) |
 
 La lista completa está en [Models de text](https://langtech-bsc.gitbook.io/aina-kit/models/models-de-text), [Models de parla](https://langtech-bsc.gitbook.io/aina-kit/models/models-de-parla) y [Traducció automàtica](https://langtech-bsc.gitbook.io/aina-kit/models/models-de-traduccio-automatica).
 

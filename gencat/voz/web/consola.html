@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digui · Consola</title>
+<link rel="icon" type="image/png" href="web/telefon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* Designed at 1920×1080 (laptop full screen and the pitch deck's iframe); 1rem = 16 px there, and everything
+     scales with the smaller of width and height so it reads the same at any size. */
+  :root {
+    --bg: #0a0e13; --panel: #11171f; --panel-2: #161e28; --line: #222c39; --line-2: #2d3949;
+    --ink: #eef2f6; --ink-2: #c3ccd7; --muted: #8796a8; --faint: #5d6b7c;
+    --digui: #39d0bf; --digui-bg: rgba(57,208,191,.10); --digui-line: rgba(57,208,191,.38);
+    --citizen-bg: #1a2330;
+    --ok: #4ade80; --err: #f87171; --warn: #fbbf24; --info: #60a5fa; --violet: #a78bfa; --orange: #fb923c; --crisis: #ff4d58;
+    --font: "Inter", -apple-system, "SF Pro Text", "Segoe UI", system-ui, "Noto Sans", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+    font-size: clamp(9px, min(.8333vw, 1.4815vh), 32px);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; }
+  body { font: 400 1rem/1.4 var(--font); -webkit-font-smoothing: antialiased; display: grid;
+         grid-template-rows: auto auto minmax(0, 1fr); }
+  header { grid-row: 1; } .banner { grid-row: 2; } main { grid-row: 3; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* ---------------------------------------------------------------- top bar */
+  header { display: flex; align-items: center; gap: 2rem; padding: 1.5rem 2.5rem 1.25rem; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: baseline; gap: 1rem; min-width: 0; }
+  .brand b { font: 700 2.25rem/1 var(--font); letter-spacing: -.02em; }
+  .brand b::after { content: "?"; color: var(--digui); }
+  .brand span { color: var(--muted); font-size: 1.25rem; white-space: nowrap; }
+  .state { display: flex; align-items: center; gap: .85rem; margin: 0 auto; padding: .7rem 1.4rem; border-radius: 999px;
+           background: var(--panel-2); border: 1px solid var(--line-2); font: 600 1.35rem/1 var(--font); white-space: nowrap; }
+  .state .dot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--faint); }
+  .state.live .dot { background: var(--ok); box-shadow: 0 0 0 0 rgba(74,222,128,.6); animation: pulse 1.6s infinite; }
+  .state.op .dot { background: var(--orange); animation: pulse-o 1.6s infinite; }
+  .state .clock { font: 500 1.35rem/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 .7rem rgba(74,222,128,0); } 100% { box-shadow: 0 0 0 0 rgba(74,222,128,0); } }
+  @keyframes pulse-o { 0% { box-shadow: 0 0 0 0 rgba(251,146,60,.6); } 70% { box-shadow: 0 0 0 .7rem rgba(251,146,60,0); } 100% { box-shadow: none; } }
+  .actions { display: flex; align-items: center; gap: 1rem; }
+  .btn { display: inline-flex; align-items: center; gap: .7rem; padding: .85rem 1.4rem; border-radius: .8rem; border: 1px solid var(--line-2);
+         background: var(--panel-2); font: 600 1.2rem/1 var(--font); white-space: nowrap; transition: background .15s, border-color .15s, opacity .15s; }
+  .btn:hover:not(:disabled) { background: #1d2733; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn svg { width: 1.3rem; height: 1.3rem; flex: none; }
+  .btn.primary { background: var(--orange); border-color: var(--orange); color: #1a0d03; }
+  .btn.primary:hover:not(:disabled) { background: #fda35c; }
+  .btn.on { border-color: var(--digui-line); color: var(--digui); }
+  .meters { display: flex; gap: .3rem; align-items: flex-end; height: 1.3rem; }
+  .meters i { width: .32rem; border-radius: 1px; background: currentColor; opacity: .35; height: 20%; transition: height .08s; }
+
+  /* ---------------------------------------------------------------- operator banner */
+  .banner { display: flex; align-items: center; gap: 1.25rem; padding: 1rem 2.5rem; background: linear-gradient(90deg, rgba(251,146,60,.20), rgba(251,146,60,.06));
+            border-bottom: 1px solid rgba(251,146,60,.45); font: 600 1.6rem/1.2 var(--font); color: #ffd9b8; }
+  .banner .mic { display: flex; align-items: center; gap: .6rem; margin-left: auto; font: 500 1.1rem/1 var(--font); color: #ffc796; }
+  .banner .pend { color: #ffc796; font-weight: 500; font-size: 1.2rem; }
+
+  /* ---------------------------------------------------------------- layout */
+  main { display: grid; grid-template-columns: 1.75fr 1.1fr 1fr; gap: 1.5rem; padding: 1.5rem 2.5rem 2rem; min-height: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 1.1rem; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  section > h2 { margin: 0; padding: 1.1rem 1.5rem; display: flex; align-items: center; gap: .75rem; border-bottom: 1px solid var(--line);
+                 font: 600 1rem/1 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  section > h2 .count { margin-left: auto; font: 500 1rem/1 var(--mono); color: var(--faint); letter-spacing: 0; text-transform: none; }
+  .scroll { flex: 1; overflow-y: auto; min-height: 0; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .right { display: grid; grid-template-rows: auto 1fr; gap: 1.5rem; min-height: 0; }
+
+  /* ---------------------------------------------------------------- transcript */
+  #talk { padding: 1.5rem 1.75rem 2rem; display: flex; flex-direction: column; gap: 1.1rem; }
+  .who { display: flex; gap: 2rem; margin-left: auto; text-transform: none; letter-spacing: 0; font: 500 1rem/1 var(--font); }
+  .who span { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
+  .who span i { width: .7rem; height: .7rem; border-radius: 50%; background: var(--line-2); transition: background .1s, box-shadow .1s; }
+  .who span.c.on i { background: var(--ink); box-shadow: 0 0 .6rem rgba(238,242,246,.6); }
+  .who span.d.on i { background: var(--digui); box-shadow: 0 0 .6rem var(--digui); }
+  .msg { max-width: 88%; display: flex; flex-direction: column; gap: .35rem; animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(.5rem); } }
+  .msg .tag { font: 600 .95rem/1 var(--font); letter-spacing: .04em; color: var(--muted); display: flex; gap: .7rem; align-items: baseline; }
+  .msg .tag time { font: 400 .95rem/1 var(--mono); color: var(--faint); }
+  .msg .text { font: 400 1.7rem/1.38 var(--font); padding: .85rem 1.15rem; border-radius: .9rem; overflow-wrap: anywhere; }
+  .msg.c { align-self: flex-start; }
+  .msg.c .text { background: var(--citizen-bg); border: 1px solid var(--line-2); border-top-left-radius: .3rem; }
+  .msg.d { align-self: flex-end; align-items: flex-end; }
+  .msg.d .tag { color: var(--digui); }
+  .msg.d .text { background: var(--digui-bg); border: 1px solid var(--digui-line); border-top-right-radius: .3rem; color: #e9fbf8; }
+  .msg.filler .text { font-size: 1.3rem; color: var(--muted); font-style: italic; background: transparent; border-style: dashed; }
+  .msg.op { align-self: flex-end; align-items: flex-end; }
+  .msg.op .tag { color: var(--orange); }
+  .msg.op .text { background: rgba(251,146,60,.08); border: 1px solid rgba(251,146,60,.4); color: #ffe2c7; font-size: 1.35rem; font-style: italic; }
+  .msg .keys { font: 500 1.6rem/1 var(--mono); letter-spacing: .12em; }
+  .msg .lat { font: 400 .9rem/1 var(--mono); color: var(--faint); }
+  .sys { align-self: center; font: 500 1.05rem/1.3 var(--font); color: var(--muted); padding: .4rem 1rem; border-radius: 999px; border: 1px solid var(--line-2); }
+  .sys.op { color: var(--orange); border-color: rgba(251,146,60,.4); }
+  .empty { margin: auto; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: .9rem; align-items: center; padding: 2rem; }
+  .empty b { font: 600 2rem/1.2 var(--font); color: var(--ink-2); }
+  .empty span { font-size: 1.3rem; }
+
+  /* ---------------------------------------------------------------- tools */
+  #tools { list-style: none; margin: 0; padding: .75rem 0 1.5rem; }
+  #tools li { display: grid; grid-template-columns: 4.2rem 1fr; gap: .2rem 1rem; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); animation: in .25s ease-out; }
+  #tools time { font: 400 1rem/1.5 var(--mono); color: var(--faint); grid-row: span 2; }
+  #tools .name { display: flex; align-items: center; gap: .75rem; font: 500 1.3rem/1.3 var(--mono); color: var(--ink); min-width: 0; }
+  #tools .name code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tools .args { font: 400 1.1rem/1.4 var(--font); color: var(--ink-2); overflow-wrap: anywhere; }
+  #tools .args q { quotes: "«" "»"; }
+  #tools .why { font: 400 1rem/1.35 var(--font); color: var(--muted); grid-column: 2; }
+  .chip { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .7rem; border-radius: 999px;
+          font: 600 .9rem/1 var(--font); letter-spacing: .02em; white-space: nowrap; border: 1px solid currentColor; }
+  .chip.run { color: var(--info); } .chip.ok { color: var(--ok); } .chip.err { color: var(--err); } .chip.block { color: var(--warn); }
+  .chip.run::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------------------------------------------------------------- file */
+  #file { padding: 1.25rem 1.5rem 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+  .proc { font: 600 1.5rem/1.3 var(--font); }
+  .proc.none { color: var(--faint); font-weight: 500; font-size: 1.25rem; }
+  .proc small { display: block; font: 400 1rem/1.3 var(--mono); color: var(--muted); margin-top: .3rem; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: .55rem 1rem; font-size: 1.15rem; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+  .kv dd.mono { font-family: var(--mono); font-size: 1.1rem; }
+  .fields { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .field { font: 500 1rem/1 var(--font); padding: .38rem .65rem; border-radius: .45rem; border: 1px solid var(--line-2); color: var(--ink-2); }
+  .field.ok { border-color: rgba(74,222,128,.45); color: #bff5d2; }
+  .field.miss { border-style: dashed; color: var(--muted); }
+  .field.bad { border-color: rgba(248,113,113,.6); color: #fecaca; }
+  .reg { font: 600 1.45rem/1 var(--mono); color: var(--ok); }
+
+  /* ---------------------------------------------------------------- alerts */
+  #alerts { list-style: none; margin: 0; padding: .75rem 1rem 1.25rem; display: flex; flex-direction: column; gap: .7rem; }
+  #alerts li { display: grid; grid-template-columns: .35rem 1fr auto; gap: .2rem 1rem; padding: .85rem 1rem .85rem 0; border-radius: .7rem;
+               background: var(--panel-2); border: 1px solid var(--line); animation: in .25s ease-out; overflow: hidden; }
+  #alerts li::before { content: ""; grid-row: span 2; background: var(--c); border-radius: 0 .2rem .2rem 0; }
+  #alerts b { font: 600 1.2rem/1.3 var(--font); color: var(--c); }
+  #alerts time { font: 400 .95rem/1.4 var(--mono); color: var(--faint); }
+  #alerts span { grid-column: 2 / 4; font-size: 1.05rem; color: var(--ink-2); overflow-wrap: anywhere; }
+  #alerts .crisi { --c: var(--crisis); background: rgba(255,77,88,.10); border-color: rgba(255,77,88,.45); }
+  #alerts .dni { --c: var(--warn); } #alerts .teclat { --c: var(--info); } #alerts .verificador { --c: var(--violet); }
+  #alerts .fora_abast { --c: #94a3b8; } #alerts .fusio { --c: #94a3b8; } #alerts .derivacio { --c: var(--orange); }
+  #alerts .idle { color: var(--faint); font-size: 1.1rem; padding: .5rem .5rem; background: none; border: 0; display: block; }
+  #alerts .idle::before { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>Digui</b><span>Consola de l'operador · 012</span></div>
+  <div class="state" id="state"><span class="dot"></span><span id="state-text">Sense trucada</span><span class="clock" id="clock" hidden>00:00</span></div>
+  <div class="actions">
+    <button class="btn" id="audio" title="Les dues veus de la trucada pels altaveus de la sala">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/><path d="M16 9a4.2 4.2 0 0 1 0 6M19 6.2a8.2 8.2 0 0 1 0 11.6"/></svg>
+      <span id="audio-text">Activa l'àudio</span>
+      <span class="meters" id="room-meter" hidden><i></i><i></i><i></i><i></i></span>
+    </button>
+    <button class="btn primary" id="takeover" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.9-3.6 3.7-5.6 7-5.6s6.1 2 7 5.6"/></svg>
+      Passa a una persona
+    </button>
+  </div>
+</header>
+<div class="banner" id="banner" hidden>
+  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+  <span id="banner-text">En línia amb l'operador</span>
+  <span class="mic" id="mic-state"><span id="mic-text">Micròfon</span><span class="meters" id="mic-meter"><i></i><i></i><i></i><i></i></span></span>
+</div>
+<main>
+  <section>
+    <h2>Transcripció
+      <span class="who"><span class="c" id="w-c"><i></i>Ciutadà</span><span class="d" id="w-d"><i></i>Digui</span></span>
+    </h2>
+    <div class="scroll" id="talk-scroll"><div id="talk"></div></div>
+  </section>
+  <section>
+    <h2>Eines <span class="count" id="tool-count"></span></h2>
+    <div class="scroll" id="tools-scroll"><ol id="tools"></ol></div>
+  </section>
+  <div class="right">
+    <section>
+      <h2>Tràmit i expedient</h2>
+      <div id="file"></div>
+    </section>
+    <section>
+      <h2>Avisos <span class="count" id="alert-count"></span></h2>
+      <div class="scroll"><ul id="alerts"></ul></div>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import { Player, capture, wsUrl, base, ulawToLin } from "./web/linia.js";
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+const FILLERS = new Set(["Un moment, ho consulto.", "Un momento, lo consulto."]);
+const TOOL_NAMES = { buscar_tramit: "buscar_tramit", ver_tramit: "ver_tramit", validar_formulari: "validar_formulari",
+  presentar_sollicitud: "presentar_sollicitud", oficines_properes: "oficines_properes", disponibilitat_cita: "disponibilitat_cita",
+  reservar_cita: "reservar_cita", estat_expedient: "estat_expedient", derivar_a_huma: "derivar_a_huma" };
+const FIELD_LABELS = { nom: "Nom", cognoms: "Cognoms", dni: "DNI/NIE", dni_nie: "DNI/NIE", telefon: "Telèfon", email: "Correu",
+  codi_postal: "Codi postal", cp: "Codi postal", iban: "IBAN", data_naixement: "Naixement", adreca: "Adreça", municipi: "Municipi" };
+const label = (k) => FIELD_LABELS[k] || k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+// ---------------------------------------------------------------- state
+let S;
+function reset() {
+  S = { live: false, op: null, startedAt: null, endedAt: null, tools: [], tramit: null, file: null, alerts: 0, lastTurn: null };
+  $("talk").replaceChildren(empty());
+  $("tools").replaceChildren(); $("tool-count").textContent = "";
+  $("alerts").replaceChildren(el("li", "idle", "Cap avís de moment.")); $("alert-count").textContent = "";
+  renderFile(); renderState();
+}
+function empty() {
+  const d = el("div", "empty");
+  d.append(el("b", null, "Esperant una trucada"), el("span", null, "Truca al 012 des del telèfon i la conversa apareixerà aquí."));
+  d.id = "empty";
+  return d;
+}
+function stick(scroller, fn) {  // keep following the bottom unless the operator scrolled up
+  const at = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+  fn();
+  if (at) scroller.scrollTop = scroller.scrollHeight;
+}
+
+// ---------------------------------------------------------------- top bar
+function renderState() {
+  const st = $("state");
+  st.classList.toggle("live", S.live && S.op !== "en_linia");
+  st.classList.toggle("op", S.live && S.op === "en_linia");
+  $("state-text").textContent = !S.startedAt ? "Sense trucada"
+    : S.live ? (S.op === "en_linia" ? "En línia amb l'operador" : S.op ? "Passant a una persona…" : "Trucada en curs")
+    : "Trucada finalitzada";
+  $("clock").hidden = !S.startedAt;
+  $("takeover").disabled = !S.live || !!S.op;
+  $("banner").hidden = !(S.live && S.op);
+  $("banner-text").textContent = S.op === "en_linia" ? "En línia amb l'operador" : "Digui passa la trucada a l'operador…";
+  tickClock();
+}
+function tickClock() {
+  if (!S.startedAt) return;
+  const end = S.live ? performance.now() : (S.endedAt || performance.now());
+  $("clock").textContent = mmss((end - S.startedAt) / 1000);
+}
+setInterval(tickClock, 500);
+
+// ---------------------------------------------------------------- transcript
+function say(cls, who, text, s, extra) {
+  const e = $("empty"); if (e) e.remove();
+  const m = el("div", `msg ${cls}`);
+  const tag = el("div", "tag"); tag.append(el("span", null, who), el("time", null, mmss(s)));
+  if (extra) tag.append(extra);
+  m.append(tag, el("div", "text", text));
+  stick($("talk-scroll"), () => $("talk").append(m));
+  return m;
+}
+function sys(text, cls = "") {
+  const e = $("empty"); if (e) e.remove();
+  stick($("talk-scroll"), () => $("talk").append(el("div", `sys ${cls}`, text)));
+}
+
+// ---------------------------------------------------------------- tools
+function argsSummary(name, args) {
+  if (!args || typeof args !== "object") return "";
+  const parts = [];
+  for (const [k, v] of Object.entries(args)) {
+    if (k === "idioma") continue;
+    if (k === "dades" && v && typeof v === "object") { parts.push(`dades: ${Object.keys(v).map(label).join(", ")}`); continue; }
+    if (k === "confirmat") { parts.push(v ? "confirmat ✓" : "sense confirmar"); continue; }
+    if (typeof v === "string") parts.push(k === "q" || k === "resum" ? `«${v.length > 90 ? v.slice(0, 88) + "…" : v}»` : `${k}: ${v}`);
+    else if (v != null) parts.push(`${k}: ${JSON.stringify(v)}`);
+  }
+  return parts.join(" · ");
+}
+function toolStart(ev, s) {
+  const li = el("li");
+  const name = el("div", "name"); name.append(el("code", null, ev.name), el("span", "chip run", "en curs"));
+  li.append(el("time", null, mmss(s)), name, el("div", "args", argsSummary(ev.name, ev.args)));
+  stick($("tools-scroll"), () => $("tools").append(li));
+  S.tools.push({ name: ev.name, li, done: false });
+  $("tool-count").textContent = S.tools.length;
+}
+function toolEnd(ev, s) {
+  let t = S.tools.find((x) => !x.done && x.name === ev.name);
+  if (!t) { toolStart(ev, s); t = S.tools[S.tools.length - 1]; }
+  t.done = true;
+  const chip = t.li.querySelector(".chip");
+  if (ev.error_code === "BLOCAT_ORQUESTRADOR") {
+    chip.className = "chip block"; chip.textContent = "bloquejat";
+    t.li.append(el("div", "why", "Bloquejat per l'orquestrador: cal la confirmació del ciutadà o no és la fase."));
+  } else if (ev.ok) { chip.className = "chip ok"; chip.textContent = "ok"; }
+  else { chip.className = "chip err"; chip.textContent = ev.error_code || "error"; }
+}
+
+// ---------------------------------------------------------------- procedure and file
+function renderFile() {
+  const f = $("file"); f.replaceChildren();
+  const t = S && S.tramit;
+  const proc = el("div", "proc" + (t ? "" : " none"), t ? (t.titol || t.id) : "Cap tràmit identificat encara");
+  if (t) proc.append(el("small", null, `${t.id}${t.candidat ? " · candidat" : ""}`));
+  f.append(proc);
+  const file = S && S.file;
+  if (!file) return;
+  const v = file.validacio;
+  if (v) {
+    const fields = el("div", "fields");
+    const errs = new Set((v.errors || []).map((e) => e.camp));
+    for (const [k] of Object.entries(v.dades || {})) fields.append(el("span", "field " + (errs.has(k) ? "bad" : "ok"), label(k)));
+    for (const k of v.falten || []) fields.append(el("span", "field miss", label(k)));
+    const dl = el("dl", "kv");
+    dl.append(el("dt", null, "Formulari"), el("dd", null, v.ok ? "complet i vàlid" : `${(v.falten || []).length} per omplir · ${(v.errors || []).length} errors`));
+    for (const [k, val] of Object.entries(v.dades || {})) if (/dni|nie|iban/.test(k)) dl.append(el("dt", null, label(k)), el("dd", "mono", String(val)));
+    f.append(dl, fields);
+  }
+  for (const s of file.sollicituds || []) {
+    const dl = el("dl", "kv");
+    const reg = el("dd"); reg.append(el("span", "reg", s.numero_registre));
+    dl.append(el("dt", null, "Sol·licitud"), reg, el("dt", null, "Data"), el("dd", null, s.data || ""));
+    f.append(dl);
+  }
+  for (const c of file.cites || []) {
+    const dl = el("dl", "kv");
+    const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})$/.exec(c.franja_id || "");
+    dl.append(el("dt", null, "Cita"), el("dd", "mono", c.codi_cita || ""), el("dt", null, "Quan"),
+              el("dd", null, m ? `${m[3]}/${m[2]}/${m[1]} a les ${m[4]}:${m[5]}` : c.franja_id || ""));
+    f.append(dl);
+  }
+  for (const d of file.derivacions || []) {
+    const dl = el("dl", "kv");
+    dl.append(el("dt", null, "Derivació"), el("dd", null, d.resum ? `${d.motiu} · ${d.resum}` : d.motiu));
+    f.append(dl);
+  }
+}
+
+// ---------------------------------------------------------------- alerts
+function alert(a, s) {
+  if (!S.alerts) $("alerts").replaceChildren();
+  S.alerts++;
+  const li = el("li", a.tipus);
+  li.append(el("b", null, a.titol), el("time", null, mmss(s)), el("span", null, a.detall || ""));
+  $("alerts").prepend(li);  // newest first: what just happened is at the top
+  $("alert-count").textContent = S.alerts;
+}
+
+// ---------------------------------------------------------------- the feed
+let clock = null;  // the active call's clock, from the first message of a connection
+function handle(ev) {
+  const s = ev.s;
+  if ("rellotge" in ev) {  // first message of every connection: the call so far follows
+    reset();
+    if (ev.rellotge != null) clock = { at: performance.now() - ev.rellotge * 1000, live: !!ev.en_curs, op: ev.operador };
+    return;
+  }
+  if (ev.tipus === "trucada") {  // the backlog's first event (then the clock is known) or a new call now
+    reset();
+    if (clock) { S.startedAt = clock.at; S.live = clock.live; S.op = clock.op; clock = null; }
+    else { S.startedAt = performance.now(); S.live = true; }
+    sys("Trucada entrant al 012"); renderState(); return;
+  }
+  if (ev.tipus === "penjada") { S.live = false; S.endedAt = S.startedAt + s * 1000; sys("Fi de la trucada"); renderState(); return; }
+  if (ev.ciutada) { say(ev.operador ? "c" : "c", "Ciutadà", ev.ciutada, s); return; }
+  if (ev.agent) {
+    const m = say(FILLERS.has(ev.agent) ? "d filler" : "d", "Digui", ev.agent, s);
+    S.lastTurn = m; return;
+  }
+  if (ev.teclat !== undefined) {
+    const m = say("c", "Ciutadà · teclat", "", s);
+    m.querySelector(".text").replaceChildren(el("span", "keys", ev.teclat || "—"));
+    return;
+  }
+  if (ev.eina) { (ev.eina.fase === "inici" ? toolStart : toolEnd)(ev.eina, s); return; }
+  if (ev.torn) {
+    if (S.lastTurn && ev.torn.first_sentence_ms != null)
+      S.lastTurn.querySelector(".tag").append(el("span", "lat", `1a frase ${(ev.torn.first_sentence_ms / 1000).toFixed(1)} s`));
+    return;
+  }
+  if (ev.tramit !== undefined) { S.tramit = ev.tramit; renderFile(); return; }
+  if (ev.expedient) { S.file = ev.expedient; renderFile(); return; }
+  if (ev.avis) { alert(ev.avis, s); return; }
+  if (ev.operador === "demanat") { S.op = "pendent"; sys(ev.origen === "boto" ? "L'operador agafa la trucada" : "Digui passa la trucada a una persona", "op"); renderState(); return; }
+  if (ev.operador === "en_linia") {
+    S.op = "en_linia"; renderState();
+    const m = say("op", "Operador", "Parla pel micròfon de la consola.", s);
+    startMic();
+    return;
+  }
+  if (ev.fi) { sys(`Fi: ${ev.fi}`); return; }
+}
+
+reset();
+const feed = new EventSource(`${base()}consola/events`);
+feed.onmessage = (e) => handle(JSON.parse(e.data));
+
+$("takeover").onclick = async () => {
+  $("takeover").disabled = true;
+  if (!room) await startAudio();  // the operator will talk: the room and the microphone must be on
+  const r = await fetch(`${base()}consola/operador`, { method: "POST" }).catch(() => null);
+  if (!r || !r.ok) $("takeover").disabled = !S.live;
+};
+
+// ---------------------------------------------------------------- audio in the room, microphone out
+let room = null;
+function meter(node, peak) {
+  const bars = node.children, n = bars.length;
+  for (let i = 0; i < n; i++) bars[i].style.height = `${Math.max(20, Math.min(100, peak * 260 - i * 18))}%`;
+}
+function levelOf(u) { let p = 0; for (let i = 0; i < u.length; i += 4) p = Math.max(p, Math.abs(ulawToLin(u[i]))); return p / 32768; }
+async function startAudio() {
+  if (room) return;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();  // in the click: allowed to play
+  await ctx.resume();
+  const out = ctx.createGain(); out.gain.value = 1; out.connect(ctx.destination);
+  room = { ctx, out, citizen: new Player(ctx, { lead: 0.15, maxAhead: 0.8, dest: out }),
+           agent: new Player(ctx, { lead: 0.15, maxAhead: 1.5, dest: out }), ws: null, mic: null, stream: null, lit: { c: 0, d: 0 } };
+  $("audio").classList.add("on"); $("audio-text").textContent = "Àudio actiu"; $("room-meter").hidden = false;
+  connectAudio();
+  // the microphone now, so taking the call later never waits on a permission prompt
+  try {
+    room.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    $("mic-text").textContent = "Micròfon";
+  } catch (e) { $("mic-text").textContent = "Sense micròfon"; }
+  if (S.op === "en_linia") startMic();
+}
+function connectAudio() {
+  const ws = room.ws = new WebSocket(wsUrl("consola/audio"));
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (e) => {
+    const b = new Uint8Array(e.data), leg = b[0], u = b.subarray(1);
+    if (leg === 0) { room.agent.clear(); return; }
+    (leg === 1 ? room.citizen : room.agent).push(u);
+    const p = levelOf(u);
+    if (p > 0.04) room.lit[leg === 1 ? "c" : "d"] = performance.now() + 250;
+    meter($("room-meter"), p);
+  };
+  ws.onclose = () => { if (room) setTimeout(connectAudio, 1000); };
+}
+setInterval(() => {
+  const now = performance.now();
+  $("w-c").classList.toggle("on", !!room && room.lit.c > now);
+  $("w-d").classList.toggle("on", !!room && room.lit.d > now);
+}, 100);
+async function startMic() {
+  if (!room || !room.stream || room.mic) return;
+  room.mic = await capture(room.ctx, room.stream, (frame) => {
+    if (S.op === "en_linia" && room.ws && room.ws.readyState === 1) room.ws.send(frame);
+  }, (peak) => meter($("mic-meter"), peak));
+}
+$("audio").onclick = () => startAudio();
+</script>
+</body>
+</html>

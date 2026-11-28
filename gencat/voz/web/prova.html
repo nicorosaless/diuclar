@@ -73,8 +73,8 @@
   </section>
   <section class="panel"><div id="log"></div></section>
 </main>
-<script>
-"use strict";
+<script type="module">
+import { PhoneLine } from "./web/linia.js";
 const $ = (id) => document.getElementById(id);
 const log = $("log");
 function add(cls, text) {
@@ -103,153 +103,55 @@ for (const [tab, pane] of [["tab-tel", "pane-tel"], ["tab-text", "pane-text"]]) 
   };
 }
 
-// ---------------------------------------------------------------- G.711 μ-law
-function linToUlaw(pcm) {  // Sun's G.711 (as Python's audioop and Twilio): 14-bit, segment search
-  const SEG_END = [0x3f, 0x7f, 0xff, 0x1ff, 0x3ff, 0x7ff, 0xfff, 0x1fff];
-  pcm >>= 2;
-  let mask = 0xff;
-  if (pcm < 0) { pcm = -pcm; mask = 0x7f; }
-  if (pcm > 8159) pcm = 8159;
-  pcm += 0x21;
-  let seg = 0;
-  while (seg < 8 && pcm > SEG_END[seg]) seg++;
-  if (seg >= 8) return 0x7f ^ mask;
-  return ((seg << 4) | ((pcm >> (seg + 1)) & 0xf)) ^ mask;
-}
-function ulawToLin(u) {
-  u = ~u & 0xff;
-  const sign = u & 0x80, exp = (u >> 4) & 7, mant = u & 0x0f;
-  const s = (((mant << 3) + 0x84) << exp) - 0x84;
-  return sign ? -s : s;
-}
-const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
-const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-
-// ---------------------------------------------------------------- phone
-let ws = null, ctx = null, stream = null, node = null, events = null, sid = "", playAt = 0, playing = [];
-let pending = new Float32Array(0), phase = 0;
+// ---------------------------------------------------------------- phone (the engine is web/linia.js)
+let call = null;
 const keys = ["1","2","3","4","5","6","7","8","9","*","0","#"];
 for (const k of keys) {
   const b = document.createElement("button");
   b.textContent = k; b.disabled = true;
-  b.onclick = () => ws && ws.readyState === 1 && ws.send(JSON.stringify({ event: "dtmf", streamSid: sid, dtmf: { track: "inbound_track", digit: k } }));
+  b.onclick = () => call && call.digit(k);
   $("keypad").appendChild(b);
 }
 const setKeys = (on) => { for (const b of $("keypad").children) b.disabled = !on; };
-
-function downsampleTo8k(input, rate) {
-  // box filter over each output sample's span, then decimate: enough for a telephone band
-  const joined = new Float32Array(pending.length + input.length);
-  joined.set(pending); joined.set(input, pending.length);
-  const ratio = rate / 8000, out = [];
-  let pos = phase;
-  while (pos + ratio <= joined.length) {
-    let acc = 0, n = 0;
-    for (let i = Math.floor(pos); i < Math.floor(pos + ratio); i++) { acc += joined[i]; n++; }
-    out.push(n ? acc / n : 0);
-    pos += ratio;
-  }
-  const keep = Math.floor(pos);
-  pending = joined.slice(keep); phase = pos - keep;
-  return out;
-}
-
-let frame = [];
-function sendAudio(samples8k) {
-  for (const x of samples8k) {
-    frame.push(linToUlaw(Math.max(-32768, Math.min(32767, Math.round(x * 32767)))));
-    if (frame.length === 160) {  // 20 ms, as Twilio sends it
-      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "media", streamSid: sid, media: { payload: b64(frame) } }));
-      frame = [];
-    }
-  }
-}
-
-function play(payload) {
-  if (!ctx) return;
-  const u = unb64(payload);
-  const buf = ctx.createBuffer(1, u.length, 8000);
-  const ch = buf.getChannelData(0);
-  for (let i = 0; i < u.length; i++) ch[i] = ulawToLin(u[i]) / 32768;
-  const src = ctx.createBufferSource();
-  src.buffer = buf; src.connect(ctx.destination);
-  playAt = Math.max(playAt, ctx.currentTime + 0.05);
-  src.start(playAt); playAt += buf.duration;
-  playing.push(src);
-  src.onended = () => { playing = playing.filter((s) => s !== src); };
-}
-function clearAudio() {  // the citizen spoke over the assistant: drop what was queued
-  for (const s of playing) { try { s.stop(); } catch (e) {} }
-  playing = []; playAt = 0;
-}
+const STATUS = { "mic": "Demanant el micròfon…", "mic-slow": "Accepta el permís del micròfon (a la barra d'adreces del navegador).",
+                 "connecting": "Micròfon a punt. Connectant…" };
 
 async function startCall() {
-  sid = "MZ" + crypto.randomUUID().replace(/-/g, "");
-  const callSid = "CAprova" + crypto.randomUUID().replace(/-/g, "").slice(0, 25);
   log.innerHTML = "";
-  $("status").textContent = "Demanant el micròfon…";
   // the audio context is created inside the click (Safari only plays audio from a context started by a gesture)
-  ctx = new AudioContext();
+  const ctx = new AudioContext();
   ctx.resume();
-  const micTimer = setTimeout(() => { $("status").textContent = "Accepta el permís del micròfon (a la barra d'adreces del navegador)."; }, 4000);
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  clearTimeout(micTimer);
-  $("status").textContent = "Micròfon a punt. Connectant…";
-  const worklet = `class Cap extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice(0)); return true; } }
-                   registerProcessor("cap", Cap);`;
-  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], { type: "application/javascript" })));
-  node = new AudioWorkletNode(ctx, "cap");
-  ctx.createMediaStreamSource(stream).connect(node);
-  node.port.onmessage = (e) => {
-    const x = e.data;
-    let peak = 0; for (const v of x) peak = Math.max(peak, Math.abs(v));
-    $("level").style.width = Math.min(100, peak * 140) + "%";
-    sendAudio(downsampleTo8k(x, ctx.sampleRate));
-  };
-  events = new EventSource(`prova/events/${callSid}`);
-  events.onmessage = (e) => show(JSON.parse(e.data));
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${location.pathname.replace(/prova\/?$/, "")}ws`);
-  const connTimer = setTimeout(() => { if (ws && ws.readyState !== 1) endCall("No s'obre la connexió de veu. Prova amb Chrome, o recarrega la pàgina."); }, 8000);
-  ws.onopen = () => {
-    clearTimeout(connTimer);
-    ws.send(JSON.stringify({ event: "connected", protocol: "Call", version: "1.0.0" }));
-    ws.send(JSON.stringify({ event: "start", sequenceNumber: "1", streamSid: sid,
-      start: { streamSid: sid, callSid, accountSid: "ACprova", tracks: ["inbound"], customParameters: {},
-               mediaFormat: { encoding: "audio/x-mulaw", sampleRate: 8000, channels: 1 } } }));
-    $("status").textContent = "En línia. Parla quan acabi el salut.";
-    $("call").textContent = "Penja"; $("call").classList.add("on"); setKeys(true);
-  };
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.event === "media") play(m.media.payload);
-    else if (m.event === "clear") clearAudio();
-  };
-  ws.onclose = (e) => endCall(e.code === 1000 || e.code === 1005 ? "L'assistent ha penjat." : `La connexió s'ha tancat (${e.code}).`);
-  ws.onerror = () => endCall("No s'ha pogut connectar amb el servidor de veu.");
-}
-
-function endCall(why) {
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ event: "stop", streamSid: sid, stop: {} }));
-    ws.close();
-  }
-  ws = null;
-  // close the old call's feed and audio a bit later (last events, last audio), never the next call's
-  const oldEvents = events, oldCtx = ctx;
-  if (oldEvents) setTimeout(() => oldEvents.close(), 3000);
-  if (oldCtx) setTimeout(() => oldCtx.close(), 4000);
-  if (stream) stream.getTracks().forEach((t) => t.stop());
-  if (node) node.port.onmessage = null;
-  events = null; ctx = null; stream = null; node = null; pending = new Float32Array(0); phase = 0; frame = [];
-  playing = []; playAt = 0;
-  $("call").textContent = "Truca"; $("call").classList.remove("on"); setKeys(false);
-  $("level").style.width = "0";
-  if (why) $("status").textContent = why;
+  call = new PhoneLine({
+    events: true,
+    onStatus: (s) => { $("status").textContent = STATUS[s]; },
+    onEvent: show,
+    onLevel: (peak) => { $("level").style.width = Math.min(100, peak * 140) + "%"; },
+    onOpen: () => {
+      $("status").textContent = "En línia. Parla quan acabi el salut.";
+      $("call").textContent = "Penja"; $("call").classList.add("on"); setKeys(true);
+    },
+    onClose: (info) => {
+      setTimeout(() => ctx.close(), 4000);  // the last audio still plays
+      call = null;
+      $("call").textContent = "Truca"; $("call").classList.remove("on"); setKeys(false);
+      $("level").style.width = "0";
+      $("status").textContent = info.why === "hangup" ? "Has penjat."
+        : info.why === "timeout" ? "No s'obre la connexió de veu. Prova amb Chrome, o recarrega la pàgina."
+        : info.why === "error" ? "No s'ha pogut connectar amb el servidor de veu."
+        : info.why === "mic" ? info.message
+        : !info.failed ? "L'assistent ha penjat." : `La connexió s'ha tancat (${info.code}).`;
+    },
+  });
+  await call.start(ctx);
+  call.connect();
 }
 
 $("call").onclick = () => {
-  if (ws) endCall("Has penjat.");
-  else startCall().catch((e) => endCall("Error: " + e.message + (location.protocol !== "https:" ? " (el micròfon necessita HTTPS)" : "")));
+  if (call) call.close({ why: "hangup" });
+  else startCall().catch((e) => {
+    const message = "Error: " + e.message + (location.protocol !== "https:" ? " (el micròfon necessita HTTPS)" : "");
+    if (call) call.close({ why: "mic", message }); else $("status").textContent = message;
+  });
 };
 
 // ---------------------------------------------------------------- text chat

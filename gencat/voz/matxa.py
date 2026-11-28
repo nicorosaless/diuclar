@@ -41,12 +41,15 @@ class MatxaVoice:
     """The ONNX model on CPU or GPU. `say()` is blocking (about 0.1 to 0.3 s per sentence on CPU)."""
 
     def __init__(self, model_path=None, speaker=DEFAULT_SPEAKER, length_scale=1.0, temperature=0.667, use_cuda=False,
-                 threads=0):
+                 threads=0, cuda_mem_limit=None):
         import onnxruntime as ort
         if model_path is None:
             from huggingface_hub import hf_hub_download
             model_path = hf_hub_download(REPO, ONNX)
-        providers = (["CUDAExecutionProvider"] if use_cuda else []) + ["CPUExecutionProvider"]
+        # cuda_mem_limit (bytes): cap the CUDA arena, so Matxa can share the GPU with vLLM and Whisper
+        cuda = ("CUDAExecutionProvider", {"gpu_mem_limit": int(cuda_mem_limit), "arena_extend_strategy":
+                                          "kSameAsRequested"}) if cuda_mem_limit else "CUDAExecutionProvider"
+        providers = ([cuda] if use_cuda else []) + ["CPUExecutionProvider"]
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads  # 0: all cores; a pool of sessions sets fewer each
         self.sess = ort.InferenceSession(str(model_path), sess_options=opts, providers=providers)
@@ -68,7 +71,12 @@ class MatxaVoice:
         wav = outs[self.outputs.index("hfwaveform")] if "hfwaveform" in self.outputs else max(outs, key=np.size)
         return np.asarray(wav, dtype=np.float32).reshape(-1)
 
-    def say_pcm16(self, text):
+    @property
+    def sample_rate(self):
+        return SAMPLE_RATE
+
+    def say_pcm16(self, text, language=None):
+        """16-bit PCM at SAMPLE_RATE. `language` is ignored: the normaliser already wrote the text for the call's."""
         wav = self.say(text)
         peak = float(np.max(np.abs(wav))) if wav.size else 0.0
         if peak > 1.0:  # the vocoder can overshoot; normalise instead of clipping
@@ -76,44 +84,8 @@ class MatxaVoice:
         return (np.clip(wav, -1.0, 1.0) * 32767).astype("<i2").tobytes()
 
 
-def make_service(voice=None, **kwargs):
-    """MatxaTTSService, imported lazily so the rest of gencat.voz does not need Pipecat installed."""
-    from loguru import logger
-    from pipecat.frames.frames import ErrorFrame, Frame
-    from pipecat.services.settings import TTSSettings
-    from pipecat.services.tts_service import TTSService
-
-    class MatxaTTSService(TTSService):
-        """Local Catalan TTS. One sentence in, PCM out, resampled by Pipecat to the transport rate (8 kHz on a phone)."""
-
-        def __init__(self, voice: MatxaVoice, **kw):
-            super().__init__(push_start_frame=True, push_stop_frames=True,
-                             settings=TTSSettings(model="matxa-v2", voice=str(voice.speaker), language="ca"), **kw)
-            self._voice = voice
-
-        def can_generate_metrics(self) -> bool:
-            return True
-
-        async def run_tts(self, text: str, context_id: str) -> AsyncGenerator[Frame, None]:
-            async def chunks():
-                # sentence by sentence, so the first one plays while the next is synthesised
-                for piece in SENTENCES.split(text):
-                    if not piece.strip():
-                        continue
-                    pcm = await asyncio.to_thread(self._voice.say_pcm16, piece)
-                    step = SAMPLE_RATE // 5 * 2  # 200 ms of 16-bit audio, so an interruption can cut in early
-                    for i in range(0, len(pcm), step):
-                        yield pcm[i:i + step]
-            try:
-                await self.start_tts_usage_metrics(text)
-                async for frame in self._stream_audio_frames_from_iterator(chunks(), in_sample_rate=SAMPLE_RATE,
-                                                                           context_id=context_id):
-                    await self.stop_ttfb_metrics()
-                    yield frame
-            except Exception as e:  # noqa: BLE001 - a TTS failure must not end the call
-                logger.error(f"{self} exception: {e}")
-                yield ErrorFrame(error=f"Matxa TTS error: {e}")
-            finally:
-                await self.stop_ttfb_metrics()
-
-    return MatxaTTSService(voice or MatxaVoice(), **kwargs)
+def make_service(voice=None, cache=None, **kwargs):
+    """Matxa behind gencat.voz.tts's sentence-by-sentence Pipecat service (the backup voice since OmniVoice, 28/11).
+    Imported lazily so the rest of gencat.voz does not need Pipecat installed."""
+    from gencat.voz.tts import make_service as sentence_service
+    return sentence_service(voice or MatxaVoice(), cache=cache, model="matxa-v2", **kwargs)

@@ -85,6 +85,29 @@ class VoiceAgentTest(unittest.TestCase):
         self.assertEqual(session.calls, [("buscar_tramit", {"consulta": "beca"})])
         self.assertEqual([m["role"] for m in agent.messages][-3:], ["assistant", "tool", "assistant"])
 
+    def test_stream_announces_a_tool_call_at_its_first_token(self):
+        # the filler is said then, not after the whole call is generated (~2 s for 180 tokens; docs/carga.md)
+        from gencat.voz.agent import stream_sentences
+
+        async def go():
+            body = sse(calls=[("buscar_tramit", {"consulta": "beca"})])
+            async with httpx.AsyncClient(transport=httpx.MockTransport(
+                    lambda r: httpx.Response(200, text=body, headers={"content-type": "text/event-stream"}))) as c:
+                return [ev[0] async for ev in stream_sentences(c, "http://llm/v1", {"model": "m", "messages": []})]
+        self.assertEqual(asyncio.run(go()), ["tool_start", "done"])
+
+    def test_filler_once_even_with_two_tool_rounds(self):
+        _, said, _, _ = run(
+            [sse(calls=[("buscar_tramit", {"consulta": "beca"})]), sse(calls=[("ver_tramit", {"id": "1"})]),
+             sse("He trobat la beca.")], "vull una beca", results={"buscar_tramit": {"resultats": [{"titol": "Beca"}]}})
+        self.assertEqual(said, [FILLER["ca"], "He trobat la beca."])
+
+    def test_no_filler_when_the_model_speaks_before_the_tool(self):
+        _, said, _, _ = run([sse("Ho miro ara.", calls=[("buscar_tramit", {"consulta": "beca"})]),
+                             sse("He trobat la beca.")], "vull una beca",
+                            results={"buscar_tramit": {"resultats": [{"titol": "Beca"}]}})
+        self.assertEqual(said, ["Ho miro ara.", "He trobat la beca."])
+
     def test_verifier_regenerates_an_unsupported_first_sentence(self):
         agent, said, llm, _ = run([sse("Cobraràs 950 euros al mes."), sse("Això ho decideix l'administració.")],
                                   "quant cobraré")
