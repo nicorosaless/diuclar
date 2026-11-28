@@ -60,7 +60,8 @@ export interface Barra {
   detall: string;
   /** pass^1 medio en las 76 tareas («Test» en la tabla de cifras.md). */
   pct: number;
-  /** IC del 95 % del propio valor. cifras.md no lo da por barra: solo da diferencias pareadas. */
+  /** IC del 95 % del propio valor: bootstrap sobre las 66 tareas de test (10.000 remuestreos, semilla 0) del pass^1
+   *  medio de k=4, desde eval/results/mn5/49465462/scores.jsonl. Calculado el 28/11; en cifras.md «Test». */
   ic95: [number, number] | Pendent;
 }
 
@@ -70,10 +71,10 @@ export interface Barra {
  * El verificador incluye el orquestador (benchmark.md, «El código»: «además, regenera respuestas…»).
  */
 export const ABLACIO: Barra[] = [
-  { nom: "Prompt", detall: "salamandra-7b-fc", pct: 31.1, ic95: null },
-  { nom: "+ Orquestrador", detall: "eines per fase, escriure només amb un sí", pct: 35.6, ic95: null },
-  { nom: "+ Verificador", detall: "cada frase, contra el que han dit les eines", pct: 32.6, ic95: null },
-  { nom: "+ LoRA", detall: "380 converses de mestres oberts", pct: 67.4, ic95: null },
+  { nom: "Prompt", detall: "salamandra-7b-fc", pct: 31.1, ic95: [21.6, 41.3] },
+  { nom: "+ Orquestrador", detall: "eines per fase, escriure només amb un sí", pct: 35.6, ic95: [25.0, 46.6] },
+  { nom: "+ Verificador", detall: "cada frase, contra el que han dit les eines", pct: 32.6, ic95: [22.7, 43.2] },
+  { nom: "+ LoRA", detall: "380 converses de mestres oberts", pct: 67.4, ic95: [58.0, 76.1] },
 ];
 
 /** Lo que cambia en seguridad con cada paso. cifras.md «Test», columnas «Sin confirmar», «Elegibilidad» y «Sin contexto». */

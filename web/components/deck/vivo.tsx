@@ -90,7 +90,7 @@ export function Arquitectura({ clic }: PropsDiapositiva) {
             </div>
           </Pieza>
           <Flecha />
-          <Pieza nombre="Matxa" detalle="la veu, en català" aina className="w-[11cqw]" />
+          <Pieza nombre="OmniVoice" detalle="la veu, d'un locutor català" className="w-[11cqw]" />
         </Aparece>
         <Paso visible={clic >= 1} className="mt-[3cqw] grid grid-cols-[1fr_auto] items-center gap-[3cqw] border-t border-linea-2 pt-[2cqw]">
           <p className="text-[2cqw] leading-[1.3] font-medium text-balance">
@@ -217,11 +217,11 @@ export function Desplegament({ clic }: PropsDiapositiva) {
         <Columna titulo="Simulat" visible={clic >= 1}>
           <Punto nota="Presentar una sol·licitud o reservar cita no envia res a cap seu.">Les gestions</Punto>
           <Punto nota="El benchmark el fa un model que fa de ciutadà; la demo, una persona.">El ciutadà del test</Punto>
-          <Punto nota="Avui es registra i es penja; amb Twilio caldria redirigir la trucada.">El pas a una persona</Punto>
+          <Punto nota="A la demo, l'operador agafa la trucada des de la consola; amb Twilio caldria redirigir-la.">El pas a una persona</Punto>
         </Columna>
         <Columna titulo="Falta" visible={clic >= 2}>
           <Punto nota={`Per veu, de ${pct(VEU.gestio.text)} a ${pct(VEU.gestio.veu)}: el DNI arriba bé ${VEU.dades[4].be} de ${VEU.dades[4].de} vegades.`}>La gestió per veu</Punto>
-          <Punto nota="Matxa només parla català; el castellà surt amb accent català.">La veu en castellà</Punto>
+          <Punto nota="Els pesos d'OmniVoice són CC BY-NC: per a producció cal una llicència o una altra veu.">La llicència de la veu</Punto>
           <Punto nota="Número de Twilio, EIPD i una GPU pròpia a la UE.">Per a producció</Punto>
         </Columna>
       </div>
