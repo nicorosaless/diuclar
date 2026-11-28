@@ -237,11 +237,18 @@ rsync -a eval/results/carga/inputs/profiles.jsonl.gz eval/results/carga/inputs/c
 
 | Qué | Dónde | Tamaño |
 |---|---|---|
-| faster-whisper 3370h | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/faster-whisper-large-v3-ca-punctuated-3370h` | 3,1 GB |
-| OmniVoice `3fc979d1` (con `audio_tokenizer/`) | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/OmniVoice` | 3,3 GB |
-| `pylib-fw` (faster-whisper 1.2.1, CTranslate2 4.9.1, cuBLAS 12.6, cuDNN 9.5) | `$WORK/pylib-fw` | 1,2 GB |
-| `pylib-omnivoice` | `$WORK/pylib-omnivoice` | 4,3 MB |
+| faster-whisper 3370h | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/faster-whisper-large-v3-ca-punctuated-3370h` | 3,09 GB (`model.bin` y 5 ficheros pequeños) |
+| OmniVoice `3fc979d1` (con `audio_tokenizer/`) | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/OmniVoice` | 3,27 GB (`model.safetensors` 2,45 GB y `audio_tokenizer/model.safetensors` 0,81 GB) |
+| `pylib-fw` (faster-whisper 1.2.1, CTranslate2 4.9.1, cuBLAS 12.6, cuDNN 9.5) | `$WORK/pylib-fw` | 1,6 GB (`du -sh`) |
+| `pylib-omnivoice` (OmniVoice 0.2.1, soundfile 0.13.1, pydub 0.25.1) | `$WORK/pylib-omnivoice` | 5 MB |
 | `carga-inputs` | `$WORK/carga-inputs` (`profiles.jsonl.gz`, `clips.npz`) | 18 MB |
+
+Los tamaños coinciden byte a byte con Hugging Face. Tras subirlo todo, `bsc_quota` da 248,7 de 250 GB en
+`gpfs_projects` y 241,6 de 250 GB en el scratch: no cabe otro modelo grande sin borrar algo.
+
+En el nodo de login, dentro del contenedor, importan `omnivoice` (con torch 2.13, torchaudio 2.11 y transformers
+5.15), `eval.voz.tts_server` con las 27 frases fijas, y faster-whisper 1.2.1 con CTranslate2 4.9.1 y las librerías
+de CUDA 12. Sin GPU no se cargó ningún modelo.
 
 Los jobs. El primero, ~1 GPU-h, es el de siempre. El segundo mide en la misma tanda la capacidad con OmniVoice
 como TTS real y sin TTS, más el aguante con OmniVoice:
