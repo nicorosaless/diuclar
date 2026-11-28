@@ -25,6 +25,11 @@ class NormalitzadorTests(unittest.TestCase):
         self.assertIn("jueves, tres de diciembre", dir_en_veu("El 2026-12-03.", "es"))
         self.assertIn("vint per cent", dir_en_veu("Un 20 % més.", "ca"))
 
+    def test_a_huge_number_is_read_digit_by_digit_instead_of_raising(self):
+        # the model wrote a 28-digit number in the load study (docs/carga.md); num2words raises above 10^27
+        said = dir_en_veu("El codi és 5142100675129145112123121451.", "ca")
+        self.assertTrue(said.startswith("El codi és cinc u quatre dos"))
+
     def test_no_urls_or_markdown(self):
         out = dir_en_veu("**Important:** consulteu https://web.gencat.cat/ca/tramits o gencat.cat", "ca")
         self.assertNotIn("http", out)

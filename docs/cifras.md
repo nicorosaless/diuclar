@@ -370,3 +370,26 @@ Script: `eval/asr/capa_b.py`; frases: `eval/asr/frases.py`. Resultados: `eval/re
 - **Cautelas:** el IC cruza el cero, y la gestión por voz sigue 25 puntos por debajo del texto. También bajan las llamadas que acaban en `max_torns` (de 17 a 13) y las derivadas (de 16 a 13).
 - **Error encontrado después, en una llamada de prueba de Nico:** la oferta también saltaba con «l'idCAT Mòbil», que no es una petición de teléfono. Eso pasa en muchas respuestas de lectura, así que parte de las 61 ofertas de este job fueron falsas, y el efecto medido incluye ese ruido. Ya está corregido; no se ha vuelto a medir.
 
+
+## Carga: llamadas por GPU y coste
+
+Colab, 28/11, fuera de las GPU-h de MN5: 21,3 CU de un tope de 25. Diseño, SLO y detalle en [carga.md](carga.md). Resultados: `eval/results/carga/colab-*/` (fuera de git).
+
+**SLO** (fijado antes de medir): del fin del habla al primer audio, p95 ≤ 1,5 s y 0 errores. Sin TTS, p95 ≤ 1,2 s (se reservan 0,3 s para el TTS). Agente con el aviso al primer token de la herramienta (`760890b`) y ASR faster-whisper 3370h con haz 1 y 4 a la vez.
+
+| Cifra | Valor | De dónde sale |
+|---|---|---|
+| **Llamadas simultáneas por A100 40 GB** | **2** sostenidas: 10 min, 55 turnos, p95 1.055 ms, 0 errores | Sesión `ainahack-carga-a100`, `carga-a100-r4b/a100-base-sintts-soak.steps.jsonl` |
+| A100, escalera (sin aguante) | 4: p95 1.093 ms en 2,5 min. El aguante a 4 da p95 1.396 ms (no pasa) | `carga-a100-r4/a100-base-sintts.steps.jsonl` y `-soak` |
+| Qué limita en la A100 | El ASR: p95 1.198 ms a N = 8. El LLM, con TTFT p95 271 ms y caché KV al 9 % | `carga-a100-r4`, N = 8 |
+| Llamadas simultáneas por L4 24 GB | **0.** bf16 no cabe con Whisper (0,38 GiB de KV frente a 1,0 necesarios); fp8, p95 1.549 ms con N = 1 (27 tok/s) | Sesión `ainahack-carga-l4`, `carga-l4/` |
+| T4 16 GB | No cabe (15,5 GB de pesos en fp16, sin FP8) | Cuenta, sin medir |
+| H100 | Sin medir | `mn5/carga.sbatch`, sin lanzar |
+| Con Matxa (TTS real), A100, N = 1 | p50 2.127 ms, **p95 3.955 ms**. No se cumple ni con una llamada | `carga-a100-r2/a100-base.steps.jsonl` |
+| Antes del arreglo del aviso, A100, N = 1, sin TTS | p95 2.622 ms (base) y 1.740 ms (ngram) | `carga-a100-r2` |
+| Duración media de una llamada | 186 s: 71 de habla del ciudadano, 112 de voz de Digui y la espera de 6,5 turnos | 331 llamadas de la capa C (`eval/carga/perfil.py`) y Matxa a 14,55 caracteres/s |
+| **€ por llamada (A100, 2 a la vez)** | **0,047** (Lambda) / 0,065 (AWS) / 0,087 (GCP) | 38,7 llamadas/h; precios del 28/11 en carga.md; 1 € = 1,0957 USD (BCE, 27/11) |
+| **€ por minuto de llamada (A100)** | **0,015** / 0,021 / 0,028 | Igual |
+| 012, € por llamada | ~6,2 (16,78 M€ en 2026 entre unos 2,7 M de llamadas) | El Nacional, 05/08/2025, y plan.md |
+
+Lo que **no** incluye el coste: el TTS (Matxa en CPU no cumple el SLO), la CPU del pipeline y la telefonía. Las cifras suponen la GPU llena; con un 50 % de ocupación media, se doblan.

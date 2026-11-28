@@ -46,6 +46,9 @@ def _lang(idioma):
 
 
 def num(n, idioma):
+    # beyond 15 digits nobody reads a number as a quantity (and num2words raises above 10^27): digit by digit
+    if len(str(int(n))) > 15:
+        return digits(str(int(n)), idioma)
     return num2words(int(n), lang=_lang(idioma))
 
 
