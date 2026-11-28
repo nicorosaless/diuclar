@@ -93,7 +93,7 @@ Móvil ──PSTN──> Twilio (número ES, región Irlanda, μ-law 8 kHz, DTMF
 
 ### TTS
 
-- **Catalán:** `projecte-aina/matxa-tts-cat-multispeaker` o `BSC-LT/matxa-tts-v2-ca-central-graphemes`, ambos Apache 2.0.
+- **Catalán:** `projecte-aina/matxa-tts-cat-multispeaker` (Apache 2.0) o `BSC-LT/matxa-tts-v2-ca-central-graphemes` (GPL-3.0 según Hugging Face, 28/11).
 - **Castellano:** `gradium/phonon-40m-es`, CC BY-NC y de acceso restringido. La cuenta HF `nicorosales` ya tiene acceso (comprobado con `hf download` el 2026-11-25).
 - Elegimos voces parecidas en los dos idiomas.
 - **Normalizador antes del TTS:**

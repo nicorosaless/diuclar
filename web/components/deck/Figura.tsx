@@ -143,10 +143,10 @@ export function FiguraBenchmark({ clic }: { clic: number }) {
       <Mostrar visible={clic >= 1} retraso={0.9}>
         <path d={`M ${xAblacion(2) + BARRA + 6} ${y(verificador.pct)} H ${xLora - 20} V ${y(lora.pct) + 4} H ${xLora - 6}`} fill="none" stroke={COLOR.aina} strokeWidth={2.5} />
         <text x={xLora - 34} y={mitad - 8} textAnchor="end" fontSize={34} fontWeight={700} fill={COLOR.aina}>
-          {num(PAREADES.loraSobreBase.dif, 1, true)} punts
+          {num(lora.pct - verificador.pct, 1, true)} punts
         </text>
         <text x={xLora - 34} y={mitad + 24} textAnchor="end" fontSize={21} fill={COLOR.ainaTinta}>
-          {ic(PAREADES.loraSobreBase.ic95)}
+          aparellat {num(PAREADES.loraSobreBase.dif, 1, true)} · {ic(PAREADES.loraSobreBase.ic95)}
         </text>
       </Mostrar>
 

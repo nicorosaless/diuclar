@@ -35,7 +35,7 @@ export function Marca({ className = "" }: { className?: string }) {
       <span aria-hidden className="inline-grid h-[1.2em] place-items-center rounded-[0.3em] bg-tinta px-[0.4em] font-mono text-[0.6em] leading-none font-semibold text-white">
         012
       </span>
-      Agent
+      Digui
     </span>
   );
 }

@@ -77,7 +77,7 @@ export function Arquitectura({ clic }: PropsDiapositiva) {
           <Flecha />
           <Pieza nombre="Whisper ca" detalle="BSC 3370h, transcriu en català" aina className="w-[14.5cqw]" />
           <Flecha />
-          <Pieza nombre="Agent" detalle="salamandra-7b-fc + LoRA" aina className="flex-1">
+          <Pieza nombre="Digui" detalle="salamandra-7b-fc + LoRA" aina className="flex-1">
             <div className="mt-[1cqw] grid grid-cols-2 gap-[0.7cqw]">
               <div className="rounded-[0.7cqw] bg-fondo px-[0.9cqw] py-[0.6cqw]">
                 <p className="text-[1.2cqw] font-semibold">MCP de tràmits</p>
