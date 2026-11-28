@@ -167,9 +167,8 @@ audios en `wav-32/` y `wav-16/`.
 - **Las frases fijas salen en ~1 ms**, frente a 0,75–1,5 s si se sintetizaran.
 - **En la L4, agrupar no da más rendimiento:** un lote de 3 frases tarda unas 3 veces lo que una sola. La L4 ya
   va llena con una sola frase (inferencia: los 32 pasos con guía sin clasificador ya duplican el lote por dentro). Con varias llamadas a
-  la vez, el TTS es el cuello de botella en una L4. En la H100 no está medido: `TTS_MODES=omnivoice` en
-  `mn5/carga.sbatch` ([carga.md](carga.md#h100-en-mn5-job-49491131-2811)). Si allí tampoco gana nada,
-  `OMNI_BATCH=1` deja salir antes las primeras frases de la cola.
+  la vez, el TTS es el cuello de botella en una L4. En la H100 (lote de 8) da 0,55 s de p50 con 1 y 2 llamadas
+  y p95 1,37 s con 4 ([carga.md](carga.md#h100-en-mn5-job-49491131-2811)): con más llamadas, el TTS va en su propia GPU.
 
 ### El plan (antes de integrarlo)
 
