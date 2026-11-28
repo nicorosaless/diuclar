@@ -184,5 +184,39 @@ class HeardTests(unittest.TestCase):
         self.assertEqual(roles[-2:], ["assistant", "tool"])  # the tool still ran; no answer the citizen never heard
 
 
+
+class LinePlaybackTests(unittest.TestCase):
+    def test_the_line_reports_each_sentence_as_it_plays(self):
+        """Through the real TTS service and /ws output, Heard follows the sentences in order."""
+        from pipecat.frames.frames import TTSSpeakFrame
+        from pipecat.pipeline.pipeline import Pipeline
+        from pipecat.pipeline.worker import PipelineParams
+        from pipecat.serializers.twilio import TwilioFrameSerializer
+        from pipecat.tests.utils import SleepFrame, run_test
+        from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
+        from gencat.voz.interrupcions import Heard, heard_processor
+        from gencat.voz.tts import make_service
+
+        class Voice:
+            sample_rate = 8000
+
+            def say_pcm16(self, text, language=None):
+                return b"\x00\x01" * 800  # 0.1 s
+
+        heard, seen = Heard(), []
+        for t in ("Una.", "Dues."):
+            heard.queued(t, True, 1)
+        original = heard.started
+        heard.started = lambda: (original(), seen.append([e["estat"] for e in heard.line]))
+        transport = FastAPIWebsocketTransport(websocket=FakeSocket(), params=FastAPIWebsocketParams(
+            audio_out_enabled=True, add_wav_header=False, serializer=TwilioFrameSerializer(
+                stream_sid="MZ1", params=TwilioFrameSerializer.InputParams(auto_hang_up=False))))
+        pipeline = Pipeline([make_service(Voice()), transport.output(), heard_processor(heard)])
+        asyncio.run(run_test(pipeline, frames_to_send=[TTSSpeakFrame("Una."), TTSSpeakFrame("Dues."), SleepFrame(0.6)],
+                             pipeline_params=PipelineParams(audio_out_sample_rate=8000)))
+        self.assertEqual(seen, [["sona", "cua"], ["sona"]])  # "Una." started, played (dropped), then "Dues."
+        self.assertEqual(heard.line, [])
+
+
 if __name__ == "__main__":
     unittest.main()
