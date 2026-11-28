@@ -579,7 +579,7 @@ def tts_voice(cfg):
         voice = matxa()
     elif cfg.tts_engine == "omnivoice":
         if cfg.tts_url:
-            primary = RemoteVoice(cfg.tts_url)
+            primary = RemoteVoice(cfg.tts_url, timeout=float(os.environ.get("TTS_REMOTE_TIMEOUT", "4")))
         else:  # on this machine's GPU (never on the box: it has no GPU to spare)
             from gencat.voz.omnivoice import OmniVoiceVoice
             primary = OmniVoiceVoice.from_env()

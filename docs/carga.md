@@ -239,7 +239,7 @@ rsync -a eval/results/carga/inputs/profiles.jsonl.gz eval/results/carga/inputs/c
 |---|---|---|
 | faster-whisper 3370h | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/faster-whisper-large-v3-ca-punctuated-3370h` | 3,1 GB |
 | OmniVoice `3fc979d1` (con `audio_tokenizer/`) | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/OmniVoice` | 3,3 GB |
-| `pylib-fw` | `$WORK/pylib-fw` | ver `du -sh` |
+| `pylib-fw` (faster-whisper 1.2.1, CTranslate2 4.9.1, cuBLAS 12.6, cuDNN 9.5) | `$WORK/pylib-fw` | 1,2 GB |
 | `pylib-omnivoice` | `$WORK/pylib-omnivoice` | 4,3 MB |
 | `carga-inputs` | `$WORK/carga-inputs` (`profiles.jsonl.gz`, `clips.npz`) | 18 MB |
 

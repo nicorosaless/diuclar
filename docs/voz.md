@@ -123,7 +123,8 @@ uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos
 | `STT_TTFS`, `USER_TURN_STOP_TIMEOUT`, `TTS_TIMEOUT` | `1.0`, `5.0`, `8.0` s | Subirlos solo en CPU (`e2e_local` usa 25, 30 y 20) |
 | `TTS_URL` | — | El servidor TTS remoto (`eval/voz/tts_server.py`, en MN5 por el túnel) |
 | `TTS_ENGINE` | `omnivoice` con `TTS_URL`; si no, `matxa` | `omnivoice` sin `TTS_URL` lo carga en la GPU local |
-| `TTS_FALLBACK` | `1` | Matxa en CPU para las frases que OmniVoice no pueda decir |
+| `TTS_FALLBACK` | `1` | Matxa en CPU para las frases que OmniVoice no pueda decir. Tras un fallo, Matxa dice las frases de los 15 s siguientes sin volver a probar el servidor |
+| `TTS_REMOTE_TIMEOUT` | `4` s | Espera máxima por una frase del servidor remoto, por debajo de `TTS_TIMEOUT` para que a Matxa le dé tiempo. Con varias llamadas a la vez, las frases esperan en cola: subirlo si hay respaldos de más |
 | `OMNIVOICE_STEPS`, `OMNIVOICE_VOICE`, `OMNIVOICE_MODEL` | `32`, `F`, `k2-fsa/OmniVoice` | Solo con OmniVoice local; en MN5 los fija `prova.sbatch` (`OMNI_STEPS`, `OMNI_VOICE`) |
 | `TTS_SPEAKER`, `TTS_CUDA` | `elia`, `0` | Matxa |
 | `CALL_LOG_DIR` | `out/trucades` | Un JSON por llamada: eventos, turnos y mensajes |

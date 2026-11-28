@@ -32,7 +32,7 @@ class Batcher:
         self.task = None
 
     def start(self):
-        if self.task is None:
+        if self.task is None or self.task.done():  # never leave /synthesize waiting on a dead worker
             self.task = asyncio.get_running_loop().create_task(self._work())
 
     async def say(self, text, language):
@@ -42,10 +42,21 @@ class Batcher:
         return await fut
 
     def _run(self, texts, langs):
+        """PCM or the exception, per text. A batch that fails is retried one by one, so one bad sentence (a CUDA
+        out-of-memory on a long one, say) does not fail the calls batched with it."""
         batch = getattr(self.voice, "say_pcm16_batch", None)
         if batch and len(texts) > 1:
-            return batch(texts, langs)
-        return [self.voice.say_pcm16(t, lang) for t, lang in zip(texts, langs)]
+            try:
+                return batch(texts, langs)
+            except Exception:  # noqa: BLE001
+                pass
+        out = []
+        for t, lang in zip(texts, langs):
+            try:
+                out.append(self.voice.say_pcm16(t, lang))
+            except Exception as e:  # noqa: BLE001
+                out.append(e)
+        return out
 
     async def _work(self):
         while True:
@@ -57,7 +68,11 @@ class Batcher:
                 out = await asyncio.to_thread(self._run, [i[0] for i in items], [i[1] for i in items])
                 ms = int(1000 * (time.monotonic() - t0))
                 for (_, _, fut, _), pcm in zip(items, out):
-                    if not fut.done():
+                    if fut.done():
+                        continue
+                    if isinstance(pcm, Exception):
+                        fut.set_exception(pcm)
+                    else:
                         fut.set_result((pcm, ms, len(items)))
             except Exception as e:  # noqa: BLE001 - every waiting request gets the error, the worker goes on
                 for _, _, fut, _ in items:

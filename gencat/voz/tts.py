@@ -113,9 +113,10 @@ class PhraseCache:
                     except Exception as e:  # noqa: BLE001
                         self.errors.append(f"{type(e).__name__}: {e}"[:200])
             else:
+                say = getattr(voice, "say_pcm16_for_cache", voice.say_pcm16)  # RemoteVoice: the patient timeout
                 for s, lang in todo:
                     try:
-                        self.put(s, voice.say_pcm16(s, lang))
+                        self.put(s, say(s, lang))
                         added += 1
                     except Exception as e:  # noqa: BLE001
                         self.errors.append(f"{s[:40]}: {type(e).__name__}: {e}"[:200])
@@ -144,12 +145,17 @@ class PhraseCache:
 
 
 class RemoteVoice:
-    """eval/voz/tts_server.py on another machine (the MN5 GPU, through the tunnel): POST /synthesize."""
+    """eval/voz/tts_server.py on another machine (the MN5 GPU, through the tunnel): POST /synthesize.
 
-    def __init__(self, url, timeout=30.0):
+    A sentence said live waits at most `timeout` (TTS_REMOTE_TIMEOUT, 4 s): Pipecat closes a context after
+    TTS_TIMEOUT (8 s) without audio and turns the TTS off after three, so a stalled tunnel must fail early enough
+    for Matxa to say the sentence. Warming the cache is not in a hurry (`cache_timeout`)."""
+
+    def __init__(self, url, timeout=4.0, cache_timeout=60.0):
         import httpx
         self.url = url.rstrip("/")
-        self.http = httpx.Client(timeout=httpx.Timeout(timeout, connect=5))
+        self.timeout, self.cache_timeout = timeout, cache_timeout
+        self.http = httpx.Client(timeout=httpx.Timeout(timeout, connect=2))
         self._rate, self.info, self._asked = None, {}, 0.0
         self.health()
 
@@ -170,8 +176,9 @@ class RemoteVoice:
             self.health(timeout=1.0)
         return self._rate or 24000  # OmniVoice's rate until the server says otherwise
 
-    def say_pcm16(self, text, language=None):
-        r = self.http.post(f"{self.url}/synthesize", json={"text": text, **({"language": language} if language else {})})
+    def say_pcm16(self, text, language=None, timeout=None):
+        r = self.http.post(f"{self.url}/synthesize", json={"text": text, **({"language": language} if language else {})},
+                           timeout=timeout or self.timeout)
         r.raise_for_status()
         rate = int(r.headers.get("x-sample-rate", self.sample_rate))
         if self._rate is None:  # /health never answered: the first answer says the rate
@@ -180,16 +187,21 @@ class RemoteVoice:
             return resample_pcm16(r.content, rate, self.sample_rate)
         return r.content
 
+    def say_pcm16_for_cache(self, text, language=None):
+        return self.say_pcm16(text, language, timeout=self.cache_timeout)
+
     def close(self):
         self.http.close()
 
 
 class FallbackVoice:
     """The primary voice, and the backup (Matxa on the CPU) for any sentence the primary fails: a TTS failure must
-    not leave the line silent. The backup's audio is resampled to the primary's rate."""
+    not leave the line silent. The backup's audio is resampled to the primary's rate. After a failure the primary
+    is skipped for `pause_s`, so a dead server costs one timeout, not one per sentence."""
 
-    def __init__(self, primary, backup, on_fallback=None):
+    def __init__(self, primary, backup, on_fallback=None, pause_s=15.0, clock=time.monotonic):
         self.primary, self.backup, self.on_fallback = primary, backup, on_fallback
+        self.pause_s, self.clock, self.skip_until = pause_s, clock, 0.0
         self.fallbacks = 0
 
     @property
@@ -197,15 +209,17 @@ class FallbackVoice:
         return self.primary.sample_rate
 
     def say_pcm16(self, text, language=None):
-        try:
-            return self.primary.say_pcm16(text, language)
-        except Exception as e:  # noqa: BLE001
-            self.fallbacks += 1
-            if self.on_fallback:
-                self.on_fallback(e)
-            if self.backup is None:
-                raise
-            return resample_pcm16(self.backup.say_pcm16(text, language), self.backup.sample_rate, self.sample_rate)
+        if self.backup is None or self.clock() >= self.skip_until:
+            try:
+                return self.primary.say_pcm16(text, language)
+            except Exception as e:  # noqa: BLE001
+                self.skip_until = self.clock() + self.pause_s
+                if self.on_fallback:
+                    self.on_fallback(e)
+                if self.backup is None:
+                    raise
+        self.fallbacks += 1
+        return resample_pcm16(self.backup.say_pcm16(text, language), self.backup.sample_rate, self.sample_rate)
 
 
 def make_service(voice, cache=None, model="tts", language="ca", **kwargs):

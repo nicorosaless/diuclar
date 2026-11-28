@@ -13,7 +13,8 @@
 #
 # Usage: sbatch [--time=00:30:00] mn5/prova.sbatch [model]      (default salamandra-7b-fc-lora2, from models.tsv)
 # Environment: TTS (omnivoice; none: no TTS server, the box's Matxa speaks), OMNI_STEPS (32), OMNI_VOICE (F),
-#   ASR_BACKEND (faster-whisper with beam 1 when mn5/pylib_fw.sh and its model are in place; else transformers).
+#   ASR_BACKEND (faster-whisper with beam 1 when mn5/pylib_fw.sh and its model are in place; else transformers),
+#   FW_MODEL or ASR_MODEL (the faster-whisper or the transformers weights).
 # The log prints:  PROVA node=<node> llm=<port> asr=<port> tts=<port>   and mn5/prova_tunnel.sh forwards them.
 source /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo/mn5/env.sh
 cd $WORK/repo
@@ -22,15 +23,19 @@ LOGS=$WORK/logs; mkdir -p $LOGS
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])'; }
 LLM_PORT=$(free_port); ASR_PORT=$(free_port); TTS_PORT=$(free_port)
 M=/gpfs/projects/$MN5_ACCOUNT/$USER/models
-FW=$WORK/pylib-fw; FW_MODEL=$M/faster-whisper-large-v3-ca-punctuated-3370h
+FW=$WORK/pylib-fw; FW_MODEL=${FW_MODEL:-$M/faster-whisper-large-v3-ca-punctuated-3370h}
 if [ -z "${ASR_BACKEND:-}" ]; then
   [ -d $FW/faster_whisper ] && [ -f $FW_MODEL/model.bin ] && ASR_BACKEND=faster-whisper || ASR_BACKEND=transformers
+elif [ "$ASR_BACKEND" = faster-whisper ]; then
+  [ -d $FW/faster_whisper ] || { echo "FAIL $FW missing: run mn5/pylib_fw.sh from the box"; exit 1; }
+  [ -f $FW_MODEL/model.bin ] || { echo "FAIL faster-whisper model missing at $FW_MODEL"; exit 1; }
 fi
 TTS=${TTS:-omnivoice}
 OV=$WORK/pylib-omnivoice; OMNI_MODEL=${OMNI_MODEL:-$M/OmniVoice}
 if [ "$TTS" = omnivoice ]; then
   [ -d $OV/omnivoice ] || { echo "FAIL $OV missing: run mn5/pylib_omnivoice.sh from the box (or TTS=none)"; exit 1; }
-  [ -f $OMNI_MODEL/model.safetensors ] || { echo "FAIL OmniVoice weights missing at $OMNI_MODEL"; exit 1; }
+  [ -f $OMNI_MODEL/model.safetensors ] && [ -f $OMNI_MODEL/audio_tokenizer/model.safetensors ] \
+    || { echo "FAIL OmniVoice weights missing at $OMNI_MODEL"; exit 1; }
 fi
 pids=(); trap 'kill ${pids[@]} 2>/dev/null' EXIT
 
@@ -55,20 +60,26 @@ else  # transformers decodes greedily (the model's generation config): beam 1 as
     --model ${ASR_MODEL:-$M/whisper-large-v3-ca-punctuated-3370h-fp16} --port $ASR_PORT \
     > $LOGS/prova-$SLURM_JOB_ID-asr.log 2>&1 &
 fi
-pids+=($!)
+pids+=($!); ASR_PID=$!
 if [ "$TTS" = omnivoice ]; then  # loads, clones the voice once, caches the fixed lines, then answers /health
   CUDA_VISIBLE_DEVICES=0 PYTHONPATH=$WORK/repo:$OV:$WORK/pylib-bench run python3 -m eval.voz.tts_server \
     --backend omnivoice --model $OMNI_MODEL --steps ${OMNI_STEPS:-32} --voice ${OMNI_VOICE:-F} --port $TTS_PORT \
     > $LOGS/prova-$SLURM_JOB_ID-tts.log 2>&1 &
-  pids+=($!)
+  pids+=($!); TTS_PID=$!
 fi
+side_up() {  # side_up <port> <pid>: until /health answers (5 min), or fail at once if the server died
+  for i in $(seq 1 60); do
+    curl -sf localhost:$1/health >/dev/null && return 0
+    kill -0 $2 2>/dev/null || return 1
+    sleep 5
+  done
+  return 1
+}
 wait_server $LLM_PORT ${pids[0]} || { echo "FAIL vLLM did not start"; tail -20 $LOGS/prova-$SLURM_JOB_ID-llm.log; exit 1; }
-for i in $(seq 1 60); do curl -sf localhost:$ASR_PORT/health >/dev/null && break; sleep 5; done
-curl -sf localhost:$ASR_PORT/health >/dev/null || { echo "FAIL ASR ($ASR_BACKEND) did not start"; tail -20 $LOGS/prova-$SLURM_JOB_ID-asr.log; exit 1; }
+side_up $ASR_PORT $ASR_PID || { echo "FAIL ASR ($ASR_BACKEND) did not start"; tail -20 $LOGS/prova-$SLURM_JOB_ID-asr.log; exit 1; }
 if [ "$TTS" = omnivoice ]; then
-  for i in $(seq 1 60); do curl -sf localhost:$TTS_PORT/health >/dev/null && break; sleep 5; done
-  curl -sf localhost:$TTS_PORT/health || { echo "FAIL TTS did not start"; tail -20 $LOGS/prova-$SLURM_JOB_ID-tts.log; exit 1; }
-  echo
+  side_up $TTS_PORT $TTS_PID || { echo "FAIL TTS did not start"; tail -20 $LOGS/prova-$SLURM_JOB_ID-tts.log; exit 1; }
+  curl -sf localhost:$TTS_PORT/health; echo
 fi
 echo "$(date +%T) PROVA node=$(hostname) llm=$LLM_PORT asr=$ASR_PORT tts=$([ "$TTS" = omnivoice ] && echo $TTS_PORT || echo none) model=$name asr_backend=$ASR_BACKEND"
 while [ ! -f $WORK/prova-$SLURM_JOB_ID.stop ]; do

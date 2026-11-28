@@ -325,7 +325,9 @@ def main(argv=None):
     ap.add_argument("--note", default="")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--skip-low", action="store_true", help="configs after base skip the steps below base capacity/2")
-    Study(ap.parse_args(argv)).run()
+    args = ap.parse_args(argv)
+    tts_plan(args.tts_modes, "base")  # a typo in --tts-modes fails here, not after the servers have loaded
+    Study(args).run()
 
 
 if __name__ == "__main__":

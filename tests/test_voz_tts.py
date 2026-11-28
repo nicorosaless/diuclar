@@ -153,6 +153,21 @@ class PhraseCacheTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.TestCase):
+    def test_after_a_failure_the_primary_rests_so_a_dead_server_costs_one_timeout(self):
+        now = [0.0]
+        primary, backup = FakeVoice(fail=True), FakeVoice()
+        v = tts.FallbackVoice(primary, backup, pause_s=15, clock=lambda: now[0])
+        calls = []
+        primary.say_pcm16 = lambda t, lang=None: calls.append(t) or (_ for _ in ()).throw(ConnectionError("down"))
+        v.say_pcm16("U.")
+        v.say_pcm16("Dos.")  # within the pause: straight to the backup
+        self.assertEqual(calls, ["U."])
+        now[0] = 20.0
+        v.say_pcm16("Tres.")  # the pause is over: the primary is tried again
+        self.assertEqual(calls, ["U.", "Tres."])
+        self.assertEqual(v.fallbacks, 3)
+
+
     def test_a_failing_primary_hands_the_sentence_to_the_backup_at_the_primary_rate(self):
         backup = FakeVoice(sample_rate=22050)
         errors = []
@@ -247,6 +262,54 @@ class TTSServerTests(unittest.TestCase):
             self.assertEqual([len(c["texts"]) for c in model.calls], [1, 3])
             self.assertEqual(out[1].headers["x-batch"], "3")
             self.assertEqual(httpx.get(s.url + "/health").json()["max_batch"], 3)
+
+    def test_a_failing_batch_is_retried_one_by_one(self):
+        import httpx
+
+        class Picky(FakeVoice):
+            def _batch(self, texts, languages):
+                raise RuntimeError("CUDA out of memory")
+
+            def say_pcm16(self, text, language=None):
+                if "llarga" in text:
+                    raise RuntimeError("CUDA out of memory")
+                return super().say_pcm16(text, language)
+
+        voice = Picky(batch=True)
+        voice.say_pcm16_batch = voice._batch
+        slow = threading.Event()
+        real = voice.say_pcm16
+
+        def first_waits(text, language=None):
+            if text == "Primera.":
+                slow.wait(0.3)
+            return real(text, language)
+        voice.say_pcm16 = first_waits
+        with Server(voice, warm=False) as s:
+            async def go():
+                async with httpx.AsyncClient(timeout=10) as c:
+                    first = asyncio.create_task(c.post(s.url + "/synthesize", json={"text": "Primera."}))
+                    await asyncio.sleep(0.1)
+                    rest = [c.post(s.url + "/synthesize", json={"text": t}) for t in ("Bona.", "Una frase llarga.")]
+                    return await asyncio.gather(first, *rest, return_exceptions=True)
+            out = asyncio.run(go())
+        self.assertEqual(out[0].status_code, 200)
+        self.assertEqual(out[1].status_code, 200)  # batched with the bad one, still said
+        self.assertEqual(out[2].status_code, 500)
+
+    def test_live_sentences_use_the_short_timeout_and_the_cache_the_long_one(self):
+        v = tts.RemoteVoice(f"http://127.0.0.1:{free_port()}", timeout=3, cache_timeout=60)
+        seen = []
+
+        class R:
+            headers, content = {"x-sample-rate": "24000"}, b"\0\0"
+
+            def raise_for_status(self):
+                pass
+        v.http.post = lambda url, json, timeout: seen.append(timeout) or R()
+        v.say_pcm16("Hola.")
+        v.say_pcm16_for_cache("Hola.")
+        self.assertEqual(seen, [3, 60])
 
     def test_remote_voice_is_the_pipeline_client(self):
         with Server(FakeVoice(sample_rate=24000), warm=False) as s:
@@ -352,6 +415,13 @@ class CargaPlanTests(unittest.TestCase):
         self.assertEqual(tts_plan("omnivoice", "ngram", all_configs=True), [("omnivoice", "ngram-omnivoice")])
         with self.assertRaises(ValueError):
             tts_plan("piper", "base")
+
+    def test_a_typo_in_the_modes_fails_before_any_server_starts(self):
+        from eval.carga import servir
+        with mock.patch.object(servir.Study, "run") as run, self.assertRaises(ValueError):
+            servir.main(["--gpu", "h100", "--model", "m", "--asr-model", "a", "--profiles", "p", "--clips", "c",
+                         "--out", "/tmp/never", "--tts-modes", "omni,none"])
+        run.assert_not_called()
 
 
 if __name__ == "__main__":
