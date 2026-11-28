@@ -138,6 +138,12 @@ export const DESPLEGAMENT = {
   euroPerTrucada: 0.09 as number | Pendent,
   /** carga.md: 2 sostenidas (10 min, p95 1,43 s, 0 errores) con todo en la misma H100. Sin el TTS en la GPU, 8. */
   trucadesPerGpu: 2 as number | Pendent,
+  /** carga.md, aguante de 10 min a 2 llamadas en la H100 con OmniVoice: del fin del habla del ciudadano al primer
+   *  audio de Digui, p50 819 ms y p95 1.434 ms (SLO p95 ≤ 1,5 s). */
+  veuP50Ms: 819,
+  veuP95Ms: 1434,
+  /** El 012 hoy: ~6,2 € por llamada atendida (carga.md, «Frente al 012»). */
+  euro012: 6.2,
 } as const;
 
 // ─── Capa C: texto frente a voz ─────────────────────────────────────────────────────────────────────────────────

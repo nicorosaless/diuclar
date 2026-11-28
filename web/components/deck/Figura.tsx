@@ -131,6 +131,11 @@ export function FiguraBenchmark({ clic }: { clic: number }) {
               <text x={xAblacion(i) + BARRA / 2} y={Y_CERO + 40} textAnchor="middle" fontSize={26} fontWeight={600} fill={esLora ? COLOR.aina : COLOR.tinta}>
                 {barra.nom}
               </text>
+              {barra.ic95 && (
+                <text x={xAblacion(i) + BARRA / 2} y={Y_CERO + 66} textAnchor="middle" fontSize={18} fill={COLOR.tinta3}>
+                  IC {num(barra.ic95[0], 0)}–{num(barra.ic95[1], 0)} %
+                </text>
+              )}
             </Mostrar>
           </g>
         );

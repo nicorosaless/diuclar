@@ -5,7 +5,7 @@
 
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { ABLACIO, DESPLEGAMENT, DOTZE, LATENCIA, SEGURETAT_ABLACIO, SISTEMA, TEST, VEU } from "@/lib/cifras";
+import { ABLACIO, DESPLEGAMENT, DOTZE, SEGURETAT_ABLACIO, SISTEMA, TEST, VEU } from "@/lib/cifras";
 
 const SENSE_LORA = ABLACIO[2];
 const AMB_LORA = ABLACIO[3];
@@ -68,7 +68,7 @@ function Pieza({ nombre, detalle, aina = false, children, className = "" }: { no
 export function Arquitectura({ clic }: PropsDiapositiva) {
   return (
     <EnVivo>
-      <Frase>Una trucada passa per quatre peces. Tres són d&apos;Aina.</Frase>
+      <Frase>Una trucada passa per quatre peces. El cervell i l&apos;oïda són d&apos;Aina.</Frase>
       <div className="mt-auto flex flex-col">
         <Aparece retraso={0.2} className="flex items-stretch gap-[1cqw]">
           <Pieza nombre="Telèfon" detalle={`μ-law a ${SISTEMA.khzTelefon} kHz, i teclat per al DNI`} className="w-[12cqw]" />
@@ -178,7 +178,7 @@ export function Benchmark({ clic }: PropsDiapositiva) {
         <FiguraBenchmark clic={clic} />
       </div>
       <p className="mt-[0.4cqw] text-[0.95cqw] text-tinta-3">
-        Els IC són de diferències aparellades (bootstrap de {enter(TEST.bootstrap)} sobre les tasques). IC de cada barra: <Pendent className="text-[0.95em]" />. Frontera: k=1 i amb el seu propi harness.
+        Bootstrap de {enter(TEST.bootstrap)} sobre les tasques: sota cada barra, el seu IC del 95 %; als salts, el de la diferència aparellada. Frontera: k=1 i amb el seu propi harness.
       </p>
     </div>
   );
@@ -210,9 +210,9 @@ export function Desplegament({ clic }: PropsDiapositiva) {
       <Frase>Què costa, què és simulat i què falta.</Frase>
       <div className="my-auto grid grid-cols-3 gap-[3.5cqw] pt-[2cqw]">
         <Columna titulo="Cost" visible>
-          <Punto nota="per trucada">{DESPLEGAMENT.euroPerTrucada === null ? <Pendent /> : `${num(DESPLEGAMENT.euroPerTrucada, 2)} €`}</Punto>
+          <Punto nota={`per trucada, en una H100 de lloguer. Avui, el 012: ~${num(DESPLEGAMENT.euro012, 1)} €`}>{DESPLEGAMENT.euroPerTrucada === null ? <Pendent /> : `${num(DESPLEGAMENT.euroPerTrucada, 2)} €`}</Punto>
           <Punto nota="trucades simultànies per GPU">{DESPLEGAMENT.trucadesPerGpu === null ? <Pendent /> : enter(DESPLEGAMENT.trucadesPerGpu)}</Punto>
-          <Punto nota={`primera frase (p50), amb ${LATENCIA.conversesSimultanies} converses a la vegada al node`}>{enter(LATENCIA.primeraFraseMs)} ms</Punto>
+          <Punto nota={`de quan el ciutadà calla a la primera paraula de Digui (p50; p95 ${num(DESPLEGAMENT.veuP95Ms / 1000, 1)} s)`}>{num(DESPLEGAMENT.veuP50Ms / 1000, 1)} s</Punto>
         </Columna>
         <Columna titulo="Simulat" visible={clic >= 1}>
           <Punto nota="Presentar una sol·licitud o reservar cita no envia res a cap seu.">Les gestions</Punto>
