@@ -135,7 +135,7 @@ async function key(page, k, inCall) {
     await drop.goto(`${base}/telefon`);
     for (const k of ["0", "1", "2"]) await key(drop, k);
     await tap(drop, "#dial");
-    await drop.waitForFunction(() => document.querySelector("#status").textContent === "Trucada fallida", null, { timeout: 15000 });
+    await drop.waitForFunction(() => ["Trucada fallida", "Llamada fallida"].includes(document.querySelector("#status").textContent), null, { timeout: 15000 });
     await shot(drop, "telefon-11-fallida");
 
     // ---------------------------------------------------------------- the console inside the deck's iframe

@@ -15,7 +15,8 @@
 <title>Digui</title>
 <style>
   /* The iPhone's Phone app (iOS 26/27), on a 390×844 pt stage scaled to the screen (1 on an iPhone 16e).
-     Measures from /tmp/ios-llamada-ref/ESPEC.md; positions are pt from the top of the screen. */
+     Measures from /tmp/ios-llamada-ref/ESPEC.md, the dialer's checked against Nico's iPhone 16e in dark mode (28/11):
+     keys of 78 pt at x 93/195/297 and y 291 + 96·row, call button at y 676. Positions are pt from the top. */
   :root {
     --font: -apple-system, "SF Pro Text", system-ui, "Helvetica Neue", "Inter", "Roboto", sans-serif;
     --display: -apple-system, "SF Pro Display", system-ui, "Helvetica Neue", "Inter", "Roboto", sans-serif;
@@ -23,16 +24,16 @@
     /* dialer, light */
     --d-bg: #ffffff; --d-ink: #000000; --d-key: #fdfdfd; --d-key-on: #e5e5ea; --d-key-shadow: 0 2px 12px rgba(0,0,0,.075), 0 0 0 .5px rgba(0,0,0,.035);
     --d-blue: #007aff; --d-tab: rgba(246,246,246,.92); --d-tab-on: #e6e6e8; --d-tab-ink: #1c1c1e; --d-del: #a2a2a7; --d-del-x: #ffffff;
-    --green: #34c759; --red: #d0201f;
+    --green: #34c759; --red: #d0201f; --d-green: var(--green); --d-dial-rim: none;
   }
   :root[data-theme="dark"] {
-    --d-bg: #000000; --d-ink: #ffffff; --d-key: #2c2c2e; --d-key-on: #5a5a5f; --d-key-shadow: inset 0 .5px 0 rgba(255,255,255,.14), 0 0 0 .5px rgba(255,255,255,.05);
-    --d-blue: #0a84ff; --d-tab: rgba(36,36,38,.92); --d-tab-on: #3a3a3c; --d-tab-ink: #f2f2f7; --d-del: #6e6e73; --d-del-x: #000000;
+    --d-bg: #000000; --d-ink: #ffffff; --d-key: #1f1f1f; --d-key-on: #4a4a4c; --d-key-shadow: inset 0 .5px 0 rgba(255,255,255,.12), 0 0 0 .5px rgba(255,255,255,.06);
+    --d-blue: #0a84ff; --d-tab: rgba(31,31,31,.94); --d-tab-on: #0a0a0a; --d-tab-ink: #f2f2f7; --d-del: #6e6e73; --d-del-x: #000000; --d-green: #167e31; --d-dial-rim: inset 0 0 0 1px rgba(110,230,130,.45);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --d-bg: #000000; --d-ink: #ffffff; --d-key: #2c2c2e; --d-key-on: #5a5a5f; --d-key-shadow: inset 0 .5px 0 rgba(255,255,255,.14), 0 0 0 .5px rgba(255,255,255,.05);
-      --d-blue: #0a84ff; --d-tab: rgba(36,36,38,.92); --d-tab-on: #3a3a3c; --d-tab-ink: #f2f2f7; --d-del: #6e6e73; --d-del-x: #000000;
+      --d-bg: #000000; --d-ink: #ffffff; --d-key: #1f1f1f; --d-key-on: #4a4a4c; --d-key-shadow: inset 0 .5px 0 rgba(255,255,255,.12), 0 0 0 .5px rgba(255,255,255,.06);
+      --d-blue: #0a84ff; --d-tab: rgba(31,31,31,.94); --d-tab-on: #0a0a0a; --d-tab-ink: #f2f2f7; --d-del: #6e6e73; --d-del-x: #000000; --d-green: #167e31; --d-dial-rim: inset 0 0 0 1px rgba(110,230,130,.45);
     }
   }
 
@@ -52,11 +53,11 @@
 
   /* ---------------------------------------------------------------- (a) dialer */
   #dialer { background: var(--d-bg); color: var(--d-ink); }
-  #number { left: 195px; top: 150px; width: 360px; text-align: center; font: 400 37px/1.1 var(--display);
+  #number { left: 195px; top: 180px; width: 360px; text-align: center; font: 400 37px/1.1 var(--display);
             letter-spacing: .5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #number.small { font-size: 30px; } #number.smaller { font-size: 24px; }
-  #addnum { left: 195px; top: 192px; font: 400 15px var(--font); color: var(--d-blue); white-space: nowrap; transition: opacity .15s; }
-  .key { width: 80px; height: 80px; border-radius: 50%; background: var(--d-key); box-shadow: var(--d-key-shadow);
+  #addnum { left: 195px; top: 222px; font: 400 15px var(--font); color: var(--d-blue); white-space: nowrap; transition: opacity .15s; }
+  .key { width: 78px; height: 78px; border-radius: 50%; background: var(--d-key); box-shadow: var(--d-key-shadow);
          display: flex; flex-direction: column; align-items: center; justify-content: center;
          transition: background-color .35s ease-out, transform .35s cubic-bezier(.2,.9,.3,1.3); }
   .key.on { background: var(--d-key-on); transition: background-color 0s, transform .08s; transform: translate(-50%,-50%) scale(.97); }
@@ -66,21 +67,21 @@
   .key.hash b { font-size: 38px; margin-top: 0; }
   .key.k0 i { font-size: 15px; font-weight: 600; letter-spacing: 0; margin: 0; height: 12px; line-height: 8px; }
 
-  #dial { width: 80px; height: 80px; border-radius: 50%; background: var(--green); color: #fff;
+  #dial { width: 78px; height: 78px; border-radius: 50%; background: var(--d-green); box-shadow: var(--d-dial-rim); color: #fff;
           display: flex; align-items: center; justify-content: center; transition: filter .2s, transform .3s cubic-bezier(.2,.9,.3,1.3); }
   #dial.on { filter: brightness(.82); transform: translate(-50%,-50%) scale(.96); transition: filter 0s, transform .08s; }
   #del { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; color: var(--d-del); transition: opacity .2s; }
   #del.on { opacity: .45; transition: none; }
 
-  .tabbar { left: 21px; top: 765px; width: 280px; height: 56px; border-radius: 28px; background: var(--d-tab);
+  .tabbar { left: 21px; top: 761px; width: 280px; height: 62px; border-radius: 31px; background: var(--d-tab);
             box-shadow: 0 4px 20px rgba(0,0,0,.07), inset 0 .5px 0 rgba(255,255,255,.6), 0 0 0 .5px rgba(0,0,0,.04);
             -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
             display: flex; align-items: center; padding: 4px; color: var(--d-tab-ink); }
-  .tab { flex: 1; height: 48px; border-radius: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-         font: 600 10px/1 var(--font); }
+  .tab { flex: 1; height: 54px; border-radius: 27px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+         font: 500 11.5px/1 var(--font); }
   .tab.on { background: var(--d-tab-on); color: var(--d-blue); }
   .tab svg { width: 26px; height: 26px; }
-  .search { left: 341px; top: 793px; width: 56px; height: 56px; border-radius: 50%; background: var(--d-tab);
+  .search { left: 338px; top: 792px; width: 61px; height: 61px; border-radius: 50%; background: var(--d-tab);
             box-shadow: 0 4px 20px rgba(0,0,0,.07), inset 0 .5px 0 rgba(255,255,255,.6), 0 0 0 .5px rgba(0,0,0,.04);
             -webkit-backdrop-filter: blur(16px) saturate(180%); backdrop-filter: blur(16px) saturate(180%);
             display: flex; align-items: center; justify-content: center; color: var(--d-tab-ink); }
@@ -162,53 +163,76 @@
       <mask id="m-person"><rect width="28" height="28" fill="#fff"/><circle cx="14" cy="11" r="4.6" fill="#000"/><path d="M5.6 22.6c1.6-3.4 4.8-5.2 8.4-5.2s6.8 1.8 8.4 5.2" fill="none" stroke="#000" stroke-width="3.4"/></mask>
       <circle mask="url(#m-person)" cx="14" cy="14" r="12" fill="currentColor"/></symbol>
     <symbol id="i-star" viewBox="0 0 26 26"><g stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M13 3.5v19M4.8 8.25l16.4 9.5M4.8 17.75l16.4-9.5"/></g></symbol>
+    <symbol id="i-tabkeys" viewBox="0 0 40 30"><g fill="currentColor"><circle cx="5" cy="5" r="4.3"/><circle cx="15" cy="5" r="4.3"/><circle cx="25" cy="5" r="4.3"/><circle cx="35" cy="5" r="4.3"/><circle cx="5" cy="15" r="4.3"/><circle cx="15" cy="15" r="4.3"/><circle cx="25" cy="15" r="4.3"/><circle cx="35" cy="15" r="4.3"/><circle cx="5" cy="25" r="4.3"/><circle cx="15" cy="25" r="4.3"/><circle cx="25" cy="25" r="4.3"/><circle cx="35" cy="25" r="4.3"/></g></symbol>
     <symbol id="i-search" viewBox="0 0 28 28"><circle cx="12" cy="12" r="7.6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M17.6 17.6l6.4 6.4" stroke="currentColor" stroke-width="2.9" stroke-linecap="round"/></symbol>
   </defs>
 </svg>
 
 <!-- ============================================================ (a) dialer -->
-<section class="screen" id="dialer" aria-label="Teclat">
+<section class="screen" id="dialer" data-ta="keypad" aria-label="Teclat">
   <div class="stage">
     <div class="at" id="number" aria-live="polite"></div>
-    <div class="at" id="addnum" style="opacity:0">Afegeix el número</div>
+    <div class="at" id="addnum" style="opacity:0" data-t="addnum">Afegeix el número</div>
     <div id="keys"></div>
-    <button class="at" id="dial" style="left:195px;top:653px" aria-label="Truca"><svg width="34" height="34"><use href="#i-phone"/></svg></button>
-    <button class="at" id="del" style="left:295px;top:653px;opacity:0;pointer-events:none" aria-label="Elimina"><svg width="34" height="26"><use href="#i-delete"/></svg></button>
-    <nav class="tabbar at" aria-label="Pestanyes">
-      <button class="tab"><svg><use href="#i-clock"/></svg>Trucades</button>
-      <button class="tab"><svg><use href="#i-person"/></svg>Contactes</button>
-      <button class="tab on"><svg viewBox="0 0 26 26"><use href="#i-keypad" x="5" y="1" width="16" height="22"/></svg>Teclat</button>
+    <button class="at" id="dial" style="left:195px;top:676px" data-ta="dial" aria-label="Truca"><svg width="34" height="34"><use href="#i-phone"/></svg></button>
+    <button class="at" id="del" style="left:297px;top:676px;opacity:0;pointer-events:none" data-ta="del" aria-label="Elimina"><svg width="34" height="26"><use href="#i-delete"/></svg></button>
+    <nav class="tabbar at" data-ta="tabs" aria-label="Pestanyes">
+      <button class="tab"><svg><use href="#i-clock"/></svg><span data-t="calls">Trucades</span></button>
+      <button class="tab"><svg><use href="#i-person"/></svg><span data-t="contacts">Contactes</span></button>
+      <button class="tab on"><svg viewBox="0 0 26 26"><use href="#i-tabkeys" x="-1" y="3" width="28" height="21"/></svg><span data-t="keypad">Teclat</span></button>
     </nav>
-    <button class="search at" aria-label="Cerca"><svg width="24" height="24"><use href="#i-search"/></svg></button>
+    <button class="search at" data-ta="search" aria-label="Cerca"><svg width="24" height="24"><use href="#i-search"/></svg></button>
   </div>
 </section>
 
 <!-- ============================================================ (b–e) the call -->
-<section class="screen" id="call" aria-label="Trucada">
+<section class="screen" id="call" data-ta="call" aria-label="Trucada">
   <div class="stage">
-    <div class="at" id="status">Trucant…</div>
+    <div class="at" id="status" data-t="calling">Trucant…</div>
     <div class="at" id="who">012</div>
     <div id="controls">
-      <button class="glass at hide-on-keypad" id="b-speaker" style="left:80px;top:612px" aria-label="Altaveu"><svg width="36" height="30"><use href="#i-speaker"/></svg></button>
-      <span class="label hide-on-keypad" style="left:80px;top:660px">Altaveu</span>
+      <button class="glass at hide-on-keypad" id="b-speaker" style="left:80px;top:612px" data-ta="speaker" aria-label="Altaveu"><svg width="36" height="30"><use href="#i-speaker"/></svg></button>
+      <span class="label hide-on-keypad" style="left:80px;top:660px" data-t="speaker">Altaveu</span>
       <button class="glass at disabled hide-on-keypad" id="b-facetime" style="left:195px;top:612px" aria-label="FaceTime"><svg width="36" height="24"><use href="#i-video"/></svg></button>
       <span class="label hide-on-keypad" style="left:195px;top:660px">FaceTime</span>
-      <button class="glass at hide-on-keypad" id="b-mute" style="left:310px;top:612px" aria-label="Silencia"><svg width="30" height="34"><use href="#i-mic-slash"/></svg></button>
-      <span class="label hide-on-keypad" style="left:310px;top:660px">Silencia</span>
-      <button class="glass at hide-on-keypad" id="b-more" style="left:80px;top:736px" aria-label="Més"><svg width="30" height="8"><use href="#i-dots"/></svg></button>
-      <span class="label hide-on-keypad" style="left:80px;top:784px">Més</span>
-      <button class="glass at end" id="b-end" style="left:195px;top:736px" aria-label="Finalitza"><svg width="38" height="19"><use href="#i-phone-down"/></svg></button>
-      <span class="label" style="left:195px;top:784px">Finalitza</span>
-      <button class="glass at hide-on-keypad" id="b-keypad" style="left:310px;top:736px" aria-label="Teclat"><svg width="28" height="32"><use href="#i-grid"/></svg></button>
-      <span class="label hide-on-keypad" style="left:310px;top:784px">Teclat</span>
+      <button class="glass at hide-on-keypad" id="b-mute" style="left:310px;top:612px" data-ta="mute" aria-label="Silencia"><svg width="30" height="34"><use href="#i-mic-slash"/></svg></button>
+      <span class="label hide-on-keypad" style="left:310px;top:660px" data-t="mute">Silencia</span>
+      <button class="glass at hide-on-keypad" id="b-more" style="left:80px;top:736px" data-ta="more" aria-label="Més"><svg width="30" height="8"><use href="#i-dots"/></svg></button>
+      <span class="label hide-on-keypad" style="left:80px;top:784px" data-t="more">Més</span>
+      <button class="glass at end" id="b-end" style="left:195px;top:736px" data-ta="end" aria-label="Finalitza"><svg width="38" height="19"><use href="#i-phone-down"/></svg></button>
+      <span class="label" style="left:195px;top:784px" data-t="end">Finalitza</span>
+      <button class="glass at hide-on-keypad" id="b-keypad" style="left:310px;top:736px" data-ta="keypad" aria-label="Teclat"><svg width="28" height="32"><use href="#i-grid"/></svg></button>
+      <span class="label hide-on-keypad" style="left:310px;top:784px" data-t="keypad">Teclat</span>
     </div>
-    <div id="inkeys"><button class="at" id="hide" aria-label="Oculta el teclat">Oculta</button></div>
+    <div id="inkeys"><button class="at" id="hide" data-ta="hidekeys" aria-label="Oculta el teclat" data-t="hide">Oculta</button></div>
   </div>
 </section>
 
 <script type="module">
 import { PhoneLine, tone } from "./web/linia.js";
 const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- the phone's language (iOS draws its own strings)
+// Catalan if the phone is in Catalan, else Spanish (Nico's iPhone 16e); ?idioma=ca|es forces it.
+const TEXTS = {
+  ca: { keypad: "Teclat", addnum: "Afegeix el número", dial: "Truca", del: "Elimina", tabs: "Pestanyes", calls: "Trucades",
+        contacts: "Contactes", search: "Cerca", call: "Trucada", speaker: "Altaveu", mute: "Silencia", more: "Més",
+        end: "Finalitza", hide: "Oculta", hidekeys: "Oculta el teclat", calling: "Trucant…", ended: "Trucada finalitzada",
+        failed: "Trucada fallida" },
+  es: { keypad: "Teclado", addnum: "Añadir número", dial: "Llamar", del: "Eliminar", tabs: "Pestañas", calls: "Llamadas",
+        contacts: "Contactos", search: "Buscar", call: "Llamada", speaker: "Altavoz", mute: "Silenciar", more: "Más",
+        end: "Finalizar", hide: "Ocultar", hidekeys: "Ocultar teclado", calling: "Llamando…", ended: "Llamada finalizada",
+        failed: "Llamada fallida" },
+};
+const LANG = (() => {
+  let l = "";
+  try { l = new URLSearchParams(location.search).get("idioma") || ""; } catch (e) {}
+  return (l || navigator.language || "").toLowerCase().startsWith("ca") ? "ca" : "es";
+})();
+const T = TEXTS[LANG];
+document.documentElement.lang = LANG;
+for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
+for (const el of document.querySelectorAll("[data-ta]")) el.setAttribute("aria-label", T[el.dataset.ta]);
 
 // ---------------------------------------------------------------- stage, theme, gestures
 function fit() {
@@ -277,8 +301,8 @@ function renderNumber() {
 KEYS.forEach(([k, letters], i) => {
   const b = document.createElement("button");
   b.className = `key at ${cls(k)}`;
-  b.style.left = `${95 + (i % 3) * 100}px`;
-  b.style.top = `${261 + Math.floor(i / 3) * 97}px`;
+  b.style.left = `${93 + (i % 3) * 102}px`;
+  b.style.top = `${291 + Math.floor(i / 3) * 96}px`;
   b.setAttribute("aria-label", k);
   b.innerHTML = face(k, letters);
   pressable(b, {
@@ -289,7 +313,7 @@ KEYS.forEach(([k, letters], i) => {
 });
 pressable($("del"), { onUp: () => { digits = digits.slice(0, -1); renderNumber(); }, onLong: () => { digits = ""; renderNumber(); } });
 pressable($("dial"), { onUp: () => {
-  if (!digits) { digits = lastDialed; renderNumber(); return; }  // as iOS: an empty Truca brings the last number back
+  if (!digits) { digits = lastDialed; renderNumber(); return; }  // as iOS: an empty Call brings the last number back
   startCall(digits);
 } });
 
@@ -319,7 +343,7 @@ async function startCall(number) {
   const c = audio();  // inside the tap: Safari plays only from a context started by a gesture
   typed = "";
   $("who").textContent = number === "012" ? "012" : number;
-  setStatus("Trucant…", true);
+  setStatus(T.calling, true);
   $("status").style.visibility = "visible";
   $("call").classList.remove("ended", "keypad-open");
   for (const id of ["b-speaker", "b-mute"]) $(id).classList.remove("active");
@@ -353,7 +377,7 @@ function finish(how) {
   typed = "";
   $("who").textContent = lastDialed;
   $("status").style.visibility = "visible";
-  setStatus(how === "failed" ? "Trucada fallida" : "Trucada finalitzada", true);
+  setStatus(how === "failed" ? T.failed : T.ended, true);
   $("call").classList.add("ended");
   $("call").classList.remove("keypad-open");
   try { wake && wake.release(); } catch (e) {}
