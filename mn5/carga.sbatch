@@ -19,7 +19,7 @@
 # Environment: CONFIGS (base,fp8,ngram), LADDER (1,2,4,8,16,24,32,48,64), WINDOW (90 s per step), SOAK (0: none),
 #   GPU_UTIL (0.80 of the 64 GB for vLLM; Whisper and Matxa's sessions use the rest; 0.75 with OmniVoice, which
 #   takes ~4 GB more), MODEL (from models.tsv), TTS_MODES (matxa,none; or omnivoice and/or none),
-#   OMNI_STEPS (32), OMNI_VOICE (F), OMNI_BATCH (8).
+#   OMNI_STEPS (32), OMNI_VOICE (M), OMNI_BATCH (8).
 #   ASR_BACKEND (faster-whisper, as gencat/voz/pipeline.py; or transformers, what layer C ran here).
 # faster-whisper needs mn5/pylib_fw.sh run once from the box, and its model in gpfs_projects (see that script).
 # Matxa runs on the CPU (on CUDA it is slower: docs/carga.md). OmniVoice runs on the GPU (eval/voz/tts_server.py)
@@ -56,7 +56,7 @@ case ",$TTS_MODES," in *,omnivoice,*)
   [ -f $OMNI_MODEL/model.safetensors ] && [ -f $OMNI_MODEL/audio_tokenizer/model.safetensors ] \
     || { echo "FAIL OmniVoice weights missing at $OMNI_MODEL"; exit 1; }
   GPU_UTIL=${GPU_UTIL:-0.75}
-  OMNI_ARGS="--omni-model $OMNI_MODEL --omni-steps ${OMNI_STEPS:-32} --omni-voice ${OMNI_VOICE:-F} --omni-batch ${OMNI_BATCH:-8} --omni-pythonpath $WORK/repo:$OV:$WORK/pylib-bench" ;;
+  OMNI_ARGS="--omni-model $OMNI_MODEL --omni-steps ${OMNI_STEPS:-32} --omni-voice ${OMNI_VOICE:-M} --omni-batch ${OMNI_BATCH:-8} --omni-pythonpath $WORK/repo:$OV:$WORK/pylib-bench" ;;
 esac
 echo "$(date +%T) CARGA node=$(hostname) model=$name configs=${CONFIGS:-base,fp8,ngram} tts=$TTS_MODES out=$OUT"
 # the driver and the generator need pylib-bench (mcp 1.x for gencat.voz.agent); vllm serve must not see it

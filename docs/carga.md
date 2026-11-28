@@ -6,16 +6,18 @@
 
 Las cifras van al pitch (§ «Despliegue» de [plan.md](plan.md#pitch-5-min-formato-maps)) y se copian a [cifras.md](cifras.md#carga-llamadas-por-gpu-y-coste).
 
-## En corto (28/11, Colab; la H100 está preparada y sin lanzar)
+## En corto (28/11: A100 y L4 en Colab, H100 en MN5)
 
 | GPU | Llamadas simultáneas que cumplen el SLO | Qué limita | € por llamada | € por minuto |
 |---|---|---|---:|---:|
 | **A100 40 GB** | **2 sostenidas** (10 min, p95 1,06 s, 0 errores). La escalera da 4, pero a 4 el aguante sale con p95 1,40 s | El ASR (p95 1,1 s a N = 4). La GPU va al 22 % y la caché KV al 6 % | **0,047–0,087** | **0,015–0,028** |
 | L4 24 GB | **0.** En bf16 no cabe con Whisper; en fp8 cabe, pero da p95 1,55 s con una sola llamada | Decodifica a 27 tok/s (la A100, a 87) | — | — |
 | T4 16 GB | No cabe: los pesos en fp16 ocupan 15,5 GB y no hay FP8 | Memoria | — | — |
-| H100 | Sin medir (`mn5/carga.sbatch`) | — | — | — |
+| **H100 64 GB (MN5)** | **2 sostenidas con OmniVoice en la misma GPU** (10 min, p95 1,43 s, 0 errores; a 4, p95 2,19 s). **8 sin TTS** (p95 1,03 s frente a 1,2; a 16, 1,50 s) | Con OmniVoice, el ASR y el TTS se pelean por la GPU (a N = 4: ASR p95 1,52 s, TTS 1,37 s). Sin TTS, el ASR (p95 1,28 s a N = 16) | **0,089–0,261** con TTS; **0,022–0,065** sin TTS | 0,029–0,084 / 0,007–0,021 |
 
-- **Con Matxa no se cumple el SLO ni con una llamada,** en ninguna GPU: en la A100, p95 3,95 s. Matxa tarda 1–4 s por frase en CPU, y más en CUDA. Las capacidades de arriba son las de la GPU para un TTS que dé el primer audio en 300 ms; ese TTS todavía no lo tenemos.
+- **OmniVoice a 32 pasos en la H100** da el primer audio en 0,55–0,58 s (p50; p95 0,69–0,79 s con 1 y 2 llamadas). Se quedan los 32 pasos.
+- **Despliegue: el TTS en su propia GPU.** Una H100 con el ASR y el LLM atiende 8 llamadas; con OmniVoice dentro baja a 2. La caché KV no es el límite en ningún caso (59,6 GiB de memoria máxima, la misma con 1 que con 16 llamadas).
+- **Con Matxa no se cumple el SLO ni con una llamada,** en ninguna GPU: en la A100, p95 3,95 s. Matxa tarda 1–4 s por frase en CPU, y más en CUDA. Las capacidades de arriba son las de la GPU para un TTS que dé el primer audio en 300 ms; en la H100, OmniVoice lo da en 0,55 s.
 - **Dos arreglos en el agente** salieron de esta medición. Sin ellos, ni la A100 cumplía con una llamada:
   - el aviso «Un moment, ho consulto» se dice en cuanto empieza la llamada a la herramienta;
   - el ASR usa haz 1 (lo que midió la capa B) y 4 transcripciones a la vez.
@@ -195,7 +197,6 @@ Cuatro rondas. Cada una cambia una cosa frente a la anterior, y el cambio sale d
 
 ### Qué no se midió, y por qué
 
-- **H100:** el presupuesto de MN5 lo controla Nico. `mn5/carga.sbatch` y los comandos están en [H100 en MN5](#h100-en-mn5-preparado-sin-lanzar).
 - **T4:** no cabe. Los pesos en fp16 ocupan 15,5 GB y la T4 tiene 15 GB, sin bf16 ni FP8 (Turing, capacidad de cómputo 7,5). Haría falta cuantizar a 4 bits, lo que cambia el modelo. No se gastaron CU en confirmarlo.
 - **fp8 en la A100:** no tiene FP8 nativo (capacidad de cómputo 8,0). Además, el cuello de botella es el ASR, no la memoria del LLM.
 - **Precisión de fp8:** pendiente de MN5 ([comando](#comprobación-de-precisión-de-fp8-mn5)). La fila de la L4 en fp8 vale para la carga, no para la calidad.
@@ -218,7 +219,7 @@ Cuatro rondas. Cada una cambia una cosa frente a la anterior, y el cambio sale d
 5. **Escalones cortos:** para afinar la capacidad entre 2 y 4 haría falta un escalón de 3, o aguantes en cada escalón.
 
 
-## H100 en MN5 (preparado, sin lanzar)
+## H100 en MN5 (job 49491131, 28/11)
 
 `mn5/carga.sbatch` sigue el estilo de `prova.sbatch`: `acc_debug`, 1 GPU, como mucho 1 h. Usa el mismo `servir.py` que Colab. Matxa va en CPU (20 núcleos del nodo), OmniVoice en la GPU, y la ventana es de 90 s.
 

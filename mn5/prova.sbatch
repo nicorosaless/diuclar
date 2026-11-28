@@ -12,7 +12,7 @@
 # and the MCP run on the box, with Matxa on its CPU as the backup voice.
 #
 # Usage: sbatch [--time=00:30:00] mn5/prova.sbatch [model]      (default salamandra-7b-fc-lora2, from models.tsv)
-# Environment: TTS (omnivoice; none: no TTS server, the box's Matxa speaks), OMNI_STEPS (32), OMNI_VOICE (F),
+# Environment: TTS (omnivoice; none: no TTS server, the box's Matxa speaks), OMNI_STEPS (32), OMNI_VOICE (M),
 #   ASR_BACKEND (faster-whisper with beam 1 when mn5/pylib_fw.sh and its model are in place; else transformers),
 #   FW_MODEL or ASR_MODEL (the faster-whisper or the transformers weights).
 # The log prints:  PROVA node=<node> llm=<port> asr=<port> tts=<port>   and mn5/prova_tunnel.sh forwards them.
@@ -63,7 +63,7 @@ fi
 pids+=($!); ASR_PID=$!
 if [ "$TTS" = omnivoice ]; then  # loads, clones the voice once, caches the fixed lines, then answers /health
   CUDA_VISIBLE_DEVICES=0 PYTHONPATH=$WORK/repo:$OV:$WORK/pylib-bench run python3 -m eval.voz.tts_server \
-    --backend omnivoice --model $OMNI_MODEL --steps ${OMNI_STEPS:-32} --voice ${OMNI_VOICE:-F} --port $TTS_PORT \
+    --backend omnivoice --model $OMNI_MODEL --steps ${OMNI_STEPS:-32} --voice ${OMNI_VOICE:-M} --port $TTS_PORT \
     > $LOGS/prova-$SLURM_JOB_ID-tts.log 2>&1 &
   pids+=($!); TTS_PID=$!
 fi

@@ -134,7 +134,7 @@ OmniVoice, voz F y 32 pasos, es la voz de Digui. Lo que se planeó (abajo, tal c
 
 - **Servicio:** `gencat/voz/omnivoice.py` (`OmniVoiceVoice`) y `gencat/voz/tts.py` (el servicio de Pipecat para
   cualquier voz, la caché de frases fijas, `RemoteVoice` y `FallbackVoice`). `TTS_ENGINE=omnivoice|matxa`,
-  `OMNIVOICE_STEPS` (32) y `OMNIVOICE_VOICE` (F o M). Matxa queda de respaldo: dice cualquier frase que OmniVoice no
+  `OMNIVOICE_STEPS` (32) y `OMNIVOICE_VOICE` (M por defecto, elegida por Nico de oído el 28/11; o F). Matxa queda de respaldo: dice cualquier frase que OmniVoice no
   pueda decir (servidor caído, túnel cortado).
 - **Servidor:** `eval/voz/tts_server.py` (`POST /synthesize`, `POST /tts` con el contrato del estudio de carga,
   `GET /health`). Va en la GPU de MN5 con el 7B y Whisper (`mn5/prova.sbatch`), y el pipeline lo usa con `TTS_URL`.

@@ -126,7 +126,7 @@ uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos
 | `TTS_ENGINE` | `omnivoice` con `TTS_URL`; si no, `matxa` | `omnivoice` sin `TTS_URL` lo carga en la GPU local |
 | `TTS_FALLBACK` | `1` | Matxa en CPU para las frases que OmniVoice no pueda decir. Tras un fallo, Matxa dice las frases de los 15 s siguientes sin volver a probar el servidor |
 | `TTS_REMOTE_TIMEOUT` | `4` s | Espera máxima por una frase del servidor remoto, por debajo de `TTS_TIMEOUT` para que a Matxa le dé tiempo. Con varias llamadas a la vez, las frases esperan en cola: subirlo si hay respaldos de más |
-| `OMNIVOICE_STEPS`, `OMNIVOICE_VOICE`, `OMNIVOICE_MODEL` | `32`, `F`, `k2-fsa/OmniVoice` | Solo con OmniVoice local; en MN5 los fija `prova.sbatch` (`OMNI_STEPS`, `OMNI_VOICE`) |
+| `OMNIVOICE_STEPS`, `OMNIVOICE_VOICE`, `OMNIVOICE_MODEL` | `32`, `M`, `k2-fsa/OmniVoice` | Solo con OmniVoice local; en MN5 los fija `prova.sbatch` (`OMNI_STEPS`, `OMNI_VOICE`) |
 | `TTS_SPEAKER`, `TTS_CUDA` | `elia`, `0` | Matxa |
 | `CALL_LOG_DIR` | `out/trucades` | Un JSON por llamada: eventos, turnos y mensajes |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | — | Solo para que Pipecat cuelgue la llamada en Twilio |

@@ -58,7 +58,7 @@ class OmniVoiceVoiceTests(unittest.TestCase):
         return OmniVoiceVoice(model=model, **kw), model
 
     def test_the_clone_prompt_is_computed_once_at_start(self):
-        v, model = self.voice()
+        v, model = self.voice(voice="F")
         for _ in range(3):
             v.say_pcm16("Bon dia.", "ca")
         self.assertEqual(len(model.prompts), 1)
@@ -83,12 +83,20 @@ class OmniVoiceVoiceTests(unittest.TestCase):
         self.assertEqual(model.calls[0]["texts"], ["U.", "Tres."])
         self.assertEqual([len(x) for x in out], [2 * 480, 0, 2 * 1200])
 
+    def test_the_default_voice_is_the_male_one(self):
+        # Nico chose M by ear on 28/11
+        from gencat.voz.omnivoice import OmniVoiceVoice
+        self.assertEqual(self.voice()[0].voice, "M")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            v = OmniVoiceVoice.from_env(model=FakeOmniModel())
+        self.assertTrue(v.ref_audio.endswith("cam_08967_01421517524.wav"))
+
     def test_voice_and_steps_from_the_environment(self):
         from gencat.voz.omnivoice import OmniVoiceVoice
-        with mock.patch.dict(os.environ, {"OMNIVOICE_VOICE": "m", "OMNIVOICE_STEPS": "16"}):
+        with mock.patch.dict(os.environ, {"OMNIVOICE_VOICE": "f", "OMNIVOICE_STEPS": "16"}):
             v = OmniVoiceVoice.from_env(model=FakeOmniModel())
-        self.assertEqual((v.voice, v.steps), ("M", 16))
-        self.assertTrue(v.ref_audio.endswith("cam_08967_01421517524.wav"))
+        self.assertEqual((v.voice, v.steps), ("F", 16))
+        self.assertTrue(v.ref_audio.endswith("caf_09901_02143620428.wav"))
         with self.assertRaises(ValueError):
             OmniVoiceVoice(model=FakeOmniModel(), voice="X")
 
@@ -223,7 +231,7 @@ class TTSServerTests(unittest.TestCase):
         with Server(voice, backend="omnivoice") as s:
             health = httpx.get(s.url + "/health").json()
             self.assertEqual((health["backend"], health["steps"], health["voice"], health["sample_rate"]),
-                             ("omnivoice", 16, "F", 24000))
+                             ("omnivoice", 16, "M", 24000))
             self.assertEqual(health["cache"]["sentences"], len({tts.key(x) for t, _ in frases.spoken()
                                                                 for x in tts.sentences(t)}))
             n = len(model.calls)

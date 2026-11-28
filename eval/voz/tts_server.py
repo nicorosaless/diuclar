@@ -10,7 +10,7 @@ One synthesis at a time on the GPU. Requests that arrive while it is busy wait, 
 them at once (OmniVoice accepts a list): with N calls the queue costs one generate(), not N. The fixed lines of
 gencat.voz.frases are synthesised at start and answered from memory.
 
-    python -m eval.voz.tts_server --port <port> [--backend omnivoice|matxa] [--steps 32] [--voice F] \
+    python -m eval.voz.tts_server --port <port> [--backend omnivoice|matxa] [--steps 32] [--voice M] \
         [--model <dir>] [--batch 8] [--no-warm] [--host 0.0.0.0]
 """
 import argparse
@@ -83,7 +83,7 @@ class Batcher:
             self.max_batch = max(self.max_batch, len(items))
 
 
-def make_voice(backend, steps=32, voice="F", model=None, device="cuda:0", matxa_cuda=False):
+def make_voice(backend, steps=32, voice="M", model=None, device="cuda:0", matxa_cuda=False):
     if backend == "omnivoice":
         from gencat.voz.omnivoice import OmniVoiceVoice
         return OmniVoiceVoice(voice=voice, steps=steps, device=device, model_path=model)
@@ -165,7 +165,7 @@ def main(argv=None):
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--backend", default="omnivoice", choices=("omnivoice", "matxa"))
     ap.add_argument("--steps", type=int, default=32, help="OmniVoice decoding steps (16 is faster, docs/tts.md)")
-    ap.add_argument("--voice", default="F", help="OmniVoice voice: F or M (gencat/voz/veus)")
+    ap.add_argument("--voice", default="M", help="OmniVoice voice: M or F (gencat/voz/veus)")
     ap.add_argument("--model", default=None, help="local weights directory (MN5 has no internet)")
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--matxa-cuda", action="store_true")

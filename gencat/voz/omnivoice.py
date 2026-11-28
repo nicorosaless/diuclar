@@ -9,7 +9,7 @@ sentences can share one call (`say_pcm16_batch`), which is how the TTS server ba
 Configuration (environment, read by `from_env`):
   OMNIVOICE_MODEL   local directory or Hugging Face repo (default k2-fsa/OmniVoice at REVISION)
   OMNIVOICE_STEPS   decoding steps, 32 (the paper's 16 is faster and a little less clean: docs/tts.md)
-  OMNIVOICE_VOICE   F (default) or M, the two clips in gencat/voz/veus/
+  OMNIVOICE_VOICE   M (default, chosen by ear on 28/11) or F, the two clips in gencat/voz/veus/
   OMNIVOICE_DEVICE  cuda:0
 """
 import os
@@ -28,6 +28,7 @@ VOICES = {  # OpenSLR 69 (docs/tts.md): the reference clip and what is said in i
     "M": ("cam_08967_01421517524.wav", "Encara recordo la cançoneta de l'anunci de Freixenet de quan érem petits."),
 }
 DEFAULT_STEPS = 32
+DEFAULT_VOICE = "M"
 
 
 def load_model(model=None, device="cuda:0"):
@@ -58,9 +59,9 @@ class OmniVoiceVoice:
     """`say_pcm16(text, language)` → 16-bit PCM at 24 kHz, blocking. `model` can be any object with OmniVoice's
     `generate` and `create_voice_clone_prompt` (tests pass a fake); by default the real one is loaded."""
 
-    def __init__(self, model=None, voice="F", steps=DEFAULT_STEPS, device="cuda:0", ref_dir=None, seed=0,
+    def __init__(self, model=None, voice=DEFAULT_VOICE, steps=DEFAULT_STEPS, device="cuda:0", ref_dir=None, seed=0,
                  model_path=None):
-        voice = (voice or "F").upper()
+        voice = (voice or DEFAULT_VOICE).upper()
         if voice not in VOICES:
             raise ValueError(f"OMNIVOICE_VOICE must be one of {sorted(VOICES)}, not {voice!r}")
         self.model = model if model is not None else load_model(model_path, device)
@@ -75,7 +76,7 @@ class OmniVoiceVoice:
 
     @classmethod
     def from_env(cls, **kw):
-        return cls(voice=os.environ.get("OMNIVOICE_VOICE", "F"),
+        return cls(voice=os.environ.get("OMNIVOICE_VOICE", DEFAULT_VOICE),
                    steps=int(os.environ.get("OMNIVOICE_STEPS", DEFAULT_STEPS)),
                    device=os.environ.get("OMNIVOICE_DEVICE", "cuda:0"),
                    model_path=os.environ.get("OMNIVOICE_MODEL") or None, **kw)
