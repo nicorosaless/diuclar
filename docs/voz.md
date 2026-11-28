@@ -93,6 +93,7 @@ Detalle en [cifras.md](cifras.md#capa-c-texto-frente-a-voz-job-49473718). Por vo
 
 ## Pendiente
 
+- **Voz del agente.** Matxa `elia` suena mal. Hay una comparativa de TTS (OmniVoice, vermut, Piper y Higgs) por el canal telefónico en [tts.md](tts.md). La voz la elige el dueño de oído.
 - **Twilio real.** Hace falta una URL `wss://` pública y la cuenta y el número de Nico (con KYC). Cómo exponer el servidor lo decide Nico: va contra la regla de no exponer servicios fuera de Tailscale.
 - **Castellano.** Matxa es solo catalán. Phonon u otra voz para `es`; hasta entonces, Matxa lee el castellano con acento catalán.
 - **Capa C en GPU.** Pasar 20 tareas del test por voz (TTS → μ-law → ASR → agente), medir la latencia por etapa y la carga, y llamar al LLM y al ASR reales en MN5 o Colab.
