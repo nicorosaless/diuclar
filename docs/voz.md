@@ -19,6 +19,10 @@ teléfono (μ-law 8 kHz) → Silero VAD + Smart Turn → Whisper 3370h → regla
 | `politica.py` | Silencios (8 s, 60 s y 180 s, tras los que cuelga) e idioma: cambia tras dos turnos seguidos en el otro idioma, con detección por palabras funcionales. |
 | `itn.py` | Lo que escribe Whisper, de vuelta a cifras («cinc set tres…» → 573…, «mil nou-cents noranta» → 1990, deletreo con guiones, letra del DNI). Va entre el ASR y el agente. |
 | `teclat.py` | Teclado (DTMF) para el DNI/NIE, el código postal y el IBAN. La primera vez que el agente los pide o los enumera, la llamada invita a teclearlos y acabar con `#`; el teclado sigue abierto el resto de la llamada. La letra del DNI se calcula (mod 23). Un NIE empieza con `*` y 0/1/2 para X/Y/Z. |
+| `consola.py` | Lo que la consola ve y oye de la llamada activa: eventos enmascarados (DNI/NIE como `****5678Z`, IBAN), avisos, trámite en curso, el audio de los dos lados y la toma por el operador. |
+| `web/linia.js` | El teléfono en el navegador, compartido por `/prova`, `/telefon` y `/consola`: micro → AudioWorklet → 8 kHz → μ-law → `/ws`, reproducción, `clear`, DTMF y tonos. |
+| `web/telefon.html` | `/telefon`: la PWA de la demo, una copia de la app Teléfono de iOS 26/27 que llama a Digui. |
+| `web/consola.html` | `/consola`: la consola del operador a 1920×1080, también dentro del iframe del deck. |
 | `web/prova.html` | Página de prueba `/prova`: un teléfono en el navegador (micro → μ-law a 8 kHz por `/ws`, el mismo protocolo que Twilio, con teclado) y un chat de texto con el mismo agente. Muestra lo que oye, dice y llama el agente. |
 
 **Por qué un bucle propio y no el `OpenAILLMService` + `MCPClient` de Pipecat (plan.md):** el ganador del test es el modelo *con* orquestador y verificador. El servicio de Pipecat no tiene herramientas por fase, ni la compuerta de confirmación, ni la regeneración del verificador. Si se hubiera usado, el teléfono correría otro sistema que el medido. Pipecat se queda con el transporte, el VAD, los turnos y el TTS.
@@ -68,6 +72,27 @@ Para cerrar:
 1. `tailscale serve --tls-terminated-tcp=<puerto> off`.
 2. Parar los procesos por PID.
 3. `touch $WORK/prova-<job>.stop` en MN5, que libera la GPU.
+
+## La demo: `/telefon` y `/consola`
+
+Las dos pantallas salen del mismo servidor de voz y se publican igual que `/prova` (TCP con TLS terminado por el tailnet; el micro necesita HTTPS).
+
+**`/telefon` (el iPhone de Nico).** Se abre en Safari y se añade a la pantalla de inicio («Digui»). En modo standalone es la app Teléfono: teclado, «Trucant…» con un tono, la llamada con cronómetro (Altaveu, FaceTime, Silencia, Més, Finalitza, Teclat), el teclado durante la llamada (manda DTMF por `/ws`, como Twilio), «Trucada finalitzada» y «Trucada fallida» si se cae la línea. Cualquier número llama a Digui; con el campo vacío, Truca recupera el último (el 012).
+- Silencia manda silencio por la línea; Altaveu, FaceTime y Més no hacen nada (una web no elige el auricular).
+- iOS pinta la barra de estado en blanco (`black-translucent`): sobre el teclado blanco no se ve. Con el iPhone en modo oscuro, o con `?tema=fosc` una vez (se recuerda), el teclado sale en negro y la barra se lee. `?tema=auto` lo deshace.
+- Comprobar antes de la demo, en el iPhone: el permiso del micro en standalone, que la pantalla no se apague (Wake Lock) y por dónde sale el audio con `play-and-record`.
+
+**`/consola` (el portátil, a la megafonía).** Sigue la última llamada que empezó: transcripción de los dos lados, herramientas (en curso, ok, error, bloqueada por el orquestador), trámite y expediente (estado de la sesión del MCP), avisos (DNI no válido, teclado, verificador, crisis, fuera de ámbito, turnos fusionados, derivación) y el botón **Passa a una persona**. Los DNI/NIE e IBAN se enmascaran en el servidor, también en la transcripción y en lo tecleado; el registro en disco (`CALL_LOG_DIR`) los guarda enteros.
+- **Activa l'àudio** (un clic, lo exige el navegador) reproduce las dos voces por los altavoces de la sala (`/consola/audio`: un byte de pista y μ-law a 8 kHz) y pide el micro del portátil.
+- **Toma de la llamada:** con la consola abierta, si el agente llama a `derivar_a_huma` o se pulsa el botón, Digui dice la frase de traspaso y deja de responder; cuando acaba, el micro del portátil es lo que oye el ciudadano y la consola enseña «En línia amb l'operador». Lo que dice el ciudadano se sigue transcribiendo. Sin consola abierta, la derivación cuelga como antes. Mejor con unos auriculares con micro: con la megafonía, el micro del portátil puede devolver al ciudadano su propia voz.
+- **En el deck:** el servidor no manda cabeceras que impidan el iframe. `<iframe src="https://…/consola" allow="autoplay; microphone">`.
+
+```sh
+uv run python -m unittest tests.test_voz_consola                     # máscara, avisos, audio y operador, < 1 s
+uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos 3 min en CPU, Node con Playwright
+```
+
+`e2e_pantalles` arranca lo mismo que `e2e_local` (MCP real, LLM con guion, Whisper en CPU) y lleva las dos pantallas con Playwright: un iPhone 16e emulado (390×844, ×3) con un wav de Matxa en catalán como micro falso, y la consola a 1920×1080. Llama al 012, habla, teclea un NIE imposible y un DNI, el operador toma la llamada y cuelga; después, una línea caída. Deja las capturas en `out/pantalles/captures` y cada pantalla del teléfono al lado de su referencia de iOS en `out/pantalles/comparacio`.
 
 ## Configuración (variables de entorno)
 

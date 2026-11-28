@@ -5,3 +5,4 @@ data/snapshot-*/*.json
 data/build/
 eval/results/
 .env
+out/

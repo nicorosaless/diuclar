@@ -90,6 +90,7 @@ class VoiceAgent:
         self.citizen_texts = []
         self.log = []  # one record per turn, same fields as the benchmark's turns where they apply
         self.derivat = False
+        self.on_tool = None  # called with {"fase": "inici" | "fi", ...} around each tool call (the operator console)
 
     def support(self):
         return [m["content"] for m in self.messages if m["role"] == "tool"]
@@ -187,6 +188,8 @@ class VoiceAgent:
                     args = json.loads(call["function"]["arguments"] or "{}")
                 except ValueError:
                     args = None
+                if self.on_tool:
+                    self.on_tool({"fase": "inici", "name": call["function"]["name"], "args": args})
                 blocked = self.orch.gate(call["function"]["name"], args if isinstance(args, dict) else None)
                 if blocked:
                     entry, text = {"name": call["function"]["name"], "args": args, "ok": False,
@@ -194,6 +197,8 @@ class VoiceAgent:
                 else:
                     entry, text = await call_tool(self.session, self.names, call)
                 self.orch.on_tool(entry)
+                if self.on_tool:
+                    self.on_tool({"fase": "fi", **entry})
                 turn["tool_calls"].append(entry)
                 self.messages.append({"role": "tool", "tool_call_id": call["id"], "content": text})
                 if entry["name"] == "derivar_a_huma" and entry.get("ok"):
