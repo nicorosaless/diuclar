@@ -140,7 +140,7 @@ Detalle en [cifras.md](cifras.md#capa-c-texto-frente-a-voz-job-49473718). Por vo
 
 ## Pendiente
 
-- **Voz del agente.** OmniVoice integrado (28/11). Falta medir en la H100 la latencia de punta a punta en `/prova` y la capacidad con TTS real (`TTS_MODES=omnivoice` en `mn5/carga.sbatch`, [carga.md](carga.md#h100-en-mn5-preparado-sin-lanzar)).
+- **Voz del agente.** OmniVoice integrado (28/11). En la H100 da el primer audio en 0,55 s y deja 2 llamadas por GPU si comparte la GPU con el ASR y el LLM ([carga.md](carga.md#h100-en-mn5-job-49491131-2811)). Falta la prueba de punta a punta en `/prova`.
 - **Twilio real.** Hace falta una URL `wss://` pública y la cuenta y el número de Nico (con KYC). Cómo exponer el servidor lo decide Nico: va contra la regla de no exponer servicios fuera de Tailscale.
 - **Castellano.** OmniVoice recibe `language="es"` cuando la frase es castellana (por palabras funcionales), con la misma voz clonada. Sin escuchar todavía. Matxa, el respaldo, es solo catalán.
 - **Capa C en GPU.** Pasar 20 tareas del test por voz (TTS → μ-law → ASR → agente), medir la latencia por etapa y la carga, y llamar al LLM y al ASR reales en MN5 o Colab.
