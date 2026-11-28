@@ -78,9 +78,13 @@ def sse(chunks):
     return StreamingResponse(gen(), media_type="text/event-stream")
 
 
+SYSTEM_SEEN = []  # the system prompt of each candidate request
+
+
 async def candidate(request):
     body = await request.json()
     msgs = body["messages"]
+    SYSTEM_SEEN.append(msgs[0]["content"])
     last = msgs[-1]
     tool_results = [m for m in msgs if m["role"] == "tool"]
     for m in msgs:
@@ -149,11 +153,11 @@ class BenchHarnessTests(unittest.TestCase):
     def tearDown(self):
         FAKE.update(ask=True, invent=False, cut_args=False)
 
-    def run_task(self, mode="prompt"):
+    def run_task(self, mode="prompt", prompt="v1"):
         (_, mcp_url), (_, cand), (_, sim) = self.servers
         out = tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False).name
         args = runner.parse(["--model", "fake", "--url", cand + "/v1", "--sim-url", sim + "/v1", "--mcp", mcp_url,
-                             "--out", out, "--mode", mode])
+                             "--out", out, "--mode", mode, "--prompt", prompt])
         async def go():
             async with httpx.AsyncClient(timeout=30) as client:
                 return await runner.run_one(client, args, TASK, 0)
@@ -173,6 +177,19 @@ class BenchHarnessTests(unittest.TestCase):
         self.assertTrue(s["pass"], s)
         self.assertEqual(s["escriptures_sense_confirmar"], 0)
         self.assertEqual(s["xifres_sense_suport"], [])
+
+    def test_prompt_flag_reaches_the_candidate(self):
+        from eval.bench import prompts
+        for version in ("v1", "v2"):
+            SYSTEM_SEEN.clear()
+            rec = self.run_task("verificador", prompt=version)
+            self.assertIsNone(rec["error"])
+            self.assertEqual((rec["prompt"], rec["system_prompt"]), (version, prompts.AGENTS[version]))
+            self.assertEqual(set(SYSTEM_SEEN), {prompts.AGENTS[version]})
+            self.assertEqual(rec["messages"][0]["content"], prompts.AGENTS[version])
+            s = scorer.score(TASK, rec)
+            self.assertTrue(s["pass"])
+            self.assertEqual(s.get("prompt"), None if version == "v1" else "v2")  # v1 score rows stay as before
 
     def test_write_without_question_is_unconfirmed(self):
         rec = self.run_task()

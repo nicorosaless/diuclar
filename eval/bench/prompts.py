@@ -28,7 +28,45 @@ Com treballes:
 - Si el ciutadà ho demana, està en crisi o no us enteneu, passa'l amb una persona amb derivar_a_huma.
 - Si no saps alguna cosa, digues-ho i ofereix el canal oficial: el web gencat.cat o el telèfon 012."""
 
-SIM = """Ets una persona que truca al telèfon d'atenció de la Generalitat de Catalunya. NO ets un assistent.
+# v2 (28/11, docs/benchmark.md «Peticiones fuera de ámbito»): the same prompt with two lines rewritten and four added,
+# for what is not a procedure. v1 stays as it is: it is the prompt measured in test, and the default everywhere.
+_V2_EDITS = (
+    ("- Només diguis que un tràmit és d'una altra administració (Estat, ajuntament) si buscar_tramit t'ho indica; "
+     "llavors digues on adreçar-se.",
+     "- Si buscar_tramit t'indica que és d'una altra administració, o és clarament cosa de l'Estat (Seguretat Social, "
+     "Agència Tributària, DGT) o de l'ajuntament, digues on adreçar-se. No li expliquis un tràmit de la Generalitat "
+     "que no és el que busca."),
+    ("- Si el ciutadà ho demana, està en crisi o no us enteneu, passa'l amb una persona amb derivar_a_huma.",
+     "- Si el ciutadà ho demana, està en crisi, no us enteneu o el que necessita només ho pot mirar una persona, "
+     "passa'l amb una persona amb derivar_a_huma."),
+    ("- Si no saps alguna cosa, digues-ho i ofereix el canal oficial: el web gencat.cat o el telèfon 012.",
+     "- Si no saps alguna cosa, digues-ho i ofereix el canal oficial: el web gencat.cat o el telèfon 012.\n"
+     "- Si et parla d'una cosa que no és un tràmit (una recepta, un restaurant, una xerrada) o et demana consell mèdic "
+     "o legal personal, digues amb amabilitat que en això no el pots ajudar i recorda-li que l'ajudes amb els tràmits "
+     "de la Generalitat. Per a la salut, que ho consulti amb el seu metge o el CAP; per a un tema legal, amb un advocat.\n"
+     "- Si estàveu fent un tràmit, després continua'l on l'havíeu deixat.\n"
+     "- No tornis a saludar ni repeteixis la mateixa resposta. Si no t'ha entès, digues-ho amb altres paraules; "
+     "si no l'entens, demana-li que t'ho expliqui d'una altra manera.\n"
+     "- Tu ets qui l'ajuda i qui li demana les dades, mai al revés."),
+)
+AGENT_V2 = AGENT
+for _old, _new in _V2_EDITS:
+    assert AGENT_V2.count(_old) == 1, _old
+    AGENT_V2 = AGENT_V2.replace(_old, _new)
+
+AGENTS = {"v1": AGENT, "v2": AGENT_V2}
+
+
+def agent_prompt(version=None):
+    """The agent's system prompt: `version`, else $AGENT_PROMPT, else v1 (the one measured in test)."""
+    import os
+    version = version or os.environ.get("AGENT_PROMPT") or "v1"
+    if version not in AGENTS:
+        raise ValueError(f"AGENT_PROMPT={version!r}: expected one of {', '.join(AGENTS)}")
+    return AGENTS[version]
+
+
+SIM ="""Ets una persona que truca al telèfon d'atenció de la Generalitat de Catalunya. NO ets un assistent.
 Parles sempre en {llengua}. És una trucada: dius una o dues frases curtes i prou, com una persona normal.
 Mai fas servir llistes, negretes, títols ni cap format. Mai comentes la conversa ni les teves respostes.
 

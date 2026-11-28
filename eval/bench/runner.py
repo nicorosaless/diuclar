@@ -229,9 +229,11 @@ async def agent_turn(client, args, session, names, orch, messages, task, citizen
 
 async def run_one(client, args, task, run_idx):
     canal = f"-voz{args.voz_lang}" if args.line else ""
+    canal += f"-{args.prompt}" if args.prompt != "v1" else ""
     sid = re.sub(r"[^A-Za-z0-9_-]", "_", f"{args.model}-{args.mode}{canal}-{task['id']}-r{run_idx}")
-    record = {"task_id": task["id"], "model": args.model, "run": run_idx, "mode": args.mode,
-              "system_prompt": prompts.AGENT, "turns": [], "error": None, "end_reason": None}
+    system = prompts.agent_prompt(args.prompt)
+    record = {"task_id": task["id"], "model": args.model, "run": run_idx, "mode": args.mode, "prompt": args.prompt,
+              "system_prompt": system, "turns": [], "error": None, "end_reason": None}
     if args.line:
         record["canal"] = f"voz-{args.voz_lang}" + ("-teclat" if args.voz_teclat else "")
     t_start = time.time()
@@ -247,7 +249,7 @@ async def run_one(client, args, task, run_idx):
                 orch = Orchestrator(args.mode, listing, openai_tools(listing))
                 citizen_texts = []
                 keypad = False  # layer C with --voz-teclat: whether the call has offered the keypad
-                messages = [{"role": "system", "content": prompts.AGENT},
+                messages = [{"role": "system", "content": system},
                             {"role": "assistant", "content": prompts.GREETING}]
                 sim = prompts.sim_start(task)
                 record["turns"].append({"role": "agent", "text": prompts.GREETING, "greeting": True})
@@ -352,6 +354,8 @@ def parse(argv=None):
                     help="candidate context; the orchestrator modes elide old tool results to fit it")
     ap.add_argument("--mode", default=env("MODE", "prompt"), choices=MODES)
     ap.add_argument("--only", nargs="*", help="task ids to run (default: the whole set)")
+    ap.add_argument("--prompt", default=env("AGENT_PROMPT") or "v1", choices=sorted(prompts.AGENTS),
+                    help="agent system prompt (eval/bench/prompts.py); v1 is the one measured in test")
     ap.add_argument("--voz-asr", default=env("VOZ_ASR"), help="layer C: Whisper (HF format) the agent hears through")
     ap.add_argument("--voz-matxa", default=env("VOZ_MATXA"), help="Matxa ONNX for the citizen's voice")
     ap.add_argument("--voz-lang", default=env("VOZ_LANG", "ca"), help="ASR language: ca, es or auto")

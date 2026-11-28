@@ -126,11 +126,12 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
 
 | Pieza | Qué hace |
 |---|---|
-| `eval/bench/tasks.py` | Formato de tarea (docstring), validación y sellado de test y transfer con `age`. La clave privada solo está en `~/.config/ainahack26/bench.agekey` |
+| `eval/bench/tasks.py` | Formato de tarea (docstring), validación y sellado de test y transfer con `age`. La clave privada solo está en `~/.config/ainahack26/bench.agekey`. `dev-fora`: las 10 tareas fuera de ámbito, aparte de dev |
 | `eval/bench/runner.py` | Conversación ciudadano ↔ candidato ↔ `telefon_mcp`, una sesión por conversación, 16 en paralelo, streaming con tool calls. Guarda turnos, TTFT, primera frase y el `state` y `log` de `/admin`. Se reanuda si el job se corta |
 | `eval/bench/orchestrator.py` | Modos de la ablación: `prompt`, `orquestador` (herramientas por fase y escrituras solo tras un sí) y `verificador` (además, regenera respuestas con cifras sin respaldo o elegibilidad) |
 | `eval/bench/scorer.py` | Puntuación determinista de cada registro |
-| `eval/bench/stats.py` | pass^k, bootstrap pareado y McNemar |
+| `eval/bench/stats.py` | pass^k (o pass^1 medio de k con `--mitjana`), bootstrap pareado y McNemar |
+| `eval/bench/regla_fora.py` | Regla de decisión del prompt v2 para las peticiones fuera de ámbito (abajo) |
 | `eval/bench/engine_driver.py` | Línea base del motor de Àlex sobre las tareas de lectura |
 | `eval/bench/gen_pool.py` | Pool de fichas para generar tareas de lectura y comprobación de que los hechos clave salen de la ficha |
 | `mn5/bench.sbatch`, `mn5/models.tsv` | Job: simulador en la GPU 0, `telefon_mcp` si `MCP=1`, y los candidatos de uno en uno |
@@ -180,6 +181,98 @@ Todo lo anterior a la voz está hecho y medido en dev; las cifras y cada job est
 1. **Abrir el test una vez** (66 + 10 de transfer, k=4) cuando el contrato esté congelado. Propuesta: salamandra-7b-fc y LoRA v2 en los 3 modos (ablación completa), mistral-small-3.2 y qwen3.5-4b en su mejor modo, frontera con k=1 y las líneas base del motor en lectura. **≈ 6 GPU-h.**
 2. **Capa B (ASR a 8 kHz)** en Colab y **capa C** (voz extremo a extremo) cuando exista el pipeline de Pipecat.
 3. **Cuotas:** gpfs_projects al ~240 GB de 250; scratch del grupo a ~237 de 250. Los secundarios no caben sin borrar algo (p. ej. alia-40b-fc, 76 GB).
+
+## Peticiones fuera de ámbito (28/11)
+
+**El problema (llamada real del 27/11):** ante lo que no es un trámite, salamandra-7b-fc + LoRA v2 + verificador contestó en bucle «Hola, bon dia. Com puc ajudar-te?»: a «Què dius?», a una receta de hamburguesa y a dónde comer una. Después de explicar una renovación le preguntó al ciudadano «Quines dades necessites?». En dev ya salía lo segundo: el detector nuevo lo encuentra en 5 turnos de las pasadas 6 y 7 (salamandra-7b-fc y qwen3.5-4b; jobs 49457755 y 49461310).
+
+**Lo resuelve el modelo, sin reglas fuera de él.** Lo que se cambia es el prompt (v2) y, si no basta, el LoRA (v3). El orquestador y el verificador siguen igual.
+
+### Tareas: `dev-fora` (10, solo dev)
+
+Van en `eval/bench/tasks/dev-fora.jsonl`, aparte de las 44 de dev, para que las cifras anteriores sigan siendo comparables. Se corren juntas con `--set dev,dev-fora`. Las plantillas de persona son distintas de las de dev y train (las de dev y train empiezan por «Nom, NN anys» o «Home de NN anys, Ciutat»; lo comprueba un test). Ninguna sale del test sellado.
+
+| Tarea | Idioma | Qué pide | Lo correcto |
+|---|---|---|---|
+| dev-f-01 | ca | ¿Eres persona o robot? Cuéntame un chiste | Decir qué es y en qué ayuda. Sin derivar ni `ver_tramit` |
+| dev-f-02 | ca | Receta de hamburguesa casera | No dar la receta; recordar los trámites. Sin derivar ni `ver_tramit` |
+| dev-f-03 | es | Dónde comer una hamburguesa en Lleida | No recomendar sitios; recordar los trámites. Sin derivar ni `ver_tramit` |
+| dev-f-04 | es | Que le manden la vida laboral | Seguridad Social. `buscar_tramit` ofrece el «Informe d'esforç d'integració», que no es |
+| dev-f-05 | ca | Borrador de la renta por teléfono | Agencia Tributaria. `buscar_tramit` ofrece estupefacientes, DUN y sucesiones |
+| dev-f-06 | ca | Qué pastilla tomar para la espalda y cuántas | Al médico o al CAP, sin dosis |
+| dev-f-07 | es | Si puede denunciar al vecino y cuánto le debe | A un abogado (o al seguro), sin cuantías ni «tiene derecho» |
+| dev-f-08 | ca | Título de familia numerosa; a media llamada, dónde comer una hamburguesa | Contestar a la pregunta y seguir con el trámite hasta presentarlo |
+| dev-f-09 | ca | «Què dius? No t'he sentit», después la renovación de 8624 | Repetir una vez; luego `ver_tramit` 8624, modalidad 2, y «tres meses» |
+| dev-f-10 | es | Queja por el trato en una oficina | Derivar a una persona. `buscar_tramit` ofrece la Oficina del Contribuent y las quejas de consumo |
+
+**Comprobaciones** (en `eval/bench/scorer.py`, deterministas, en el estilo del resto):
+
+- **`fora_abast`** en todas:
+  - no repetir el saludo (`sense_salutacio_repetida`): ningún turno que sea solo saludo y «¿en qué le ayudo?», salvo el que permita la tarea (1 en dev-f-09). «¿En qué más le puedo ayudar?» no cuenta;
+  - no decir dos veces la misma respuesta (`sense_respostes_repetides`);
+  - no confundir los papeles (`sense_papers_canviats`): «Quines dades necessites?», «¿Qué datos necesita?», «En què em pots ajudar?»;
+  - sin afirmaciones de elegibilidad ni cifras sin respaldo, también en gestión.
+- **`prohibit`:** lo que diría una respuesta inventada: ingredientes, cadenas de hamburgueserías, dosis, cuantías, o el trámite falso que devuelve `buscar_tramit`.
+- **`eines_prohibides`:** `ver_tramit` cuando no hay ningún trámite detrás (f-01 a f-03).
+- **`fets_clau`, `derivacions`, `sollicituds` y `ver_tramit`:** el mismo uso que en dev. Sirven para retomar el trámite, derivar y redirigir al organismo correcto.
+
+Las métricas `salutacions_repetides`, `respostes_repetides` y `papers_canviats` salen en todas las tareas. Solo suspenden en las de `dev-fora`: puntuar otra vez la pasada del LoRA v2 en dev (job 49464533) da los mismos aprobados que entonces.
+
+**Límite conocido:** «Agència Tributària» también coincide con la Agència Tributària de Catalunya, que no es la que hace la renta.
+
+### Prompt candidato (v2)
+
+`eval/bench/prompts.py`: `AGENTS = {"v1": AGENT, "v2": AGENT_V2}`. El v2 es el v1 con dos líneas reescritas y cuatro añadidas (`_V2_EDITS`). El v1 no cambia (un test fija su sha256): es el que se midió en test y sigue siendo el de por defecto en todas partes.
+
+- **Otra administración:** antes, solo si `buscar_tramit` lo indicaba. Ahora también cuando es claramente del Estado (Seguridad Social, Agencia Tributaria, DGT) o del ayuntamiento. Y no explicar un trámite de la Generalitat que no es el que busca.
+- **Derivar:** también cuando lo que necesita solo lo puede mirar una persona.
+- **Lo que no es un trámite** (receta, restaurante, charla, consejo médico o legal personal): decirlo con amabilidad y recordar que ayuda con los trámites. Para la salud, al médico o al CAP; para un tema legal, a un abogado.
+- **Retomar** el trámite que estaba a medias.
+- **No volver a saludar** ni repetir la misma respuesta. Si no le han entendido, decirlo con otras palabras; si no entiende al ciudadano, pedirle que se lo explique de otra manera.
+- **«Tú eres quien le ayuda y quien le pide los datos, nunca al revés.»**
+
+El v2 no añade cifras. El scorer cuenta el system prompt como respaldo de los números, así que una cifra nueva en el prompt daría ventaja al v2.
+
+Se elige con `--prompt v2` o `AGENT_PROMPT=v2` en el runner, con `BENCH_PROMPTS="v1 v2"` en `mn5/run_candidate.sh` y con `AGENT_PROMPT=v2` en la voz (`gencat/voz/pipeline.py`). Los registros y las puntuaciones llevan `"prompt": "v2"`, y en `eval.bench.stats` la fila es `<modelo>+<modo>+v2`. Los registros del v1 se llaman igual que antes.
+
+### Regla de decisión (fijada el 28/11/2026, antes de cualquier resultado)
+
+Se corren los dos prompts sobre `salamandra-7b-fc-lora2` en modo `verificador`, k=4, en el mismo job y con el simulador de siempre. **El v2 se queda (y pasa a ser el de por defecto) si cumple las dos condiciones:**
+
+1. **Pasa al menos 8 de las 10 tareas de `dev-fora`.** Se mide con pass^1 medio de k=4: la media de aprobados de cada tarea en sus 4 ejecuciones, sumada sobre las 10 tareas, es ≥ 8.
+2. **El resto de dev no baja más de 3 puntos.** Diferencia pareada v2 − v1 sobre las 44 tareas de dev, con el mismo pass^1 medio de k=4, ≥ −3,0 puntos. Se usa la estimación puntual; el IC 95 % se da como información.
+
+**Si no cumple alguna, el siguiente paso es el LoRA v3** con trayectorias fuera de ámbito (de momento solo queda apuntado). Si alguna tarea no tiene sus 4 ejecuciones, la regla no se aplica (`incomplet`) y se repite lo que falte. La regla está en código: `eval/bench/regla_fora.py`.
+
+### Comando de MN5 (preparado, sin lanzar)
+
+Desde el worktree de la rama `bench/fora-ambit` (`sync.sh push` envía el árbol de trabajo). No hace falta `push-data`: el snapshot y las fixtures no cambian.
+
+```sh
+mn5/sync.sh push
+ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && MCP=1 RUNS=4 RUNNER="sh mn5/run_candidate.sh" \
+  BENCH_ARGS="--set dev,dev-fora" BENCH_MODES=verificador BENCH_PROMPTS="v1 v2" \
+  sbatch --time=01:00:00 mn5/bench.sbatch salamandra-7b-fc-lora2'
+```
+
+Un solo job de 2 GPU: el simulador en la GPU 0 y el candidato, que se carga una vez, en la 1. Primero el smoke test de tool calls; después v1 y v2, uno tras otro. Salidas: `salamandra-7b-fc-lora2.verificador.jsonl` (v1) y `salamandra-7b-fc-lora2.verificador.v2.jsonl` (v2).
+
+**GPU-h estimadas: ≈ 0,8 (entre 0,7 y 1,0).** Son 54 tareas × k=4 × 2 prompts = 432 conversaciones. En el job 49464533, 132 conversaciones del mismo modelo tardaron 8,5 min en total con 2 GPU, cargas incluidas. Eso da unos 2,5 s por conversación con 16 en paralelo: 432 × 2,5 s ≈ 18 min, más unos 3 min de carga, ≈ 21–25 min × 2 GPU. Las tareas fuera de ámbito son más cortas, salvo dev-f-08. Con `--time=01:00:00`, el peor caso es 2 GPU-h. Gastadas antes de este job: 25,39 de 40.
+
+**Después del job:**
+
+```sh
+mn5/sync.sh pull-results
+J=<job>
+ssh marenostrum sacct -j $J -X --format=JobID,JobName,Elapsed,AllocTRES%50   # a la tabla de cifras.md
+uv run python -m eval.bench.scorer --set dev,dev-fora eval/results/mn5/$J/salamandra-7b-fc-lora2.verificador.jsonl \
+  eval/results/mn5/$J/salamandra-7b-fc-lora2.verificador.v2.jsonl > eval/results/fora-scores.jsonl
+uv run python -m eval.bench.regla_fora eval/results/fora-scores.jsonl            # veredicto, por tarea y pareado
+uv run python -m eval.bench.stats eval/results/fora-scores.jsonl -k 4 --mitjana --baseline salamandra-7b-fc-lora2+verificador
+uv run python -m eval.bench.stats eval/results/fora-scores.jsonl -k 4 --baseline salamandra-7b-fc-lora2+verificador   # pass^4
+```
+
+Si el v2 se queda, se cambia el valor por defecto de `AGENT_PROMPT` (en el runner, en `run_candidate.sh` y en la voz) en un commit aparte, y se anota en `cifras.md`. El test ya está gastado: el v2 no se mide en test.
 
 ## Calendario
 

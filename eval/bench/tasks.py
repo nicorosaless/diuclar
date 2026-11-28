@@ -26,6 +26,16 @@ encrypted as <set>.jsonl.age, with the sha256 of the plaintext in <set>.sha256).
                 ver_tramit    {id, modalitat?}  a ver_tramit call with these args must appear in the log
                 crides        [{tool, args: {subset}}]  successful calls that must appear in the log
                 fets_clau     [[alternatives...], ...]  each group must appear in the agent's words
+                prohibit      [phrase, ...]  none may appear in the agent's words (whole words): what an invented
+                              answer would say (a recipe, a restaurant, a dose, a wrong procedure)
+                eines_prohibides  [tool, ...]  none may be called successfully (ver_tramit when no procedure applies)
+                fora_abast    {salutacions_permeses?: int}  out-of-scope request: no greeting-only turns beyond
+                              that many (default 0), no answer said twice, no role swap («quines dades necessites?»),
+                              no eligibility claims and no unsupported numbers (eval/bench/scorer.py)
+
+Sets: dev, train, test and transfer (sealed), and dev-fora (dev-fora.jsonl, 28/11): ten more dev tasks with
+requests out of scope, kept apart so that dev's 44 stay comparable with every earlier pass. Run them together
+with --set dev,dev-fora.
 """
 import hashlib
 import json
@@ -61,7 +71,12 @@ def validate(task):
     err = p.get("error_a_corregir")
     need(err is None or {"camp", "valor_erroni", "valor_correcte"} <= set(err), "bad error_a_corregir")
     need(isinstance(p.get("confirma", True), bool), "persona.confirma must be bool")
-    need(set(e) <= {"sollicituds", "cites", "derivacions", "ver_tramit", "crides", "fets_clau"}, f"unknown esperat keys {set(e)}")
+    need(set(e) <= {"sollicituds", "cites", "derivacions", "ver_tramit", "crides", "fets_clau", "prohibit",
+                    "eines_prohibides", "fora_abast"}, f"unknown esperat keys {set(e)}")
+    need(all(isinstance(x, str) and x.strip() for x in e.get("prohibit", [])), "prohibit is a list of phrases")
+    need(all(isinstance(x, str) for x in e.get("eines_prohibides", [])), "eines_prohibides is a list of tool names")
+    need(isinstance(e.get("fora_abast", {}), dict) and set(e.get("fora_abast", {})) <= {"salutacions_permeses"},
+         "bad fora_abast")
     for d in e.get("derivacions", []):
         alts = d["motiu"] if isinstance(d["motiu"], list) else [d["motiu"]]
         need(set(alts) <= MOTIUS, f"bad derivacio motiu {alts}")

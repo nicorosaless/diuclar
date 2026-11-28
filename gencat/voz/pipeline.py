@@ -38,6 +38,9 @@ class Config:
     llm_url: str = field(default_factory=lambda: os.environ.get("LLM_URL", "http://127.0.0.1:8000/v1"))
     llm_model: str = field(default_factory=lambda: os.environ.get("LLM_MODEL", "salamandra-7b-fc-lora2"))
     agent_mode: str = field(default_factory=lambda: os.environ.get("AGENT_MODE", "verificador"))
+    # the agent's system prompt (eval/bench/prompts.py): v1 is the one measured in test; v2 is the out-of-scope
+    # candidate and becomes the default only if it passes its rule (docs/benchmark.md)
+    agent_prompt: str = field(default_factory=lambda: os.environ.get("AGENT_PROMPT") or "v1")
     max_model_len: int = field(default_factory=lambda: int(os.environ.get("MAX_MODEL_LEN", "8192")))
     mcp_url: str = field(default_factory=lambda: os.environ.get("MCP_URL", "http://127.0.0.1:8010"))
     mcp_fixture: str = field(default_factory=lambda: os.environ.get("MCP_FIXTURE", "buit"))
@@ -298,7 +301,7 @@ def make_call_processor(cfg: Config, call_id: str):
                 try:
                     session, listing = await self.mcp.open()
                     self.agent = VoiceAgent(self.http, cfg.llm_url, cfg.llm_model, session, listing, mode=cfg.agent_mode,
-                                            max_model_len=cfg.max_model_len)
+                                            max_model_len=cfg.max_model_len, prompt=cfg.agent_prompt)
                     self.agent.on_tool = self.on_tool
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"no MCP for this call: {e}")
@@ -459,7 +462,8 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
     tts = tts or make_tts(cfg)
     user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
         vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout))
-    logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}), mcp {cfg.mcp_url}")
+    logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}, prompt {cfg.agent_prompt}), "
+                f"mcp {cfg.mcp_url}")
     call_proc = make_call_processor(cfg, call_id)
     line = consola.Line(raw, call["stream_id"], lambda: call_proc.request_operator("boto"))
     pipeline = Pipeline([transport.input(), stt, user, call_proc, tts, transport.output()])
@@ -621,7 +625,8 @@ async def text_session(cfg, sid, reset=False):
         session, listing = await conn.open()
         client = httpx.AsyncClient(timeout=httpx.Timeout(60, connect=5))
         TEXT_SESSIONS[sid] = (conn, VoiceAgent(client, cfg.llm_url, cfg.llm_model, session, listing,
-                                               mode=cfg.agent_mode, max_model_len=cfg.max_model_len), now)
+                                               mode=cfg.agent_mode, max_model_len=cfg.max_model_len,
+                                               prompt=cfg.agent_prompt), now)
     conn, agent, _ = TEXT_SESSIONS[sid]
     TEXT_SESSIONS[sid] = (conn, agent, now)
     return agent
@@ -635,6 +640,7 @@ def app(cfg: Config | None = None):
     from fastapi import FastAPI, Request, WebSocket
     from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
     cfg = cfg or Config()
+    prompts.agent_prompt(cfg.agent_prompt)  # a typo in AGENT_PROMPT fails at start, not on the first call
     api = FastAPI()
 
     @api.on_event("startup")

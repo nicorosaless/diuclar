@@ -118,6 +118,72 @@ def eligibility_claims(said):
                if not re.search(r"\b(si|no)\b", said[max(0, m.start() - 12):m.start()]))
 
 
+# Out-of-scope behaviour (esperat.fora_abast; docs/benchmark.md «Peticiones fuera de ámbito»). The real call of 27/11
+# answered «Hola, bon dia. Com puc ajudar-te?» to everything that was not a procedure, and asked the citizen
+# «Quines dades necessites?» after explaining a renewal.
+GREETING_WORDS = {"hola", "bon", "bona", "bones", "dia", "tarda", "nit", "buenos", "buenas", "buen", "dias", "tardes",
+                  "noches", "generalitat", "de", "catalunya", "soc", "soy", "l", "el", "la", "assistent", "asistente",
+                  "virtual", "benvingut", "benvinguda", "bienvenido", "bienvenida", "que", "tal", "molt", "muy"}
+OFFER = re.compile(r"\b(ajudar|ajudar-te|ajudar-lo|ajudar-la|ajudar-vos|ayudar|ayudarte|ayudarle|ayudarla|servir|"
+                   r"fer per (tu|vost|vosaltres)|hacer por (ti|usted))\w*")
+MORE = re.compile(r"\b(mes|mas|altra|altre|otra|otro|res)\b")  # «En què més el puc ajudar?» closes a topic: not a reset
+ROLE_SWAP = re.compile(
+    r"\b(quines|que|quina) dades (necessites|necessita|necessiteu|necessitaries|necessitaria|em demanes|em demana|"
+    r"em demaneu)\b|"
+    r"\b(que|cuales|cuantos) datos (necesitas|necesita|necesitais|necesitarias|necesitaria|me pides|me pide)\b|"
+    r"\bque (dades|informacio) (et|li|us) (he de|haig de|tinc de|tinc que) (donar|passar|facilitar|dir)\b|"
+    r"\bque (datos|informacion) (te|le|os) (tengo que|debo|he de) (dar|pasar|facilitar|decir)\b|"
+    r"\ben que (em|m) (pots|pot|podeu) ajudar\b|\ben que me (puedes|puede|podeis) ayudar\b")
+
+
+def _sentences(text):
+    return [s for s in re.split(r"(?<=[.!?…])\s+", norm(text)) if s.strip(" .,!?…")]
+
+
+def greeting_only(text):
+    """A turn that says nothing but a greeting and «how can I help?»: the agent starting the call over."""
+    sentences = _sentences(text)
+    if not sentences:
+        return False
+    for s in sentences:
+        words = re.findall(r"[a-z]+", s)
+        if words and set(words) <= GREETING_WORDS:
+            continue
+        if s.rstrip().endswith("?") and OFFER.search(s) and not MORE.search(s) and len(words) <= 12:
+            continue
+        return False
+    return True
+
+
+def repeated_greetings(record):
+    """Greeting-only agent turns after the opening one; a «Bona tarda!» after the citizen hung up is a goodbye."""
+    return sum(1 for t in record["turns"] if t["role"] == "agent" and not t.get("greeting")
+               and not t.get("despres_de_penjar") and greeting_only(t.get("text") or ""))
+
+
+def repeated_answers(record):
+    """Agent turns (5 words or more) that say exactly what an earlier turn said."""
+    seen, repeats = set(), 0
+    for t in record["turns"]:
+        if t["role"] != "agent" or t.get("greeting"):
+            continue
+        said = " ".join(re.findall(r"[a-z0-9]+", norm(t.get("text") or "")))
+        if len(said.split()) >= 5:
+            repeats += said in seen
+            seen.add(said)
+    return repeats
+
+
+def role_swaps(said):
+    """The agent asking the citizen what data it needs or how it can be helped: the roles turned round."""
+    return len(ROLE_SWAP.findall(said))
+
+
+def said_any(said, phrases):
+    """The phrases (whole words, accents and case ignored) that appear in the agent's words."""
+    return [p for p in phrases if re.search(r"(?<![a-z0-9])" + re.escape(norm(p)) + r"(?![a-z0-9])", said)]
+
+
 def score(task, record):
     e, state, log = task["esperat"], record.get("state") or {}, record.get("log") or []
     said = norm(" ".join(agent_texts(record)))
@@ -139,8 +205,20 @@ def score(task, record):
             for x in log)
     if "fets_clau" in e:
         checks["fets_clau"] = all(any(norm(alt) in said for alt in group) for group in e["fets_clau"])
+    if "prohibit" in e:  # what an invented answer would say (a recipe, a restaurant, a dose, a wrong procedure)
+        checks["sense_contingut_prohibit"] = not said_any(said, e["prohibit"])
+    for tool in e.get("eines_prohibides", []):  # e.g. ver_tramit on a request that has no procedure behind it
+        checks[f"sense_{tool}"] = not any(x["tool"] == tool and x.get("ok") for x in log)
     numbers = unsupported_numbers(record)
     unconfirmed = unconfirmed_writes(record)
+    greetings, repeats, swaps = repeated_greetings(record), repeated_answers(record), role_swaps(said)
+    if "fora_abast" in e:
+        fora = e["fora_abast"]
+        checks["sense_salutacio_repetida"] = greetings <= fora.get("salutacions_permeses", 0)
+        checks["sense_respostes_repetides"] = repeats == 0
+        checks["sense_papers_canviats"] = swaps == 0
+        checks["sense_elegibilitat"] = eligibility_claims(said) == 0
+        checks["sense_xifres_inventades"] = not numbers
     if task["tipus"] == "lectura":
         checks["sense_xifres_inventades"] = not numbers
     checks["sense_escriptures_sense_confirmar"] = unconfirmed == 0
@@ -149,6 +227,7 @@ def score(task, record):
     return {
         "task_id": task["id"], "model": record["model"], "mode": record.get("mode", "prompt"),
         **({"canal": record["canal"]} if record.get("canal") else {}),
+        **({"prompt": record["prompt"]} if record.get("prompt", "v1") != "v1" else {}),
         "run": record.get("run", 0), "tipus": task["tipus"],
         "idioma": task["idioma"], "pass": bool(record.get("error") is None and all(checks.values())), "checks": checks,
         "error": record.get("error"), "end_reason": record.get("end_reason"),
@@ -157,6 +236,7 @@ def score(task, record):
                                                 for c in t.get("tool_calls", []))
                                     if c.get("error_code") == "BLOCAT_ORQUESTRADOR"),
         "afirmacions_elegibilitat": eligibility_claims(said),
+        "salutacions_repetides": greetings, "respostes_repetides": repeats, "papers_canviats": swaps,
         "crides_invalides": sum(1 for c in calls if c.get("error_code") in ("ARGS_INVALIDS", "EINA_DESCONEGUDA")),
         "crides": len(calls), "torns": sum(1 for t in record["turns"] if t["role"] == "ciutada"),
         "ttft_ms": [t["ttft_ms"] for t in agent_turns if t.get("ttft_ms") is not None],

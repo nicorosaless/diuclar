@@ -87,12 +87,14 @@ class VoiceAgent:
     """One phone call. `session` is an MCP ClientSession (or anything with list_tools / call_tool)."""
 
     def __init__(self, client: httpx.AsyncClient, url, model, session, listing, mode="verificador",
-                 max_model_len=8192, max_tokens=512):
+                 max_model_len=8192, max_tokens=512, prompt=None):
         self.client, self.url, self.model, self.session = client, url, model, session
         self.max_model_len, self.max_tokens = max_model_len, max_tokens
         self.names = {t.name for t in listing.tools}
         self.orch = Orchestrator(mode, listing, openai_tools(listing))
-        self.messages = [{"role": "system", "content": prompts.AGENT}, {"role": "assistant", "content": prompts.GREETING}]
+        # AGENT_PROMPT=v2 tries the candidate prompt (docs/benchmark.md); v1 stays the default until it passes its rule
+        self.messages = [{"role": "system", "content": prompts.agent_prompt(prompt)},
+                         {"role": "assistant", "content": prompts.GREETING}]
         self.citizen_texts = []
         self.log = []  # one record per turn, same fields as the benchmark's turns where they apply
         self.derivat = False

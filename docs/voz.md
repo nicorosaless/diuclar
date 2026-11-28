@@ -114,6 +114,7 @@ uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos
 |---|---|---|
 | `LLM_URL`, `LLM_MODEL` | `http://127.0.0.1:8000/v1`, `salamandra-7b-fc-lora2` | vLLM con `--enable-auto-tool-choice --tool-call-parser hermes` |
 | `AGENT_MODE`, `MAX_MODEL_LEN` | `verificador`, `8192` | Igual que en el benchmark |
+| `AGENT_PROMPT` | `v1` | System prompt del agente (`eval/bench/prompts.py`). `v2` es el candidato para las peticiones fuera de ámbito; pasa a ser el de por defecto solo si cumple su regla ([benchmark.md](benchmark.md#peticiones-fuera-de-ámbito-2811)) |
 | `MCP_URL`, `MCP_FIXTURE` | `http://127.0.0.1:8010`, `buit` | Una sesión de `telefon_mcp` por llamada (`call-<CallSid>`) |
 | `STT_MODEL` | `BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h` | El ganador de la capa B |
 | `STT_DEVICE`, `STT_COMPUTE`, `STT_LANGUAGE` | `auto`, `default`, `ca` | |
