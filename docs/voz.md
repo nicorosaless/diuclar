@@ -27,6 +27,7 @@ fijas (saludo, aviso, traspaso, teclado, silencios, crisis…) se sintetizan una
 | `politica.py` | Silencios (8 s, 60 s y 180 s, tras los que cuelga) e idioma: cambia tras dos turnos seguidos en el otro idioma, con detección por palabras funcionales. |
 | `itn.py` | Lo que escribe Whisper, de vuelta a cifras («cinc set tres…» → 573…, «mil nou-cents noranta» → 1990, deletreo con guiones, letra del DNI). Va entre el ASR y el agente. |
 | `teclat.py` | Teclado (DTMF) para el DNI/NIE, el código postal y el IBAN. La primera vez que el agente los pide o los enumera, la llamada invita a teclearlos y acabar con `#`; el teclado sigue abierto el resto de la llamada. La letra del DNI se calcula (mod 23). Un NIE empieza con `*` y 0/1/2 para X/Y/Z. |
+| `interrupcions.py` | El *barge-in*: con Digui hablando, solo un transcrito de `INTERRUPT_MIN_WORDS` palabras (2) corta; el VAD solo (una tos, «mm», ruido de la línea) no. Transcribe la voz que pisa a Digui mientras dura (`early_words`) y sigue lo que la línea ha sonado de verdad (`Heard`) para que el historial guarde solo lo oído. |
 | `consola.py` | Lo que la consola ve y oye de la llamada activa: eventos enmascarados (DNI/NIE como `****5678Z`, IBAN), avisos, trámite en curso, el audio de los dos lados y la toma por el operador. |
 | `web/linia.js` | El teléfono en el navegador, compartido por `/prova`, `/telefon` y `/consola`: micro → AudioWorklet → 8 kHz → μ-law → `/ws`, reproducción, `clear`, DTMF y tonos. |
 | `web/telefon.html` | `/telefon`: la PWA de la demo, una copia de la app Teléfono de iOS 26/27 que llama a Digui. |
@@ -37,7 +38,7 @@ fijas (saludo, aviso, traspaso, teclado, silencios, crisis…) se sintetizan una
 
 **Lo que cambia respecto al benchmark (para la capa C):**
 - Si la primera frase de un turno no pasa el verificador, el modelo la regenera una vez, como en el benchmark. Si ya se ha dicho algo en ese turno, la frase que falla se quita y no se dice (lo mismo que hace `scrub` al final de un turno del benchmark).
-- Si el ciudadano interrumpe, se calla el resto de la respuesta, pero las herramientas ya llamadas terminan. El historial guarda la respuesta entera.
+- Si el ciudadano interrumpe, se calla el resto de la respuesta, pero las herramientas ya llamadas terminan. El historial guarda solo lo que oyó (ver «Interrupciones»).
 - Antes de la primera herramienta de un turno se dice «Un moment, ho consulto».
 
 ## Probarlo
@@ -108,6 +109,17 @@ uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos
 
 `e2e_pantalles` arranca lo mismo que `e2e_local` (MCP real, LLM con guion, Whisper en CPU) y lleva las dos pantallas con Playwright: un iPhone 16e emulado (390×844, ×3) con un wav de Matxa en catalán como micro falso, y la consola a 1920×1080. Llama al 012, habla, teclea un NIE imposible y un DNI, el operador toma la llamada y cuelga; después, una línea caída. Deja las capturas en `out/pantalles/captures` y cada pantalla del teléfono al lado de su referencia de iOS en `out/pantalles/comparacio`.
 
+## Interrupciones (*barge-in*, 28/11)
+
+Con Digui hablando, el ciudadano lo corta cuando el ASR ha transcrito **al menos 2 palabras** suyas (`INTERRUPT_MIN_WORDS`). El VAD solo no corta: una tos, un «mm» o el ruido de la línea no son un turno, y su transcrito de una palabra se descarta. Con Digui callado, el VAD abre el turno al momento, como antes.
+
+- **Quién decide:** las estrategias de inicio de turno del agregador de usuario (`interrupcions.turn_strategies`): un VAD que solo cuenta con Digui callado y el `MinWordsUserTurnStartStrategy` de Pipecat, que con Digui hablando pide `min_words` palabras (también de transcritos parciales).
+- **Las palabras a tiempo:** el Whisper de aquí es segmentado (un transcrito al final de la voz, tarde para cortar). Mientras la voz del ciudadano pisa a Digui, `early_words` transcribe lo dicho hasta el momento cada `INTERRUPT_PARTIAL_S` (0,3 s; la primera vez a los 0,5 s del inicio del VAD) y lo manda como transcrito parcial. Con Digui callado no hace nada extra. El corte llega unos 0,3 s + una transcripción después de la segunda palabra: en GPU, ~0,4–0,7 s.
+- **El corte:** la interrupción para el TTS, vacía el audio en cola y manda `{"event":"clear","streamSid":…}` por `/ws` (el serializador de Twilio). `linia.js` (`/telefon`, `/prova`) para al momento todo el audio programado (`Player.clear`).
+- **El historial:** un procesador detrás de la salida (`heard_processor`) ve qué frases ha empezado a sonar la línea. Al cortar, el agente guarda solo esas (la que sonaba entera, las que seguían en cola no) y no hace más llamadas al modelo en ese turno; una respuesta de la que no se oyó nada no queda en el historial. Las herramientas ya llamadas terminan. Tampoco se ofrece el teclado tras un corte.
+- **Registro y consola:** evento `{"interrupcio": {"dites", "no_dites", "tallada", "parlava"}}` en el JSON de la llamada; en `/consola`, la línea «El ciutadà interromp: Digui calla» y el aviso «El ciutadà interromp».
+- `INTERRUPT_MIN_WORDS=1` (o 0) vuelve al comportamiento de Pipecat: cualquier voz corta, sin transcripciones parciales.
+
 ## Configuración (variables de entorno)
 
 | Variable | Por defecto | |
@@ -128,6 +140,7 @@ uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos
 | `TTS_REMOTE_TIMEOUT` | `4` s | Espera máxima por una frase del servidor remoto, por debajo de `TTS_TIMEOUT` para que a Matxa le dé tiempo. Con varias llamadas a la vez, las frases esperan en cola: subirlo si hay respaldos de más |
 | `OMNIVOICE_STEPS`, `OMNIVOICE_VOICE`, `OMNIVOICE_MODEL` | `32`, `M`, `k2-fsa/OmniVoice` | Solo con OmniVoice local; en MN5 los fija `prova.sbatch` (`OMNI_STEPS`, `OMNI_VOICE`) |
 | `TTS_SPEAKER`, `TTS_CUDA` | `elia`, `0` | Matxa |
+| `INTERRUPT_MIN_WORDS`, `INTERRUPT_PARTIAL_S` | `2`, `0.3` s | Palabras del ciudadano sobre Digui para cortarlo (≤ 1: cualquier voz corta) y cada cuánto se transcribe su voz mientras tanto |
 | `CALL_LOG_DIR` | `out/trucades` | Un JSON por llamada: eventos, turnos y mensajes |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | — | Solo para que Pipecat cuelgue la llamada en Twilio |
 | `PUBLIC_HOST` | — | El host `wss://` que devuelve `/twiml` |
@@ -147,5 +160,5 @@ Detalle en [cifras.md](cifras.md#capa-c-texto-frente-a-voz-job-49473718). Por vo
 - **DTMF para el DNI/NIE y el código postal.** Es lo que más ganaría en la gestión según la capa C. Hace falta el `DTMFAggregator` de Pipecat en el pipeline, la instrucción en el prompt y que el harness simule el teclado.
 - **Apellidos:** pedir que se deletreen (16 de 45 llegan bien).
 - **Castellano:** el 3370h lo pasa a medio catalán también con `auto`. Probar un Whisper general para los turnos en castellano.
-- **Turnos (plan.md).** Falta el `stop_secs` por fase (más largo mientras se dicta un DNI) y el barge-in de 2 o 3 palabras.
+- **Turnos (plan.md).** Falta el `stop_secs` por fase (más largo mientras se dicta un DNI). El barge-in de 2 palabras está hecho; falta medirlo con el modelo de verdad en GPU (latencia del corte, alucinaciones de Whisper sobre ruido).
 - **Traspaso a humano.** Hoy se registra en `telefon_mcp` y se cuelga. Con Twilio habría que redirigir la llamada.
