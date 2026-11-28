@@ -75,7 +75,8 @@ class Env:
     """The three servers and the knobs of a run."""
 
     def __init__(self, llm_url, model, asr_url=None, tts_url=None, clips=None, time_scale=1.0, language="ca",
-                 timeout=60.0):
+                 timeout=60.0, early_filler=True):
+        self.early_filler = early_filler  # the filler at the first token of a tool call (VoiceAgent since 28/11)
         self.llm_url, self.model, self.asr_url, self.tts_url = llm_url.rstrip("/"), model, asr_url, tts_url
         self.clips = clips or Clips()
         self.time_scale, self.language = time_scale, language
@@ -107,8 +108,9 @@ class Env:
         return 1000 * ((first or now()) - t0), n / 2 / rate
 
 
-async def llm_round(env, body, on_sentence):
-    """One streamed chat completion. on_sentence(text) → "stop" aborts the stream (the verificador's regeneration).
+async def llm_round(env, body, on_sentence, on_tool_start=None):
+    """One streamed chat completion. on_sentence(text) → "stop" aborts the stream (the verificador's regeneration);
+    on_tool_start() at the first token of a tool call, after any pending text was given as a sentence.
 
     Same sentence split as gencat.voz.agent.stream_sentences, with timestamps."""
     body = {**body, "stream": True, "stream_options": {"include_usage": True}}
@@ -135,8 +137,17 @@ async def llm_round(env, body, on_sentence):
             if (piece or delta.get("tool_calls")) and t_first is None:
                 t_first = now()
                 out["ttft_ms"] = 1000 * (t_first - t0)
-            if delta.get("tool_calls"):
+            if delta.get("tool_calls") and not out["tool_call"]:
                 out["tool_call"] = True
+                out["tool_start_ms"] = 1000 * (now() - t0)
+                if pending.strip():
+                    out["sentences"] += 1
+                    if out["first_sentence_ms"] is None:
+                        out["first_sentence_ms"] = out["tool_start_ms"]
+                    await on_sentence(pending.strip())
+                    pending = ""
+                if on_tool_start:
+                    await on_tool_start()
             if piece:
                 pending += piece
                 while m := SENTENCE_END.search(pending):
@@ -230,8 +241,13 @@ class Call:
             self.say(s, rec)
             return None
 
+        async def on_tool_start():
+            if self.env.early_filler and not rec["text"] and not rec["filler_said"]:
+                rec["filler_said"] = True
+                self.say(FILLER["ca"], rec, filler=True)
+
         self.requests.append(body)
-        out = await llm_round(self.env, body, on_sentence)
+        out = await llm_round(self.env, body, on_sentence, on_tool_start)
         rec["llm"].append(out)
         return result
 
@@ -261,7 +277,7 @@ class Call:
         self.orch.on_citizen(heard)
         self.citizen_texts.append(heard)
         self.history.append({"role": "user", "content": heard})
-        regenerate_ok, filler_said = True, False
+        regenerate_ok = True
         try:
             for r in t["rounds"]:
                 out = await self._round_with_retries(rec, regenerate_ok)
@@ -274,8 +290,8 @@ class Call:
                 msg = {k2: v for k2, v in r["assistant"].items()}
                 self.history.append(msg)
                 if msg.get("tool_calls"):
-                    if not rec["text"] and not filler_said:
-                        filler_said = True
+                    if not rec["text"] and not rec["filler_said"]:  # the late filler (VoiceAgent before 28/11)
+                        rec["filler_said"] = True
                         self.say(FILLER["ca"], rec, filler=True)
                     for tool in r["tools"]:
                         await asyncio.sleep(tool["ms"] / 1000)
@@ -367,7 +383,7 @@ class Deadline:
 def new_record(call, k, t_end, t_origin):
     return {"call": call.prof["id"], "slot": call.slot, "turn": k, "t_end": t_end, "t": t_end - t_origin,
             "asr_ms": None, "llm": [], "tts": [], "text": [], "errors": [], "dropped": 0, "regenerated": False,
-            "context_retries": 0, "first_audio": None, "first_answer": None, "done": False}
+            "context_retries": 0, "first_audio": None, "first_answer": None, "done": False, "filler_said": False}
 
 
 # ------------------------------------------------------------------------------------------------ GPU and vLLM sampling
@@ -600,7 +616,8 @@ def load_profiles(path):
 async def main_async(args):
     profiles = load_profiles(args.profiles)
     clips = Clips(args.clips) if args.clips else Clips()
-    env = Env(args.llm_url, args.model, args.asr_url, args.tts_url, clips, time_scale=args.time_scale)
+    env = Env(args.llm_url, args.model, args.asr_url, args.tts_url, clips, time_scale=args.time_scale,
+              early_filler=not args.late_filler)
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     steps_f = out / f"{args.label}.steps.jsonl"
@@ -608,6 +625,7 @@ async def main_async(args):
     raw = []
     meta = {"label": args.label, "model": args.model, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "profiles": len(profiles), "ramp_s": args.ramp, "window_s": args.window, "slo_p95_ms": args.slo_ms, "tts": bool(args.tts_url),
+            "early_filler": not args.late_filler,
             "note": args.note}
     try:
         if args.soak:
@@ -656,6 +674,8 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="eval/results/carga")
     ap.add_argument("--note", default="")
+    ap.add_argument("--late-filler", action="store_true",
+                    help="say the filler after the whole tool call, as VoiceAgent did before 28/11 (round 2)")
     ap.add_argument("--slo-ms", type=float, default=stats.SLO_P95_MS,
                     help="p95 bound; without a TTS, 1200 (1.5 s minus the TTS budget, docs/carga.md)")
     asyncio.run(main_async(ap.parse_args(argv)))

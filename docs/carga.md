@@ -107,3 +107,63 @@ Vantage y gcloud-compute.com copian las listas de precios de AWS y Google, porqu
 - **Coste por llamada:** unos **6,2 € por llamada atendida**, con todo dentro: personal, plataforma y gestión, y sin saber si incluye el IVA. No hay una cifra pública por minuto.
 
 <!-- RESULTADOS -->
+
+## H100 en MN5 (preparado, sin lanzar)
+
+`mn5/carga.sbatch` sigue el estilo de `prova.sbatch`: `acc_debug`, 1 GPU, como mucho 1 h. Usa el mismo `servir.py` que Colab. Matxa va en CPU (20 núcleos del nodo), y la ventana es de 90 s para que quepan las tres configuraciones.
+
+Preparación, una vez, desde la caja. No gasta GPU-h; ocupa ~1 GB en `$WORK` y ~3 GB en `gpfs_projects`:
+
+```sh
+mn5/sync.sh push
+sh mn5/pylib_fw.sh        # faster-whisper y las librerías CUDA 12 en $WORK/pylib-fw
+MN5_DEST=/gpfs/projects/$MN5_ACCOUNT/$USER/models mn5/upload_models.sh BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h
+rsync -a eval/results/carga/inputs/profiles.jsonl.gz eval/results/carga/inputs/clips.npz \
+  marenostrum-transfer:/gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/carga-inputs/
+```
+
+Los dos jobs (~1 GPU-h el primero y ~0,3 el segundo):
+
+```sh
+ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && sbatch mn5/carga.sbatch'
+# con la capacidad sin TTS que dé el primero (status.json, "base-sintts"):
+ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && CONFIGS=base LADDER=<N> SOAK=600 TTS_MODES=none sbatch --time=00:20:00 mn5/carga.sbatch'
+mn5/sync.sh pull-results        # → eval/results/mn5/carga-<job>/
+uv run python -m eval.carga.informe eval/results/mn5/carga-<job> --chars-per-s 14.55
+```
+
+Si `pylib_fw.sh` no se puede correr, `ASR_BACKEND=transformers` mide con el Whisper de la capa C. Sirve para ver el cuello de botella del ASR, no la capacidad.
+
+## Comprobación de precisión de fp8 (MN5)
+
+`mn5/models.tsv` tiene la fila `salamandra-7b-fc-lora2-fp8`: el mismo modelo fusionado, servido con `--quantization fp8`. El job pasa las 44 tareas de dev con el verificador, 4 veces cada una, con la base y con fp8 en el mismo job y con el mismo simulador. La diferencia sale pareada. Unas 0,9 GPU-h: 352 conversaciones, y 132 tardaron 8,5 min en el job 49464533.
+
+```sh
+mn5/sync.sh push
+ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && MCP=1 RUNS=4 RUNNER="sh mn5/run_candidate.sh" \
+  BENCH_ARGS="--set dev" BENCH_MODES=verificador sbatch mn5/bench.sbatch salamandra-7b-fc-lora2 salamandra-7b-fc-lora2-fp8'
+mn5/sync.sh pull-results
+uv run python -m eval.bench.scorer eval/results/mn5/<job>/*.verificador.jsonl > eval/results/fp8-scores.jsonl
+uv run python -m eval.bench.stats eval/results/fp8-scores.jsonl --baseline salamandra-7b-fc-lora2 -k 4
+```
+
+**Regla:** fp8 vale si su media en dev queda como mucho 3 puntos por debajo de la base. Con 44 tareas, el IC será ancho: es una decisión de despliegue, no una cifra para el pitch.
+
+## Cómo reproducir en Colab
+
+```sh
+uv run python -m eval.carga.perfil --export eval/results/carga/inputs/profiles.jsonl.gz
+uv run python -m eval.carga.clips --export-texts /tmp/texts.json --n 96     # los clips se sintetizan en la VM
+scp -r marenostrum:/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v2/adapter eval/results/carga/inputs/fc-lora-v2-adapter
+colabx new -s ainahack-carga-a100 --gpu A100
+sh eval/carga/colab.sh setup ainahack-carga-a100          # paquetes, pesos públicos de HF y la fusión del LoRA v2
+sh eval/carga/colab.sh run ainahack-carga-a100 --gpu a100 --model /content/merged --asr-model /content/models/faster-whisper \
+  --asr-backend faster-whisper --asr-ld-library-path <libs CUDA 12> --tts-model <matxa.onnx> --tts-threads 3 \
+  --configs base,ngram --skip-low --soak-config base-sintts --profiles /content/profiles.jsonl.gz --clips /content/clips.npz \
+  --out /content/carga-a100-r2
+sh eval/carga/colab.sh fetch ainahack-carga-a100 eval/results/carga/colab-a100
+colabx stop -s ainahack-carga-a100
+uv run python -m eval.carga.informe eval/results/carga/colab-a100/carga-a100-r2 --chars-per-s 14.55
+```
+
+Tests sin GPU: `uv run python -m unittest tests.test_carga` (17 tests, unos 25 s, servidores falsos en `127.0.0.1`).

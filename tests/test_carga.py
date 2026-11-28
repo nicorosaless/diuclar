@@ -195,6 +195,14 @@ class Generator(unittest.TestCase):
                          ["system", "assistant", "user", "assistant", "tool", "assistant", "user"])
         self.assertIn("presentar_sollicitud", {t["function"]["name"] for t in first["tools"]})
 
+    def test_filler_at_the_first_tool_token_or_after_the_call(self):
+        slow_call = Fake(reply=tools_first, ttft_s=0.3)  # the tool call arrives 0.3 s after the request
+        _, early, _ = self.call(slow_call)
+        _, late, _ = self.call(Fake(reply=tools_first, ttft_s=0.3), early_filler=False)
+        self.assertTrue(early[0]["tts"][0]["filler"] and late[0]["tts"][0]["filler"])
+        self.assertTrue(early[0]["filler_said"])
+        self.assertIsNotNone(early[0]["llm"][0]["tool_start_ms"])
+
     def test_tools_offered_by_phase(self):
         fake = Fake()
         self.call(fake)

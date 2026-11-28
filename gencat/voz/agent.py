@@ -29,7 +29,8 @@ NOTE = ("[Nota interna, no la mencionis: revisa la teva última resposta: {issue
 
 
 async def stream_sentences(client, url, body):
-    """Yield ("sentence", text) as each one completes, then ("done", message, usage). Tool calls are reassembled."""
+    """Yield ("sentence", text) as each one completes, ("tool_start",) at the first token of a tool call, then
+    ("done", message, usage). Tool calls are reassembled."""
     if url in NO_TEMPLATE_KWARGS:
         body = {k: v for k, v in body.items() if k != "chat_template_kwargs"}
     body = {**body, "stream": True, "stream_options": {"include_usage": True}}
@@ -63,6 +64,11 @@ async def stream_sentences(client, url, body):
                     if s := pending[:m.start() + 1].strip():
                         yield ("sentence", s)
                     pending = pending[m.end():]
+            if delta.get("tool_calls") and not calls:
+                if pending.strip():  # text before a tool call is complete: say it before announcing the call
+                    yield ("sentence", pending.strip())
+                    pending = ""
+                yield ("tool_start",)
             for tc in delta.get("tool_calls") or []:
                 slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
                 slot["id"] = tc.get("id") or slot["id"]
@@ -108,6 +114,12 @@ class VoiceAgent:
                 if ev[0] == "done":
                     msg, usage = ev[1], ev[2]
                     break
+                if ev[0] == "tool_start":
+                    # a tool call takes ~2 s to generate (docs/carga.md): never leave the line silent meanwhile
+                    if not turn["text"] and not said and not turn.get("filler_said"):
+                        turn["filler_said"] = True
+                        await say(FILLER.get(turn.get("idioma", "ca"), FILLER["ca"]))
+                    continue
                 sentence = ev[1]
                 issues = self.orch.problems(sentence, self.support(), self.citizen_texts)
                 if issues and regenerate_ok and not spoken_before and not said:
@@ -134,11 +146,11 @@ class VoiceAgent:
     async def turn(self, citizen_text, say, idioma="ca"):
         """Answer one citizen turn. `say(sentence)` is awaited for each sentence, in order."""
         turn = {"role": "agent", "text": "", "tool_calls": [], "rounds": 0, "tokens_in": 0, "tokens_out": 0,
-                "_t0": time.monotonic()}
+                "_t0": time.monotonic(), "idioma": idioma}
         self.orch.on_citizen(citizen_text)
         self.citizen_texts.append(citizen_text)
         self.messages.append({"role": "user", "content": citizen_text or "..."})
-        regenerate_ok, filler_said = self.orch.mode == "verificador", False
+        regenerate_ok = self.orch.mode == "verificador"
         for _ in range(MAX_TOOL_ROUNDS + 1):
             self.orch.compact(self.messages, self.max_model_len)
             body = self._body()
@@ -177,8 +189,8 @@ class VoiceAgent:
                 {k: v for k, v in c.items() if k != "raw_arguments"}
                 | ({"function": {**c["function"], "arguments": "{}"}} if "raw_arguments" in c else {})
                 for c in msg["tool_calls"]]})
-            if not turn["text"] and not filler_said:  # tools take a moment: never leave the line silent
-                filler_said = True
+            if not turn["text"] and not turn.get("filler_said"):  # in case the stream did not announce it
+                turn["filler_said"] = True
                 await say(FILLER.get(idioma, FILLER["ca"]))
             for call in msg["tool_calls"]:
                 if "raw_arguments" in call:
@@ -200,5 +212,6 @@ class VoiceAgent:
                     self.derivat = True
         self.orch.on_agent_text(turn["text"])
         turn["total_ms"] = int(1000 * (time.monotonic() - turn.pop("_t0")))
+        turn.pop("idioma", None)
         self.log.append(turn)
         return turn
