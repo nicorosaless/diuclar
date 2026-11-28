@@ -91,6 +91,11 @@ class SloAndCapacity(unittest.TestCase):
         self.assertEqual(stats.capacity([step(1, 2000)]), (0, 1))
         self.assertEqual(stats.capacity([step(2, 900), step(1, 800)]), (2, None))
 
+    def test_report_uses_the_bound_of_each_ladder(self):
+        from eval.carga import informe
+        ladder = [dict(step(2, 700), slo_p95_ms=1200), dict(step(4, 1250), slo_p95_ms=1200)]
+        self.assertEqual(informe.ladder_capacity(ladder), (2, 4))  # 1250 ms passes 1.5 s, not 1.2 s
+
     def test_cost(self):
         # 16 calls at once, 120 s per call: 480 calls an hour; 2.40 €/h → 0.005 € per call, 0.0025 € per minute
         c = stats.cost(2.40, 16, 120)

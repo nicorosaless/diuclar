@@ -37,6 +37,11 @@ def load(dirs):
     return steps, status
 
 
+def ladder_capacity(ladder):
+    """Capacity with the bound the ladder was run with (1.2 s without a TTS, 1.5 s with Matxa)."""
+    return stats.capacity(ladder, p95_ms=ladder[0].get("slo_p95_ms") or stats.SLO_P95_MS)
+
+
 def call_seconds(profiles, chars_per_s, e2e_p50_ms):
     """Mean call length: the citizen's speech, Digui's voice at Matxa's rate, and the wait before each answer."""
     s = perfil.summary(profiles, chars_per_s)
@@ -79,7 +84,7 @@ def main(argv=None):
         if not ladder:
             continue
         gpu = label.split("-")[0]
-        cap, _ = stats.capacity(ladder)
+        cap, _ = ladder_capacity(ladder)
         at = next((s for s in ladder if s["n"] == cap), ladder[0])
         call_s, _ = call_seconds(profiles, args.chars_per_s, at["e2e_ms"]["p50"] or 0)
         for prov, usd in PRICES.get(gpu, {}).items():
