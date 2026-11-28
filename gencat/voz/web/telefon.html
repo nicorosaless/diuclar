@@ -88,20 +88,19 @@
   .tabbar.at { transform: none; } /* placed by its corner */
 
   /* ---------------------------------------------------------------- (b–e) the call */
+  /* the call screen of a number without a contact poster, measured on Nico's iPhone 16e (28/11): a grey gradient */
   #call { color: #fff; background:
-      radial-gradient(70% 38% at 4% 58%, rgba(52,128,108,.85) 0%, rgba(52,128,108,0) 100%),
-      radial-gradient(60% 30% at 92% 36%, rgba(2,58,104,.9) 0%, rgba(2,58,104,0) 100%),
-      radial-gradient(80% 26% at 30% 100%, rgba(1,40,84,.9) 0%, rgba(1,40,84,0) 100%),
-      linear-gradient(176deg, #1d5b6b 0%, #0b5068 22%, #0d5b6c 48%, #0a5d6e 64%, #054a6c 84%, #03385d 100%);
+      linear-gradient(180deg, #6e7176 0%, #686b70 12%, #595e64 24%, #484c55 36%, #3a3e49 47%, #303642 59%,
+                      #2a323f 71%, #272e38 83%, #262b2f 95%, #272a31 100%);
     opacity: 0; transform: scale(1.04); pointer-events: none; transition: opacity .35s ease, transform .35s cubic-bezier(.2,.8,.2,1); }
   #call.shown { opacity: 1; transform: none; pointer-events: auto; }
-  #status { left: 195px; top: 100px; font: 400 20px/1 var(--font); color: rgba(140,232,255,.92);
+  #status { left: 195px; top: 110px; font: 500 21px/1 var(--font); color: #bbbbc3;
             font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: .2px; }
-  #status.plain { color: rgba(235,245,250,.62); }
-  #who { left: 195px; top: 141px; width: 370px; text-align: center; font: 600 31px/1.1 var(--display); letter-spacing: .3px;
+  #status.plain { color: #bbbbc3; }
+  #who { left: 195px; top: 147px; width: 370px; text-align: center; font: 700 32px/1.1 var(--display); letter-spacing: .2px;
          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 
-  .glass { width: 76px; height: 76px; border-radius: 50%; position: absolute; display: flex; align-items: center; justify-content: center;
+  .glass { width: 77px; height: 77px; border-radius: 50%; position: absolute; display: flex; align-items: center; justify-content: center;
            background: rgba(255,255,255,.13); color: #fff;
            -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
            box-shadow: inset 0 0 0 .5px rgba(255,255,255,.10), 0 1px 3px rgba(0,30,50,.10);
@@ -111,10 +110,10 @@
                    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
                    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
   .glass.press { transform: translate(-50%,-50%) scale(.92); filter: brightness(1.25); transition: transform .08s, filter .08s; }
-  .glass.active { background: #e6ffff; color: #000; }
+  .glass.active { background: #f2f2f7; color: #000; }
   .glass.active::before { opacity: .3; }
-  .glass.disabled { color: rgba(150,225,225,.34); }
-  .glass.end { background: radial-gradient(120% 90% at 50% 0%, #e9473b 0%, #d0201f 55%, #c51b1b 100%); }
+  .glass.disabled { color: rgba(255,255,255,.45); }
+  .glass.end { background: radial-gradient(120% 90% at 50% 0%, #e8241f 0%, #d60a0b 55%, #c80809 100%); }
   .glass.end::before { background: linear-gradient(175deg, rgba(255,255,255,.42), rgba(255,255,255,0) 40%); }
   .label { position: absolute; transform: translateX(-50%); font: 400 15px/1 var(--font); white-space: nowrap; color: #fff; }
 
@@ -128,7 +127,7 @@
   .glass.key2 b { font: 400 36px/1 var(--display); margin-top: -2px; }
   .glass.key2 i { font: 700 10px/1 var(--font); font-style: normal; letter-spacing: 2px; margin: 3px 0 0 2px; height: 10px; }
   .glass.key2.k0 i { font-size: 14px; font-weight: 600; letter-spacing: 0; margin: 0; height: 12px; line-height: 8px; }
-  #hide { left: 310px; top: 736px; font: 400 17px var(--font); padding: 14px 10px; }
+  #hide { left: 312px; top: 730px; font: 400 17px var(--font); padding: 14px 10px; }
 
   .ended #controls { opacity: .4; pointer-events: none; }
   .ended #inkeys { pointer-events: none; }
@@ -191,18 +190,18 @@
     <div class="at" id="status" data-t="calling">Trucant…</div>
     <div class="at" id="who">012</div>
     <div id="controls">
-      <button class="glass at hide-on-keypad" id="b-speaker" style="left:80px;top:612px" data-ta="speaker" aria-label="Altaveu"><svg width="36" height="30"><use href="#i-speaker"/></svg></button>
-      <span class="label hide-on-keypad" style="left:80px;top:660px" data-t="speaker">Altaveu</span>
-      <button class="glass at disabled hide-on-keypad" id="b-facetime" style="left:195px;top:612px" aria-label="FaceTime"><svg width="36" height="24"><use href="#i-video"/></svg></button>
-      <span class="label hide-on-keypad" style="left:195px;top:660px">FaceTime</span>
-      <button class="glass at hide-on-keypad" id="b-mute" style="left:310px;top:612px" data-ta="mute" aria-label="Silencia"><svg width="30" height="34"><use href="#i-mic-slash"/></svg></button>
-      <span class="label hide-on-keypad" style="left:310px;top:660px" data-t="mute">Silencia</span>
-      <button class="glass at hide-on-keypad" id="b-more" style="left:80px;top:736px" data-ta="more" aria-label="Més"><svg width="30" height="8"><use href="#i-dots"/></svg></button>
-      <span class="label hide-on-keypad" style="left:80px;top:784px" data-t="more">Més</span>
-      <button class="glass at end" id="b-end" style="left:195px;top:736px" data-ta="end" aria-label="Finalitza"><svg width="38" height="19"><use href="#i-phone-down"/></svg></button>
-      <span class="label" style="left:195px;top:784px" data-t="end">Finalitza</span>
-      <button class="glass at hide-on-keypad" id="b-keypad" style="left:310px;top:736px" data-ta="keypad" aria-label="Teclat"><svg width="28" height="32"><use href="#i-grid"/></svg></button>
-      <span class="label hide-on-keypad" style="left:310px;top:784px" data-t="keypad">Teclat</span>
+      <button class="glass at hide-on-keypad" id="b-speaker" style="left:78px;top:607px" data-ta="speaker" aria-label="Altaveu"><svg width="36" height="30"><use href="#i-speaker"/></svg></button>
+      <span class="label hide-on-keypad" style="left:78px;top:654px" data-t="speaker">Àudio</span>
+      <button class="glass at disabled hide-on-keypad" id="b-facetime" style="left:195px;top:607px" aria-label="FaceTime"><svg width="36" height="24"><use href="#i-video"/></svg></button>
+      <span class="label hide-on-keypad" style="left:195px;top:654px">FaceTime</span>
+      <button class="glass at hide-on-keypad" id="b-mute" style="left:312px;top:607px" data-ta="mute" aria-label="Silencia"><svg width="30" height="34"><use href="#i-mic-slash"/></svg></button>
+      <span class="label hide-on-keypad" style="left:312px;top:654px" data-t="mute">Silencia</span>
+      <button class="glass at hide-on-keypad" id="b-more" style="left:78px;top:730px" data-ta="more" aria-label="Més"><svg width="30" height="8"><use href="#i-dots"/></svg></button>
+      <span class="label hide-on-keypad" style="left:78px;top:777px" data-t="more">Més</span>
+      <button class="glass at end" id="b-end" style="left:195px;top:730px" data-ta="end" aria-label="Finalitza"><svg width="38" height="19"><use href="#i-phone-down"/></svg></button>
+      <span class="label" style="left:195px;top:777px" data-t="end">Finalitza</span>
+      <button class="glass at hide-on-keypad" id="b-keypad" style="left:312px;top:730px" data-ta="keypad" aria-label="Teclat"><svg width="28" height="32"><use href="#i-grid"/></svg></button>
+      <span class="label hide-on-keypad" style="left:312px;top:777px" data-t="keypad">Teclat</span>
     </div>
     <div id="inkeys"><button class="at" id="hide" data-ta="hidekeys" aria-label="Oculta el teclat" data-t="hide">Oculta</button></div>
   </div>
@@ -216,11 +215,11 @@ const $ = (id) => document.getElementById(id);
 // Catalan if the phone is in Catalan, else Spanish (Nico's iPhone 16e); ?idioma=ca|es forces it.
 const TEXTS = {
   ca: { keypad: "Teclat", addnum: "Afegeix el número", dial: "Truca", del: "Elimina", tabs: "Pestanyes", calls: "Trucades",
-        contacts: "Contactes", search: "Cerca", call: "Trucada", speaker: "Altaveu", mute: "Silencia", more: "Més",
+        contacts: "Contactes", search: "Cerca", call: "Trucada", speaker: "Àudio", mute: "Silencia", more: "Més",
         end: "Finalitza", hide: "Oculta", hidekeys: "Oculta el teclat", calling: "Trucant…", ended: "Trucada finalitzada",
         failed: "Trucada fallida" },
   es: { keypad: "Teclado", addnum: "Añadir número", dial: "Llamar", del: "Eliminar", tabs: "Pestañas", calls: "Llamadas",
-        contacts: "Contactos", search: "Buscar", call: "Llamada", speaker: "Altavoz", mute: "Silenciar", more: "Más",
+        contacts: "Contactos", search: "Buscar", call: "Llamada", speaker: "Audio", mute: "Silenciar", more: "Más",
         end: "Finalizar", hide: "Ocultar", hidekeys: "Ocultar teclado", calling: "Llamando…", ended: "Llamada finalizada",
         failed: "Llamada fallida" },
 };
