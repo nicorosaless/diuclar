@@ -49,6 +49,9 @@ def app(model_path, device="cuda:0", backend="transformers", beam=5, workers=1):
     from fastapi import FastAPI, Request
     run = (faster_whisper_backend(model_path, device, beam, workers) if backend == "faster-whisper"
            else transformers_backend(model_path, device))
+    # one transcription before serving: a backend that loads but cannot run (cuDNN missing for CTranslate2's
+    # convolutions, say) fails here, before /health answers, not on the first caller's turn
+    run(np.zeros(16000, dtype=np.float32), "ca")
     # one transcription at a time per worker (transformers: always one); more wait their turn
     lock = threading.Semaphore(workers if backend == "faster-whisper" else 1)
     api = FastAPI()

@@ -18,10 +18,19 @@ ssh -f -N -o ControlMaster=yes -o ControlPath=~/.ssh/cm/%r@%h -o ControlPersist=
 | `repo/` | This repo (`mn5/sync.sh push`) |
 | `models/` | Salamandra 2B / 7B-2606 weights (`mn5/upload_models.sh` streams them from Hugging Face) |
 | `pylib/` | Extra Python packages for the vLLM container (`peft`) |
+| `pylib-bench/` | telefon_mcp and the benchmark runner's packages (`mn5/pylib_bench.sh`) |
+| `pylib-fw/` | faster-whisper with CUDA 12's cuBLAS and cuDNN (`mn5/pylib_fw.sh`) |
+| `pylib-omnivoice/` | OmniVoice, soundfile and pydub for the TTS server (`mn5/pylib_omnivoice.sh`) |
+| `carga-inputs/` | The load study's call profiles and citizen clips (`docs/carga.md`) |
+
+Large weights go to `/gpfs/projects/$MN5_ACCOUNT/$USER/models` (`MN5_DEST=... mn5/upload_models.sh`; `HF_REVISION`
+pins a commit): Whisper 3370h (transformers fp16 and faster-whisper), OmniVoice, Matxa, and the benchmark's
+candidates. The group's scratch and projects quotas are both 250 GB and were nearly full on 28/11
+(`ssh marenostrum bsc_quota`): check before uploading.
 | `out/<job>/` | LoRA adapters and merged models |
 | `logs/` | Slurm and vLLM logs |
 
-- **Container:** `/apps/ACC/VLLM/EXAMPLES/SINGULARITY/IMAGES/vllm-v0.27.0.sif`, with torch 2.13, transformers 5.15 and vLLM 0.27.
+- **Container:** `/apps/ACC/VLLM/EXAMPLES/SINGULARITY/IMAGES/vllm-v0.27.0.sif`, with Python 3.12, torch 2.13 (CUDA 13), torchaudio 2.11, transformers 5.15, accelerate 1.14 and vLLM 0.27.
 - **Teacher:** Nemotron-Super-49B. MN5 already has it under `/apps/ACC/NIM/LLAMA-3.3-NEMOTRON-SUPER-49B-V1/models-repo`.
 
 ## Pipeline
@@ -55,4 +64,14 @@ mn5/sync.sh push
 sbatch mn5/bench.sbatch salamandra-7b-fc qwen3.5-4b qwen3.5-9b qwen3.5-35b-a3b mistral-small-3.2
 sbatch --gres=gpu:3 --cpus-per-task=60 mn5/bench.sbatch alia-40b-fc
 sacct -j <job> -X --format=JobID,Elapsed,AllocTRES%50   # log the GPU-h in docs/cifras.md
+```
+
+## Test calls with OmniVoice (`mn5/prova.sbatch`)
+
+One GPU holds the agent's model (vLLM), Whisper (`eval/voz/asr_server.py`) and OmniVoice (`eval/voz/tts_server.py`)
+until `$WORK/prova-<job>.stop` exists; the pipeline runs on the box (`docs/voz.md`).
+
+```sh
+ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && sbatch --time=01:00:00 mn5/prova.sbatch'
+sh mn5/prova_tunnel.sh <job> 18001 18002 18003 &     # model, ASR, TTS → 127.0.0.1 on the box
 ```

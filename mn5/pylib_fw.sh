@@ -14,5 +14,7 @@ uvx pip download -q --only-binary=:all: --python-version 3.12 --implementation c
   --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
   -d "$TMP/wheels" faster-whisper ctranslate2 av nvidia-cublas-cu12 'nvidia-cudnn-cu12==9.*' \
   --no-deps
+# the wheels are deleted once unpacked: the group's scratch is near its quota (27/11)
 (cd "$TMP/wheels" && tar cf - *.whl) | $SSH "mkdir -p $W/wheels-fw $W/pylib-fw && cd $W/wheels-fw && tar xf - && \
-  for w in *.whl; do python3 -m zipfile -e \$w $W/pylib-fw/; done && echo pylib-fw ready"
+  for w in *.whl; do python3 -m zipfile -e \$w $W/pylib-fw/; done && cd $W && rm -rf $W/wheels-fw && \
+  du -sh $W/pylib-fw && echo pylib-fw ready"

@@ -20,10 +20,10 @@ import httpx
 from eval.bench import prompts
 from eval.bench.orchestrator import SAFE, Orchestrator
 from eval.bench.runner import MAX_TOOL_ROUNDS, NO_TEMPLATE_KWARGS, call_tool, openai_tools
+from gencat.voz.frases import FILLER  # every fixed line in one place: the TTS caches them
 
 # a sentence ends at . ! ? … followed by space, or at a line break; "1. " opening a list item is not an end
 SENTENCE_END = re.compile(r"(?<![\s\n]\d)(?<!^\d)[.!?…][ \t]+|\s*\n+\s*")
-FILLER = {"ca": "Un moment, ho consulto.", "es": "Un momento, lo consulto."}
 NOTE = ("[Nota interna, no la mencionis: revisa la teva última resposta: {issues}. "
         "Torna a respondre al ciutadà sense aquests problemes.]")
 

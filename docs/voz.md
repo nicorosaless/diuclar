@@ -4,8 +4,12 @@ Estado al 27/11: el pipeline funciona de extremo a extremo en local, con un clie
 
 ```
 teléfono (μ-law 8 kHz) → Silero VAD + Smart Turn → Whisper 3370h → reglas de crisis → VoiceAgent
-  (salamandra-7b-fc + LoRA v2, verificador, herramientas de telefon_mcp) → normalizador → Matxa → teléfono
+  (salamandra-7b-fc + LoRA v2, verificador, herramientas de telefon_mcp) → normalizador → OmniVoice → teléfono
 ```
+
+**Voz (28/11):** OmniVoice con la voz F de OpenSLR 69, la ganadora de la comparativa ([tts.md](tts.md)), en la GPU de
+MN5 junto al LLM y Whisper. Matxa, en la CPU de la caja, dice cualquier frase que OmniVoice no pueda decir. Las frases
+fijas (saludo, aviso, traspaso, teclado, silencios, crisis…) se sintetizan una vez al arrancar y salen de memoria.
 
 ## Piezas (`gencat/voz/`)
 
@@ -13,7 +17,11 @@ teléfono (μ-law 8 kHz) → Silero VAD + Smart Turn → Whisper 3370h → regla
 |---|---|
 | `pipeline.py` | Servidor FastAPI con `/ws` (Twilio Media Streams), `/twiml` y `/health`. Pipecat se encarga del audio, el VAD, los turnos y las interrupciones. `CallProcessor` atiende una llamada: saludo, crisis, turno del agente, silencios y colgar. |
 | `agent.py` | `VoiceAgent`: el mismo bucle que `eval/bench/runner.py`, con el mismo prompt, el mismo saludo, las herramientas por fase, la compuerta de escrituras, la compactación y el verificador. La diferencia es que habla cada frase en cuanto está completa y revisada. |
-| `matxa.py` | Matxa-TTS v2 (BSC, catalán, 16 voces) en ONNX, por defecto con la voz `elia` (central). La tabla de grafemas está copiada, así que no hace falta clonar Matcha-TTS. Sintetiza frase a frase. |
+| `tts.py` | El servicio TTS de Pipecat para cualquier voz: parte el texto en frases, saca de la caché (`PhraseCache`) las que ya tiene y manda el audio en trozos de 200 ms para que se pueda interrumpir. También `RemoteVoice` (el servidor TTS de MN5 por el túnel) y `FallbackVoice` (Matxa si la voz principal falla en una frase). |
+| `omnivoice.py` | OmniVoice (k2-fsa, revisión fijada) en fp16, cargado una vez. El prompt de clonación de la voz (`OMNIVOICE_VOICE`: F o M, en `veus/`) se calcula al arrancar. 32 pasos por defecto (`OMNIVOICE_STEPS`), semilla fija y un candado: una síntesis a la vez por GPU, con varias frases por llamada a `generate` si llegan juntas. |
+| `frases.py` | Todas las frases que la llamada dice tal cual, en un solo sitio, para presintetizarlas. |
+| `veus/` | Los dos clips de referencia (OpenSLR 69, CC BY-SA 4.0) y sus créditos. |
+| `matxa.py` | Matxa-TTS v2 (BSC, catalán, 16 voces) en ONNX, por defecto con la voz `elia` (central). La tabla de grafemas está copiada, así que no hace falta clonar Matcha-TTS. Es la voz de respaldo, y la única si no hay `TTS_URL`. |
 | `normalitzador.py` | El texto, tal como se lee por teléfono: números, fechas, horas, euros, DNI/NIE, IBAN, teléfonos, 012/016/024/112 y siglas entre paréntesis (que no se leen). |
 | `crisi.py` | Reglas de crisis (suicidio, violencia, emergencia): respuesta fija con el teléfono que toca, `derivar_a_huma` con motivo `crisi` y fin de la llamada. |
 | `politica.py` | Silencios (8 s, 60 s y 180 s, tras los que cuelga) e idioma: cambia tras dos turnos seguidos en el otro idioma, con detección por palabras funcionales. |
@@ -52,21 +60,27 @@ Resultado el 27/11, en esta caja (CPU, Whisper medium int8):
 
 ![La página de prueba](img/prova.png)
 
-El modelo y Whisper van en MN5 (1 GPU, `acc_training`); el pipeline, el MCP y Matxa, en la caja. Solo por el tailnet.
+El modelo, Whisper y OmniVoice van en MN5 (1 GPU); el pipeline, el MCP y Matxa (de respaldo), en la caja. Solo por
+el tailnet. `/prova`, `/telefon` y `/consola` salen del mismo servidor de voz, así que las tres hablan con OmniVoice.
 
 ```sh
-# en MN5: el agente (vLLM) y Whisper en una GPU, hasta que exista $WORK/prova-<job>.stop
-ssh marenostrum 'cd $WORK/repo && sbatch --qos=acc_training --time=01:30:00 mn5/prova.sbatch'
-# en la caja: túnel a los dos puertos, MCP y servidor de voz
-sh mn5/prova_tunnel.sh <job> 18001 18002 &
+# en MN5: el agente (vLLM), Whisper (faster-whisper con haz 1 si están pylib-fw y su modelo) y OmniVoice
+# (eval/voz/tts_server.py) en una GPU, hasta que exista $WORK/prova-<job>.stop
+ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && sbatch --qos=acc_training --time=01:30:00 mn5/prova.sbatch'
+# en la caja: túnel a los tres puertos, MCP y servidor de voz
+sh mn5/prova_tunnel.sh <job> 18001 18002 18003 &
 uv run python -m gencat.telefon_mcp --port <mcp> &
-LLM_URL=http://127.0.0.1:18001/v1 ASR_URL=http://127.0.0.1:18002 MCP_URL=http://127.0.0.1:<mcp> \
-  uv run --extra voz python -m gencat.voz.pipeline --port <voz> &
+LLM_URL=http://127.0.0.1:18001/v1 ASR_URL=http://127.0.0.1:18002 TTS_URL=http://127.0.0.1:18003 \
+  MCP_URL=http://127.0.0.1:<mcp> uv run --extra voz python -m gencat.voz.pipeline --port <voz> &
+curl -s 127.0.0.1:<voz>/health/tts     # «fixed_ready»: true cuando las frases fijas ya están en memoria
 # el micro necesita HTTPS; TCP con TLS terminado (HTTP/1.1): con --https (HTTP/2) el websocket no abrió en el navegador de Nico
 tailscale serve --bg --tls-terminated-tcp=<puerto libre> tcp://127.0.0.1:<voz>
 ```
 
-Se abre `https://<màquina>.<tailnet>.ts.net:<puerto>/prova`, mejor con auriculares. Matxa en CPU tarda 1–3 s por frase.
+Se abre `https://<màquina>.<tailnet>.ts.net:<puerto>/prova`, mejor con auriculares.
+- Con `TTS=none sbatch mn5/prova.sbatch`, el job no arranca OmniVoice y habla Matxa en la CPU de la caja (1–3 s por frase).
+- Sin `TTS_URL`, el pipeline usa Matxa. `TTS_ENGINE=omnivoice` sin `TTS_URL` carga OmniVoice en la GPU local: no
+  en la caja.
 
 Para cerrar:
 1. `tailscale serve --tls-terminated-tcp=<puerto> off`.
@@ -104,8 +118,14 @@ uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos
 | `STT_MODEL` | `BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h` | El ganador de la capa B |
 | `STT_DEVICE`, `STT_COMPUTE`, `STT_LANGUAGE` | `auto`, `default`, `ca` | |
 | `STT_NO_SPEECH` | `0.8` | Pipecat descarta los segmentos de Whisper con una probabilidad de no-voz igual o superior a este valor. Con su 0,4 se perdían turnos enteros a 8 kHz |
+| `STT_BEAM`, `STT_WORKERS` | `1`, `4` | Whisper local: el haz que midió la capa B (Pipecat usa 5) y las transcripciones a la vez entre llamadas ([carga.md](carga.md)) |
+| `ASR_URL` | — | Whisper remoto (`eval/voz/asr_server.py`) |
 | `STT_TTFS`, `USER_TURN_STOP_TIMEOUT`, `TTS_TIMEOUT` | `1.0`, `5.0`, `8.0` s | Subirlos solo en CPU (`e2e_local` usa 25, 30 y 20) |
-| `TTS_SPEAKER`, `TTS_CUDA` | `elia`, `0` | |
+| `TTS_URL` | — | El servidor TTS remoto (`eval/voz/tts_server.py`, en MN5 por el túnel) |
+| `TTS_ENGINE` | `omnivoice` con `TTS_URL`; si no, `matxa` | `omnivoice` sin `TTS_URL` lo carga en la GPU local |
+| `TTS_FALLBACK` | `1` | Matxa en CPU para las frases que OmniVoice no pueda decir |
+| `OMNIVOICE_STEPS`, `OMNIVOICE_VOICE`, `OMNIVOICE_MODEL` | `32`, `F`, `k2-fsa/OmniVoice` | Solo con OmniVoice local; en MN5 los fija `prova.sbatch` (`OMNI_STEPS`, `OMNI_VOICE`) |
+| `TTS_SPEAKER`, `TTS_CUDA` | `elia`, `0` | Matxa |
 | `CALL_LOG_DIR` | `out/trucades` | Un JSON por llamada: eventos, turnos y mensajes |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | — | Solo para que Pipecat cuelgue la llamada en Twilio |
 | `PUBLIC_HOST` | — | El host `wss://` que devuelve `/twiml` |
@@ -118,9 +138,9 @@ Detalle en [cifras.md](cifras.md#capa-c-texto-frente-a-voz-job-49473718). Por vo
 
 ## Pendiente
 
-- **Voz del agente.** Matxa `elia` suena mal. Hay una comparativa de TTS (OmniVoice, vermut, Piper y Higgs) por el canal telefónico en [tts.md](tts.md). La voz la elige el dueño de oído.
+- **Voz del agente.** OmniVoice integrado (28/11). Falta medir en la H100 la latencia de punta a punta en `/prova` y la capacidad con TTS real (`TTS_MODES=omnivoice` en `mn5/carga.sbatch`, [carga.md](carga.md#h100-en-mn5-preparado-sin-lanzar)).
 - **Twilio real.** Hace falta una URL `wss://` pública y la cuenta y el número de Nico (con KYC). Cómo exponer el servidor lo decide Nico: va contra la regla de no exponer servicios fuera de Tailscale.
-- **Castellano.** Matxa es solo catalán. Phonon u otra voz para `es`; hasta entonces, Matxa lee el castellano con acento catalán.
+- **Castellano.** OmniVoice recibe `language="es"` cuando la frase es castellana (por palabras funcionales), con la misma voz clonada. Sin escuchar todavía. Matxa, el respaldo, es solo catalán.
 - **Capa C en GPU.** Pasar 20 tareas del test por voz (TTS → μ-law → ASR → agente), medir la latencia por etapa y la carga, y llamar al LLM y al ASR reales en MN5 o Colab.
 - **DTMF para el DNI/NIE y el código postal.** Es lo que más ganaría en la gestión según la capa C. Hace falta el `DTMFAggregator` de Pipecat en el pipeline, la instrucción en el prompt y que el harness simule el teclado.
 - **Apellidos:** pedir que se deletreen (16 de 45 llegan bien).

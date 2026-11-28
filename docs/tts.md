@@ -128,7 +128,51 @@ La decisión es del dueño, de oído. Lo que dicen las cifras:
    - Hace falta un diccionario de siglas: «idCAT» → «id cat», «OAC» → «o a ce», «SOC» → «soc», «NIE» →
      «ena i e», «IBAN» → «i ban» y «SMS» → «essa ema essa».
 
-## 5. Qué haría falta para meter OmniVoice en `gencat/voz`
+## 5. Integración en `gencat/voz` (hecha el 28/11)
+
+OmniVoice, voz F y 32 pasos, es la voz de Digui. Lo que se planeó (abajo, tal cual) quedó así:
+
+- **Servicio:** `gencat/voz/omnivoice.py` (`OmniVoiceVoice`) y `gencat/voz/tts.py` (el servicio de Pipecat para
+  cualquier voz, la caché de frases fijas, `RemoteVoice` y `FallbackVoice`). `TTS_ENGINE=omnivoice|matxa`,
+  `OMNIVOICE_STEPS` (32) y `OMNIVOICE_VOICE` (F o M). Matxa queda de respaldo: dice cualquier frase que OmniVoice no
+  pueda decir (servidor caído, túnel cortado).
+- **Servidor:** `eval/voz/tts_server.py` (`POST /synthesize`, `POST /tts` con el contrato del estudio de carga,
+  `GET /health`). Va en la GPU de MN5 con el 7B y Whisper (`mn5/prova.sbatch`), y el pipeline lo usa con `TTS_URL`.
+- **Frases fijas** (`gencat/voz/frases.py`): el saludo, el aviso, la frase segura, «no t'he sentit», el traspaso, la
+  oferta del teclado, los silencios, las respuestas de crisis y la de fallo, en los dos idiomas. Se sintetizan al
+  arrancar, en el servidor y en el pipeline, y se sirven de memoria cuando el texto normalizado coincide.
+- **Castellano:** cada frase que no está en la caché lleva `language="es"` si es castellana (por palabras
+  funcionales), con la misma voz clonada. Sin escuchar todavía.
+- **Lotes:** las frases que llegan mientras la GPU está ocupada van juntas en la siguiente llamada a `generate`.
+
+### El servidor en una L4 (Colab `tts-ca-omnivoice`, 28/11, unos 10 min y 0,17 CU según `colabx usage`)
+
+Con `eval/voz/tts_medir.py`, una frase por petición, como el pipeline. Mismas 20 frases que la sección 3 (29 frases de
+TTS). Versiones: torch 2.14.1 (cu130), torchaudio 2.11, **transformers 5.15 y accelerate 1.14, las del contenedor de
+MN5**, OmniVoice 0.2.1 en la revisión `3fc979d1`. Datos en `eval/results/tts-servidor-L4/` (fuera de git), con los
+audios en `wav-32/` y `wav-16/`.
+
+| | 32 pasos | 16 pasos |
+|---|---|---|
+| Primer audio por turno, p50 / p95 (20 turnos; el saludo sale de la caché) | 1.473 / 1.527 ms | 749 / 776 ms |
+| Primer audio por frase, máximo (29 frases) | 1.555 ms | 804 ms |
+| Frases fijas desde la caché, p95 (61 frases, 61 aciertos) | **1,2 ms** | **1,3 ms** |
+| Arranque: carga del modelo y frases fijas | 12 s + 53 s | 12 s + 27 s |
+| Memoria en la GPU (`nvidia-smi`, con el contexto de CUDA) | 4,7 GB | 4,7 GB |
+| 4 frases a la vez: 1 sola y 3 en un lote, todas listas a los | 4,3 s | 2,2 s |
+| 8 frases a la vez (1 de la caché, 1 sola, 6 en un lote) | 10,2 s | 5,3 s |
+
+- **El primer audio coincide con la comparativa** (1,44 / 1,49 s y 0,75 / 0,80 s): el servidor y el HTTP no añaden
+  nada que se note. Con 16 pasos cumple la regla de la sección 1 en la L4; con 32, no.
+- **Las frases fijas salen en ~1 ms**, frente a 0,75–1,5 s si se sintetizaran.
+- **En la L4, agrupar no da más rendimiento:** un lote de 3 frases tarda unas 3 veces lo que una sola. La L4 ya
+  va llena con una sola frase (inferencia: los 32 pasos con guía sin clasificador ya duplican el lote por dentro). Con varias llamadas a
+  la vez, el TTS es el cuello de botella en una L4. En la H100 no está medido: `TTS_MODES=omnivoice` en
+  `mn5/carga.sbatch` ([carga.md](carga.md#h100-en-mn5-preparado-sin-lanzar)). Si allí tampoco gana nada,
+  `OMNI_BATCH=1` deja salir antes las primeras frases de la cola.
+
+### El plan (antes de integrarlo)
+
 
 - **Servicio:** un `OmniVoiceTTSService` como `MatxaTTSService` (`gencat/voz/matxa.py`). Recibe una frase y
   devuelve PCM a 24 kHz, que Pipecat remuestrea a 8 kHz. Va por frases, porque OmniVoice no es autorregresivo y no

@@ -1,7 +1,8 @@
 """Run the load study on one GPU: Whisper, the TTS and vLLM side by side, one vLLM configuration at a time.
 
     ASR   eval/voz/asr_server.py       (transformers fp16, one transcription at a time, as in mn5/prova.sbatch)
-    TTS   eval/carga/tts_server.py     (Matxa ONNX; --tts-cuda for the GPU, else CPU)
+    TTS   eval/carga/tts_server.py     (Matxa ONNX; --tts-cuda for the GPU, else CPU), and/or
+          eval/voz/tts_server.py       (OmniVoice fp16 on the same GPU, sentences of concurrent calls batched)
     LLM   vllm serve <merged model>    (prefix caching, hermes tool parser, max-model-len 8192), per config:
             base    bf16
             fp8     + --quantization fp8   (weights in FP8; only on GPUs with FP8, compute capability ≥ 8.9)
@@ -39,6 +40,20 @@ CONFIGS = {
 }
 SERVED = "salamandra-7b-fc-lora2"
 TTS_BUDGET_MS = 300  # plan.md, "Latencia": first TTS audio 0.2–0.3 s. Without a TTS the GPU's bound is 1.5 − 0.3 s
+TTS_BACKENDS = ("matxa", "omnivoice")  # real TTS modes; "none" is the GPU bound without a TTS
+
+
+def tts_plan(modes, config, all_configs=False):
+    """[(mode, ladder key)] for one vLLM config. A real TTS is measured with base only unless all_configs: its cost
+    does not depend on the LLM's configuration. Keys: base (Matxa, as before), base-omnivoice, base-sintts."""
+    plan = []
+    for mode in [m.strip() for m in modes.split(",") if m.strip()]:
+        if mode not in TTS_BACKENDS + ("none",):
+            raise ValueError(f"unknown TTS mode {mode!r}: {', '.join(TTS_BACKENDS + ('none',))}")
+        if mode in TTS_BACKENDS and config != "base" and not all_configs:
+            continue
+        plan.append((mode, config if mode == "matxa" else f"{config}-{'sintts' if mode == 'none' else mode}"))
+    return plan
 
 
 def free_port():
@@ -127,7 +142,9 @@ class Study:
 
     def start_side_servers(self):
         py = sys.executable
-        self.asr_port, self.tts_port = free_port(), free_port()
+        self.asr_port = free_port()
+        self.tts_ports = {}
+        modes = {m.strip() for m in self.a.tts_modes.split(",")}
         env = dict(os.environ)
         if self.a.asr_ld_library_path:  # faster-whisper (CTranslate2) needs CUDA 12 libraries next to a CUDA 13 torch
             env["LD_LIBRARY_PATH"] = self.a.asr_ld_library_path + ":" + env.get("LD_LIBRARY_PATH", "")
@@ -136,21 +153,34 @@ class Study:
                            "--workers", str(self.a.asr_workers)],
                    self.out / "asr.log", env=env)
         self.procs.append(asr)
-        tts = None
-        if not self.a.no_tts:
-            cmd = [py, "-m", "eval.carga.tts_server", "--port", str(self.tts_port), "--sessions",
+        tts = {}
+        if "matxa" in modes and not self.a.no_tts:
+            self.tts_ports["matxa"] = port = free_port()
+            cmd = [py, "-m", "eval.carga.tts_server", "--port", str(port), "--sessions",
                    str(self.a.tts_sessions), "--threads", str(self.a.tts_threads)]
             cmd += ["--cuda"] if self.a.tts_cuda else []
             cmd += ["--model", self.a.tts_model] if self.a.tts_model else []
-            tts = Proc("tts", cmd, self.out / "tts.log")
-            self.procs.append(tts)
+            tts["matxa"] = Proc("tts", cmd, self.out / "tts.log")
+        if "omnivoice" in modes:  # on the GPU, loaded (and its fixed lines cached) before vLLM sizes its KV cache
+            self.tts_ports["omnivoice"] = port = free_port()
+            cmd = [py, "-m", "eval.voz.tts_server", "--backend", "omnivoice", "--host", "127.0.0.1", "--port",
+                   str(port), "--steps", str(self.a.omni_steps), "--voice", self.a.omni_voice, "--batch",
+                   str(self.a.omni_batch)]
+            cmd += ["--model", self.a.omni_model] if self.a.omni_model else []
+            env_omni = dict(os.environ)
+            if self.a.omni_pythonpath:
+                env_omni["PYTHONPATH"] = self.a.omni_pythonpath
+            tts["omnivoice"] = Proc("tts-omnivoice", cmd, self.out / "tts-omnivoice.log", env=env_omni)
+        self.procs += list(tts.values())
         if not wait_health(f"http://127.0.0.1:{self.asr_port}", asr.p, 900):
             raise RuntimeError("ASR server did not start (asr.log)")
-        if tts and not wait_health(f"http://127.0.0.1:{self.tts_port}", tts.p, 600):
-            raise RuntimeError("TTS server did not start (tts.log)")
+        for backend, proc in tts.items():
+            if not wait_health(f"http://127.0.0.1:{self.tts_ports[backend]}", proc.p, 900):
+                raise RuntimeError(f"TTS server {backend} did not start ({proc.log.name})")
         self.status["asr_health"] = httpx.get(f"http://127.0.0.1:{self.asr_port}/health", timeout=10).json()
-        if tts:
-            self.status["tts_health"] = httpx.get(f"http://127.0.0.1:{self.tts_port}/health", timeout=10).json()
+        for backend in tts:
+            self.status[f"tts_health_{backend}" if backend != "matxa" else "tts_health"] = httpx.get(
+                f"http://127.0.0.1:{self.tts_ports[backend]}/health", timeout=10).json()
         self.save(state="side servers up")
 
     def start_vllm(self, config):
@@ -171,12 +201,13 @@ class Study:
             "model": SERVED, "messages": [{"role": "user", "content": "Bon dia"}], "max_tokens": 8})
         return p, url, time.time() - t0
 
-    def run_gen(self, label, url, extra, tts=True):
+    def run_gen(self, label, url, extra, tts="matxa"):
+        """tts: the backend whose server the calls use (matxa, omnivoice), or None/"none" for no TTS."""
         cmd = [sys.executable, "-m", "eval.carga.gen", "--label", label, "--llm-url", url, "--model", SERVED,
                "--asr-url", f"http://127.0.0.1:{self.asr_port}", "--profiles", self.a.profiles, "--clips",
                self.a.clips, "--out", str(self.out), "--ramp", str(self.a.ramp), "--note", self.a.note] + extra
-        if tts:
-            cmd += ["--tts-url", f"http://127.0.0.1:{self.tts_port}"]
+        if tts and tts != "none":
+            cmd += ["--tts-url", f"http://127.0.0.1:{self.tts_ports[tts]}"]
         else:
             cmd += ["--slo-ms", str(stats.SLO_P95_MS - TTS_BUDGET_MS)]
         with open(self.out / f"{label}.gen.log", "a") as log:
@@ -198,16 +229,13 @@ class Study:
             self.save()
             return
         try:
-            for mode in self.a.tts_modes.split(","):
+            for mode, key in tts_plan(self.a.tts_modes, config, self.a.tts_all_configs):
                 if mode == "matxa" and self.a.no_tts:
                     continue
-                if mode == "matxa" and config != "base" and not self.a.tts_all_configs:
-                    continue  # the TTS bound does not depend on the LLM config: measured with base only
-                key = config if mode == "matxa" else f"{config}-sintts"
                 self.save(state=f"ladder {key}")
                 label = f"{self.a.gpu}-{key}" + ("-smoke" if self.a.smoke else "")
-                lad = ladder if mode == "matxa" else self.ladder_for(config, ladder, key="base-sintts")
-                steps = self.run_gen(label, url, ["--ladder", lad, "--window", str(window)], tts=mode == "matxa")
+                lad = ladder if mode != "none" else self.ladder_for(config, ladder, key="base-sintts")
+                steps = self.run_gen(label, url, ["--ladder", lad, "--window", str(window)], tts=mode)
                 n, failed = stats.capacity(steps, p95_ms=steps[0]["slo_p95_ms"] if steps else stats.SLO_P95_MS)
                 self.status["configs"][key] = {"capacity": n, "first_fail": failed, "vllm_start_s": start_s,
                                                "steps": [{k: s.get(k) for k in ("n", "turns", "errors", "pass", "why",
@@ -216,7 +244,7 @@ class Study:
                 if key in self.a.soak_config.split(",") and self.a.soak and n > 0 and not self.a.smoke:
                     self.save(state=f"soak {key} N={n}")
                     soak = self.run_gen(f"{self.a.gpu}-{key}-soak", url, ["--soak", str(self.a.soak), "--n", str(n)],
-                                        tts=mode == "matxa")
+                                        tts=mode)
                     self.status["configs"][key]["soak"] = {k: soak[-1].get(k) for k in
                                                            ("n", "turns", "errors", "pass", "why")} if soak else None
                     self.save()
@@ -273,7 +301,12 @@ def main(argv=None):
     ap.add_argument("--tts-threads", type=int, default=0)
     ap.add_argument("--no-tts", action="store_true", help="do not start the TTS server (only the sintts mode)")
     ap.add_argument("--tts-modes", default="matxa,none",
-                    help="matxa: real TTS, SLO 1.5 s; none: first audio = sentence ready, SLO 1.5 − 0.3 s")
+                    help="matxa, omnivoice: a real TTS, SLO 1.5 s; none: first audio = sentence ready, SLO 1.5 − 0.3 s")
+    ap.add_argument("--omni-model", default=None, help="OmniVoice weights directory (default: Hugging Face)")
+    ap.add_argument("--omni-steps", type=int, default=32)
+    ap.add_argument("--omni-voice", default="F")
+    ap.add_argument("--omni-batch", type=int, default=8, help="most sentences per OmniVoice generate() call")
+    ap.add_argument("--omni-pythonpath", default=None, help="PYTHONPATH for the OmniVoice server (MN5: its wheels)")
     ap.add_argument("--tts-all-configs", action="store_true", help="also the matxa ladder for fp8 and ngram")
     ap.add_argument("--configs", default="base,fp8,ngram")
     ap.add_argument("--ladder", default="1,2,4,8,16,24,32,48,64")

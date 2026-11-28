@@ -46,7 +46,7 @@ Todo en una GPU, como en producción: el LLM, Whisper y Matxa comparten la tarje
 |---|---|---|
 | LLM | `vllm serve` del modelo fusionado `salamandra-7b-fc-lora2` | Prefix caching, parser `hermes`, `max-model-len 8192`, streaming |
 | ASR | `eval/voz/asr_server.py --backend faster-whisper` | El 3370h en faster-whisper fp16, el backend que usa `gencat/voz/pipeline.py` por defecto. Configuración final: haz 1 (el de la capa B) y 4 transcripciones a la vez. Las rondas 2 y 3 usaron el haz de Pipecat (5) y una a la vez. En transformers fp16 (lo que usan `/prova` y la capa C en MN5) tarda 1–3,6 s por turno en la A100, frente a 0,27–0,86 s (ver [Resultados](#resultados)) |
-| TTS | `eval/carga/tts_server.py` | Matxa ONNX en CPU, 4 sesiones de 3 hilos. Es la etapa enchufable: otro TTS sirve el mismo `POST /tts` y el generador mide su primer byte |
+| TTS | `eval/carga/tts_server.py` o `eval/voz/tts_server.py` | Matxa ONNX en CPU, 4 sesiones de 3 hilos. Es la etapa enchufable: otro TTS sirve el mismo `POST /tts` y el generador mide su primer byte. **OmniVoice** (`--tts-modes omnivoice`, 28/11): fp16 en la misma GPU, 32 pasos, voz F. Las frases de varias llamadas que llegan mientras la GPU está ocupada van juntas en la siguiente llamada a `generate` (hasta 8), y las frases fijas (saludo, aviso) salen de memoria, como en el pipeline |
 
 **Generador** (`eval/carga/gen.py`). N llamadas a la vez, que arrancan escalonadas durante 30 s. Cuando una llamada acaba, entra otra en su hueco. Cada llamada reproduce una conversación real de la capa C (`eval/carga/perfil.py`):
 
@@ -199,7 +199,7 @@ Cuatro rondas. Cada una cambia una cosa frente a la anterior, y el cambio sale d
 - **T4:** no cabe. Los pesos en fp16 ocupan 15,5 GB y la T4 tiene 15 GB, sin bf16 ni FP8 (Turing, capacidad de cómputo 7,5). Haría falta cuantizar a 4 bits, lo que cambia el modelo. No se gastaron CU en confirmarlo.
 - **fp8 en la A100:** no tiene FP8 nativo (capacidad de cómputo 8,0). Además, el cuello de botella es el ASR, no la memoria del LLM.
 - **Precisión de fp8:** pendiente de MN5 ([comando](#comprobación-de-precisión-de-fp8-mn5)). La fila de la L4 en fp8 vale para la carga, no para la calidad.
-- **Un TTS que cumpla 300 ms:** no lo hay. Matxa en CPU tarda 1–4 s por frase. En CUDA (onnxruntime) es más lento por las copias entre CPU y GPU del grafo.
+- **Un TTS que cumpla 300 ms:** no lo hay. Matxa en CPU tarda 1–4 s por frase. En CUDA (onnxruntime) es más lento por las copias entre CPU y GPU del grafo. OmniVoice tarda 0,75–1,5 s por frase en una L4 ([tts.md](tts.md)); en la H100, `TTS_MODES=omnivoice` lo mide con carga.
 - **ngram en la L4,** y la escalera con Matxa tras los dos arreglos: por CU. Matxa ya fallaba con su p50 (2,1 s).
 - **VAD, Smart Turn y red:** fijos, fuera del SLO medido. Para la latencia que oye el ciudadano hay que sumar ~0,2 s de `stop_secs`, Smart Turn y ~0,2–0,3 s de red.
 
@@ -220,24 +220,38 @@ Cuatro rondas. Cada una cambia una cosa frente a la anterior, y el cambio sale d
 
 ## H100 en MN5 (preparado, sin lanzar)
 
-`mn5/carga.sbatch` sigue el estilo de `prova.sbatch`: `acc_debug`, 1 GPU, como mucho 1 h. Usa el mismo `servir.py` que Colab. Matxa va en CPU (20 núcleos del nodo), y la ventana es de 90 s para que quepan las tres configuraciones.
+`mn5/carga.sbatch` sigue el estilo de `prova.sbatch`: `acc_debug`, 1 GPU, como mucho 1 h. Usa el mismo `servir.py` que Colab. Matxa va en CPU (20 núcleos del nodo), OmniVoice en la GPU, y la ventana es de 90 s.
 
-Preparación, una vez, desde la caja. No gasta GPU-h; ocupa ~1 GB en `$WORK` y ~3 GB en `gpfs_projects`:
+Preparación, una vez, desde la caja. No gasta GPU-h. **Hecha el 28/11** (rutas y tamaños abajo):
 
 ```sh
 mn5/sync.sh push
-sh mn5/pylib_fw.sh        # faster-whisper y las librerías CUDA 12 en $WORK/pylib-fw
+sh mn5/pylib_fw.sh          # faster-whisper y las librerías CUDA 12 en $WORK/pylib-fw
+sh mn5/pylib_omnivoice.sh   # OmniVoice, soundfile y pydub en $WORK/pylib-omnivoice (el resto lo trae el contenedor)
 MN5_DEST=/gpfs/projects/$MN5_ACCOUNT/$USER/models mn5/upload_models.sh BSC-LT/faster-whisper-large-v3-ca-punctuated-3370h
+MN5_DEST=/gpfs/projects/$MN5_ACCOUNT/$USER/models HF_REVISION=3fc979d1cd72492cd679c5ac2611e0d7ac047ba1 \
+  mn5/upload_models.sh k2-fsa/OmniVoice
 rsync -a eval/results/carga/inputs/profiles.jsonl.gz eval/results/carga/inputs/clips.npz \
   marenostrum-transfer:/gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/carga-inputs/
 ```
 
-Los dos jobs (~1 GPU-h el primero y ~0,3 el segundo):
+| Qué | Dónde | Tamaño |
+|---|---|---|
+| faster-whisper 3370h | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/faster-whisper-large-v3-ca-punctuated-3370h` | 3,1 GB |
+| OmniVoice `3fc979d1` (con `audio_tokenizer/`) | `/gpfs/projects/$MN5_ACCOUNT/$USER/models/OmniVoice` | 3,3 GB |
+| `pylib-fw` | `$WORK/pylib-fw` | ver `du -sh` |
+| `pylib-omnivoice` | `$WORK/pylib-omnivoice` | 4,3 MB |
+| `carga-inputs` | `$WORK/carga-inputs` (`profiles.jsonl.gz`, `clips.npz`) | 18 MB |
+
+Los jobs. El primero, ~1 GPU-h, es el de siempre. El segundo mide en la misma tanda la capacidad con OmniVoice
+como TTS real y sin TTS, más el aguante con OmniVoice:
 
 ```sh
 ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && sbatch mn5/carga.sbatch'
 # con la capacidad sin TTS que dé el primero (status.json, "base-sintts"):
 ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && CONFIGS=base LADDER=<N> SOAK=600 TTS_MODES=none sbatch --time=00:20:00 mn5/carga.sbatch'
+# OmniVoice en la H100, escalera con TTS real y sin TTS, y aguante con OmniVoice (~1 GPU-h):
+ssh marenostrum 'cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo && CONFIGS=base TTS_MODES=omnivoice,none SOAK=600 SOAK_CONFIG=base-omnivoice sbatch mn5/carga.sbatch'
 mn5/sync.sh pull-results        # → eval/results/mn5/carga-<job>/
 uv run python -m eval.carga.informe eval/results/mn5/carga-<job> --chars-per-s 14.55
 ```

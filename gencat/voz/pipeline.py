@@ -1,12 +1,16 @@
 """The phone call as a Pipecat pipeline, served on a Twilio Media Streams websocket.
 
   phone (μ-law 8 kHz) → Silero VAD + turn detection → Whisper (3370h) → crisis rules → VoiceAgent
-  (salamandra-7b-fc + LoRA v2, verificador, telefon_mcp tools) → normaliser → Matxa → phone
+  (salamandra-7b-fc + LoRA v2, verificador, telefon_mcp tools) → normaliser → OmniVoice (or Matxa) → phone
 
 Pipecat does the audio, VAD, turns and interruptions; the agent loop is the benchmarked one (gencat.voz.agent), not
 Pipecat's LLM service, so the phone runs what was measured.
 
     uv run --extra voz python -m gencat.voz.pipeline --port 8765     # binds 127.0.0.1 only
+
+The voice (TTS_ENGINE): OmniVoice on a GPU, local or the TTS server on MN5 (TTS_URL, eval/voz/tts_server.py,
+through the tunnel as ASR_URL is), with Matxa on the CPU as the backup for any sentence it fails; or Matxa alone. The
+fixed lines (gencat.voz.frases) are synthesised once when the server starts and said from memory.
 
 Configuration is by environment (see Config). Twilio needs a public wss:// URL for /ws; this server never binds
 outside localhost, so exposing it (a tunnel, a proxy) is a separate, explicit decision.
@@ -22,6 +26,7 @@ from loguru import logger
 
 from gencat.voz import consola, crisi, teclat
 from gencat.voz.agent import FILLER, VoiceAgent
+from gencat.voz.frases import FALLBACK_SYSTEM, HANDOVER, KEYS_AGAIN, NOT_UNDERSTOOD
 from gencat.voz.itn import to_digits
 from gencat.voz.normalitzador import dir_en_veu
 from gencat.voz.politica import Idioma, Silences, detect_lang
@@ -48,7 +53,16 @@ class Config:
     stt_no_speech: float = field(default_factory=lambda: float(os.environ.get("STT_NO_SPEECH", "0.8")))
     stt_ttfs: float = field(default_factory=lambda: float(os.environ.get("STT_TTFS", "1.0")))
     turn_stop_timeout: float = field(default_factory=lambda: float(os.environ.get("USER_TURN_STOP_TIMEOUT", "5.0")))
-    tts_speaker: str = field(default_factory=lambda: os.environ.get("TTS_SPEAKER", "elia"))
+    # faster-whisper's beam: 1, what layer B and the load study measured (Pipecat's default, 5, is slower:
+    # docs/carga.md); transcriptions at once from the calls sharing the model
+    stt_beam: int = field(default_factory=lambda: int(os.environ.get("STT_BEAM", "1")))
+    stt_workers: int = field(default_factory=lambda: int(os.environ.get("STT_WORKERS", "4")))
+    # omnivoice (default when TTS_URL is set) or matxa (default otherwise: never load OmniVoice by surprise)
+    tts_url: str = field(default_factory=lambda: os.environ.get("TTS_URL", ""))  # remote TTS (mn5/prova.sbatch)
+    tts_engine: str = field(default_factory=lambda: os.environ.get(
+        "TTS_ENGINE", "omnivoice" if os.environ.get("TTS_URL") else "matxa"))
+    tts_fallback: bool = field(default_factory=lambda: os.environ.get("TTS_FALLBACK", "1") == "1")  # Matxa backup
+    tts_speaker: str = field(default_factory=lambda: os.environ.get("TTS_SPEAKER", "elia"))  # Matxa's voice
     tts_cuda: bool = field(default_factory=lambda: os.environ.get("TTS_CUDA", "0") == "1")
     # Pipecat's wait for a sentence's first audio; Matxa on CPU takes over 3 s for a long sentence, and three silent
     # contexts in a row mark the TTS unusable (prova on the box, 27/11)
@@ -372,10 +386,7 @@ def make_call_processor(cfg: Config, call_id: str):
 
 
 KEYS_TIMEOUT_S = 5
-HANDOVER = {"ca": "Et passo amb una persona del 012, que ja té el que m'has explicat. Un moment, si us plau.",
-            "es": "Te paso con una persona del 012, que ya tiene lo que me has explicado. Un momento, por favor."}
-HANDOVER_MAX_S = 12  # Matxa on CPU can take seconds to start the line; never leave the operator waiting longer
-KEYS_AGAIN = "No ho he pogut llegir. Torna-ho a teclejar, si us plau, i acaba amb el coixinet."
+HANDOVER_MAX_S = 12  # if the line's audio never starts or stops, never leave the operator waiting longer
 SUBSCRIBERS = {}  # call id -> queues of the /prova pages watching that call
 
 
@@ -393,9 +404,6 @@ class EventLog(list):
         consola.HUB.publish(self.call_id, event)  # masked there; only the active call reaches the console
 
 
-NOT_UNDERSTOOD = {"ca": "Perdona, no t'he sentit bé. M'ho pots repetir?", "es": "Perdona, no te he oído bien. ¿Me lo puedes repetir?"}
-FALLBACK_SYSTEM = {"ca": "Ara mateix no puc atendre la consulta. Truca al 012, si us plau. Bon dia!",
-                   "es": "Ahora mismo no puedo atender la consulta. Llama al 012, por favor. ¡Buenos días!"}
 
 
 def last_user_text(messages):
@@ -518,17 +526,36 @@ def make_remote_stt(cfg):
     return RemoteWhisperSTTService()
 
 
+class BeamWhisper:
+    """A faster-whisper model whose transcribe() uses a fixed beam (Pipecat's service does not expose it)."""
+
+    def __init__(self, model, beam):
+        self.model, self.beam = model, beam
+
+    def transcribe(self, audio, **kw):
+        return self.model.transcribe(audio, beam_size=self.beam, **kw)
+
+    def __getattr__(self, name):
+        return getattr(self.model, name)
+
+
 def make_stt(cfg):
-    """Whisper, with one loaded model shared by every call (loading large-v3 takes seconds and 3 GB)."""
+    """Whisper, with one loaded model shared by every call (loading large-v3 takes seconds and 3 GB), beam 1 and
+    up to STT_WORKERS transcriptions at once (each call's runs in its own thread)."""
     from pipecat.services.whisper.stt import WhisperSTTService
 
     class SharedWhisperSTTService(WhisperSTTService):
         def _load(self):
-            key = (cfg.stt_model, cfg.stt_device, cfg.stt_compute)
+            key = (cfg.stt_model, cfg.stt_device, cfg.stt_compute, cfg.stt_beam, cfg.stt_workers)
             if key not in _SHARED:
-                super()._load()
-                _SHARED[key] = self._model
+                from faster_whisper import WhisperModel
+                model = WhisperModel(self._settings.model, device=self._device, compute_type=self._compute_type,
+                                     num_workers=max(1, cfg.stt_workers))
+                _SHARED[key] = BeamWhisper(model, cfg.stt_beam)
             self._model = _SHARED[key]
+            unsupported = self._unsupported_language()
+            if unsupported:
+                raise ValueError(unsupported)
 
     return SharedWhisperSTTService(
         device=cfg.stt_device, compute_type=cfg.stt_compute, ttfs_p99_latency=cfg.stt_ttfs,
@@ -536,11 +563,47 @@ def make_stt(cfg):
                                             no_speech_prob=cfg.stt_no_speech))
 
 
+def tts_voice(cfg):
+    """(voice, cache) shared by every call, built once. The cache starts warming the fixed lines in the background
+    at once, so the server takes calls while it fills (a line not cached yet is synthesised when said)."""
+    if "tts" in _SHARED:
+        return _SHARED["tts"]
+    from gencat.voz import frases
+    from gencat.voz.tts import FallbackVoice, PhraseCache, RemoteVoice
+
+    def matxa():
+        from gencat.voz.matxa import MatxaVoice
+        return MatxaVoice(speaker=cfg.tts_speaker, use_cuda=cfg.tts_cuda)
+
+    if cfg.tts_engine == "matxa":
+        voice = matxa()
+    elif cfg.tts_engine == "omnivoice":
+        if cfg.tts_url:
+            primary = RemoteVoice(cfg.tts_url)
+        else:  # on this machine's GPU (never on the box: it has no GPU to spare)
+            from gencat.voz.omnivoice import OmniVoiceVoice
+            primary = OmniVoiceVoice.from_env()
+        backup = None
+        if cfg.tts_fallback:
+            try:
+                backup = matxa()
+            except Exception as e:  # noqa: BLE001 - no backup is not a reason to refuse calls
+                logger.warning(f"no Matxa backup for OmniVoice: {e}")
+        voice = FallbackVoice(primary, backup, on_fallback=lambda e: logger.error(f"OmniVoice failed, Matxa says it: {e}"))
+    else:
+        raise ValueError(f"TTS_ENGINE must be omnivoice or matxa, not {cfg.tts_engine!r}")
+    cache = PhraseCache()
+    cache.warm_in_background(voice, frases.spoken())
+    _SHARED["tts"] = (voice, cache)
+    logger.info(f"TTS: {cfg.tts_engine}{' at ' + cfg.tts_url if cfg.tts_url else ''}, warming "
+                f"{len(frases.spoken())} fixed lines")
+    return _SHARED["tts"]
+
+
 def make_tts(cfg):
-    from gencat.voz.matxa import MatxaVoice, make_service
-    if "voice" not in _SHARED:
-        _SHARED["voice"] = MatxaVoice(speaker=cfg.tts_speaker, use_cuda=cfg.tts_cuda)
-    return make_service(_SHARED["voice"], stop_frame_timeout_s=cfg.tts_timeout)
+    from gencat.voz.tts import make_service
+    voice, cache = tts_voice(cfg)
+    return make_service(voice, cache=cache, model=cfg.tts_engine, stop_frame_timeout_s=cfg.tts_timeout)
 
 
 TEXT_SESSIONS = {}  # sid -> (McpConnection, VoiceAgent, last use)
@@ -574,9 +637,26 @@ def app(cfg: Config | None = None):
     cfg = cfg or Config()
     api = FastAPI()
 
+    @api.on_event("startup")
+    async def _warm_tts():  # the fixed lines are ready before the first call, not during it
+        try:
+            await asyncio.to_thread(tts_voice, cfg)
+        except Exception as e:  # noqa: BLE001 - each call retries, and says why it cannot speak
+            logger.error(f"TTS not ready at start: {e}")
+
     @api.get("/health")
     async def health():
         return PlainTextResponse("ok")
+
+    @api.get("/health/tts")
+    async def health_tts():
+        voice, cache = _SHARED.get("tts", (None, None))
+        if voice is None:
+            return JSONResponse({"ready": False}, status_code=503)
+        return JSONResponse({"engine": cfg.tts_engine, "url": cfg.tts_url or None, "sample_rate": voice.sample_rate,
+                             "fixed_ready": cache.ready.is_set(), "fixed_sentences": len(cache), "hits": cache.hits,
+                             "misses": cache.misses, "warm_s": cache.warm_s, "errors": cache.errors[:5],
+                             "fallbacks": getattr(voice, "fallbacks", 0)})
 
     @api.post("/twiml")
     async def twiml(request: Request):
