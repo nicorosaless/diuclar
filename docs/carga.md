@@ -11,6 +11,7 @@ Las cifras van al pitch (§ «Despliegue» de [plan.md](plan.md#pitch-5-min-form
 - **SLO:** del fin del habla del ciudadano al primer audio de Digui, **p95 ≤ 1,5 s** y **0 errores**. Un error es una petición al LLM, al ASR o al TTS que falla o tarda más de 60 s, o un turno que no acaba al cerrar el escalón.
 - **Capacidad de una GPU:** la N más alta de la escalera (1, 2, 4, 8, 16, 24, 32, 48, 64) que cumple el SLO, con todos los escalones anteriores cumpliéndolo también. La escalera se para en el primer escalón que falla.
 - **Escalones con pocos turnos:** con menos de 20 turnos medidos no hay p95. Ese escalón solo pasa si **todos** sus turnos quedan por debajo de 1,5 s.
+  - **Cambiado el 28/11 a las 04:10, tras la ronda 1 de la A100:** con N = 1 y 120 s solo salieron 6 turnos. Un solo turno de 1.245 ms (frente al límite de 1.200 sin TTS; el p95 de los 6 era 1.188) tumbaba la escalera entera en el primer escalón. Desde la ronda 2, la ventana de cada escalón crece de 30 en 30 s hasta tener 20 turnos (como mucho 10 min). Así siempre hay p95, y el SLO no cambia.
 - **Variables del servidor LLM**, una cada vez frente a la base:
   - **base:** bf16 con prefix caching;
   - **fp8:** pesos en FP8 (`--quantization fp8`), solo en GPU con FP8 (capacidad de cómputo ≥ 8,9: L4 y H100, no A100 ni T4);
@@ -29,7 +30,7 @@ Todo en una GPU, como en producción: el LLM, Whisper y Matxa comparten la tarje
 | Etapa | Servidor | Cómo |
 |---|---|---|
 | LLM | `vllm serve` del modelo fusionado `salamandra-7b-fc-lora2` | Prefix caching, parser `hermes`, `max-model-len 8192`, streaming |
-| ASR | `eval/voz/asr_server.py` | Whisper `whisper-large-v3-ca-punctuated-3370h`, transformers fp16, una transcripción a la vez (como en `/prova`) |
+| ASR | `eval/voz/asr_server.py --backend faster-whisper` | El 3370h en faster-whisper fp16, con el haz de Pipecat (5), una transcripción a la vez. Es lo que corre `gencat/voz/pipeline.py` por defecto. En transformers fp16 (lo que usan `/prova` y la capa C en MN5) tarda 1–3,6 s por turno en la A100, frente a 0,27–0,86 s (ver [Resultados](#resultados)) |
 | TTS | `eval/carga/tts_server.py` | Matxa ONNX en CPU, 4 sesiones de 3 hilos. Es la etapa enchufable: otro TTS sirve el mismo `POST /tts` y el generador mide su primer byte |
 
 **Generador** (`eval/carga/gen.py`). N llamadas a la vez, que arrancan escalonadas durante 30 s. Cuando una llamada acaba, entra otra en su hueco. Cada llamada reproduce una conversación real de la capa C (`eval/carga/perfil.py`):

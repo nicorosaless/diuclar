@@ -128,8 +128,12 @@ class Study:
     def start_side_servers(self):
         py = sys.executable
         self.asr_port, self.tts_port = free_port(), free_port()
+        env = dict(os.environ)
+        if self.a.asr_ld_library_path:  # faster-whisper (CTranslate2) needs CUDA 12 libraries next to a CUDA 13 torch
+            env["LD_LIBRARY_PATH"] = self.a.asr_ld_library_path + ":" + env.get("LD_LIBRARY_PATH", "")
         asr = Proc("asr", [py, "-m", "eval.voz.asr_server", "--model", self.a.asr_model, "--port", str(self.asr_port),
-                           "--host", "127.0.0.1"], self.out / "asr.log")
+                           "--host", "127.0.0.1", "--backend", self.a.asr_backend, "--beam", str(self.a.asr_beam)],
+                   self.out / "asr.log", env=env)
         self.procs.append(asr)
         tts = None
         if not self.a.no_tts:
@@ -143,6 +147,7 @@ class Study:
             raise RuntimeError("ASR server did not start (asr.log)")
         if tts and not wait_health(f"http://127.0.0.1:{self.tts_port}", tts.p, 600):
             raise RuntimeError("TTS server did not start (tts.log)")
+        self.status["asr_health"] = httpx.get(f"http://127.0.0.1:{self.asr_port}/health", timeout=10).json()
         if tts:
             self.status["tts_health"] = httpx.get(f"http://127.0.0.1:{self.tts_port}/health", timeout=10).json()
         self.save(state="side servers up")
@@ -257,6 +262,9 @@ def main(argv=None):
     ap.add_argument("--gpu", required=True, help="label: a100, l4, t4, h100")
     ap.add_argument("--model", required=True, help="merged salamandra-7b-fc + LoRA v2")
     ap.add_argument("--asr-model", required=True)
+    ap.add_argument("--asr-backend", default="transformers", choices=("transformers", "faster-whisper"))
+    ap.add_argument("--asr-beam", type=int, default=5)
+    ap.add_argument("--asr-ld-library-path", default=None)
     ap.add_argument("--tts-model", default=None)
     ap.add_argument("--tts-cuda", action="store_true")
     ap.add_argument("--tts-sessions", type=int, default=4)

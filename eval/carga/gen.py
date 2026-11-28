@@ -316,7 +316,11 @@ class Call:
         except Exception:  # noqa: BLE001
             pass
 
-    async def run(self, stop_at, turns_out, calls_out, t_origin, start_turn=0):
+    async def run(self, deadline, turns_out, calls_out, t_origin, start_turn=0):
+        """deadline: an object with .t (when the step stops taking turns) and .final (it will not move again);
+        a plain number works too."""
+        if not hasattr(deadline, "t"):
+            deadline = Deadline(deadline, final=True)
         worker = asyncio.create_task(self._tts_worker())
         t_call = now()
         warm = None
@@ -333,7 +337,9 @@ class Call:
                 if k < start_turn:
                     continue
                 end_speech = max(now(), self.play_end) + perfil.speech_s(t) * self.env.time_scale
-                if end_speech > stop_at:
+                while end_speech > deadline.t and not deadline.final:  # the step may still be extended
+                    await asyncio.sleep(min(1.0, max(0.05, deadline.t - now())))
+                if end_speech > deadline.t:
                     complete = False
                     break
                 await asyncio.sleep(max(0.0, end_speech - now()))
@@ -351,6 +357,11 @@ class Call:
             self.queue.put_nowait(None)
             await asyncio.wait([worker], timeout=1)
             worker.cancel()
+
+
+class Deadline:
+    def __init__(self, t, final=False):
+        self.t, self.final = t, final
 
 
 def new_record(call, k, t_end, t_origin):
@@ -496,41 +507,60 @@ def profile_cycle(profiles, seed):
         yield from order
 
 
-async def run_step(env, profiles, n, ramp_s, window_s, drain_s=60.0, seed=0, raw=None, mid_call=True):
+async def run_step(env, profiles, n, ramp_s, window_s, drain_s=60.0, seed=0, raw=None, mid_call=True,
+                   min_turns=stats.MIN_TURNS, max_window_s=600.0):
     """N calls in progress for ramp + window seconds. Calls start staggered over the ramp; a call that ends is
     replaced by the next profile. Turns whose speech ends inside the window are measured. mid_call: each slot's
-    first call is entered at a random turn, so the window sees every stage of a call."""
+    first call is entered at a random turn, so the window sees every stage of a call.
+
+    The window grows by 30 s at a time until it holds min_turns turns (at most max_window_s): with 1 or 2 calls,
+    2 minutes give only a handful of turns, too few for a p95."""
     t0 = now()
-    measure_from, stop_at = t0 + ramp_s, t0 + ramp_s + window_s
+    measure_from = t0 + ramp_s
+    deadline = Deadline(measure_from + window_s)
     turns, calls = [], []
     sampler = Sampler(env)
     sampler.start()
+
+    step_s = min(30.0, window_s / 4)  # extension step; decided this long before the deadline
+
+    async def extend():
+        while True:
+            await asyncio.sleep(max(0.0, deadline.t - step_s / 2 - now()))
+            measured = sum(1 for t in turns if t["turn"] >= 0 and t["t_end"] >= measure_from)
+            if measured < min_turns and deadline.t + step_s <= measure_from + max(window_s, max_window_s):
+                deadline.t += step_s
+            else:
+                deadline.final = True
+                return
 
     async def slot(i):
         await asyncio.sleep(i * ramp_s / n)
         rng = random.Random(seed * 1000 + i)
         profs = profile_cycle(profiles, seed * 1000 + i)
         start_turn = None
-        while now() < stop_at:
+        while now() < deadline.t:
             prof = next(profs)
             # the slot's first call is entered at a random turn (fast_forward); the next ones start from the greeting
             start_turn = rng.randrange(len(prof["turns"])) if start_turn is None and mid_call else 0
             calls_before = len(calls)
-            await Call(prof, env, i).run(stop_at, turns, calls, t0, start_turn=start_turn)
+            await Call(prof, env, i).run(deadline, turns, calls, t0, start_turn=start_turn)
             if len(calls) == calls_before:  # the call did not finish inside the step
                 break
 
     tasks = [asyncio.create_task(slot(i)) for i in range(n)]
-    _, pending = await asyncio.wait(tasks, timeout=max(0.0, stop_at - now()) + drain_s)
+    await extend()
+    _, pending = await asyncio.wait(tasks, timeout=max(0.0, deadline.t - now()) + drain_s)
     for p in pending:
         p.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
     await sampler.stop()
+    stop_at, window_s = deadline.t, deadline.t - measure_from
     in_window = lambda t: t["turn"] >= 0 and measure_from <= t["t_end"] <= stop_at  # noqa: E731
     if raw is not None:
         for t in turns:
             raw.append({k: v for k, v in t.items() if k not in ("text",)} | {"n": n, "in_window": in_window(t)})
-    return summarise(n, turns, [c for c in calls], window_s, sampler.summary(), in_window), turns
+    return {**summarise(n, turns, calls, window_s, sampler.summary(), in_window), "window_s": window_s}, turns
 
 
 def drift(turns, window_from, bin_s=60.0):

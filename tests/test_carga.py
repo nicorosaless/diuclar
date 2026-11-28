@@ -247,6 +247,18 @@ class Generator(unittest.TestCase):
         self.assertEqual(summary["kv_cache_usage_perc_max"], 0.25)
         self.assertGreater(summary["generation_tokens_total"], 0)
 
+    def test_a_step_with_few_turns_is_extended_until_it_has_enough(self):
+        async def go():
+            with Served(Fake().app()) as s:
+                env = gen.Env(f"{s.url}/v1", "m", s.url, s.url, time_scale=0.05)
+                out = await gen.run_step(env, [self.prof], n=1, ramp_s=0.1, window_s=0.5, drain_s=5, min_turns=8,
+                                         max_window_s=60)
+                await env.close()
+                return out
+        summary, _ = run(go())
+        self.assertGreaterEqual(summary["turns"], 8)
+        self.assertGreater(summary["window_s"], 0.5)
+
     def test_failing_llm_counts_errors_and_the_ladder_stops(self):
         with Served(Fake(fail_llm=True).app()) as s, tempfile.TemporaryDirectory() as d:
             profiles = f"{d}/p.jsonl.gz"
