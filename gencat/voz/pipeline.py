@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 import httpx
 from loguru import logger
 
-from gencat.voz import consola, crisi, teclat
+from gencat.voz import consola, crisi, interrupcions, teclat
 from gencat.voz.agent import FILLER, VoiceAgent
 from gencat.voz.frases import FALLBACK_SYSTEM, HANDOVER, KEYS_AGAIN, NOT_UNDERSTOOD
 from gencat.voz.itn import to_digits
@@ -71,6 +71,10 @@ class Config:
     # contexts in a row mark the TTS unusable (prova on the box, 27/11)
     tts_timeout: float = field(default_factory=lambda: float(os.environ.get("TTS_TIMEOUT", "8.0")))
     log_dir: str = field(default_factory=lambda: os.environ.get("CALL_LOG_DIR", "out/trucades"))
+    # barge-in (gencat.voz.interrupcions): words the citizen must say over Digui to cut it (VAD alone never does;
+    # 1 or less: any speech cuts, Pipecat's default), and how often their speech so far is transcribed meanwhile
+    interrupt_min_words: int = field(default_factory=lambda: int(os.environ.get("INTERRUPT_MIN_WORDS", "2")))
+    interrupt_every: float = field(default_factory=lambda: float(os.environ.get("INTERRUPT_PARTIAL_S", "0.3")))
 
 
 class McpConnection:
@@ -137,16 +141,45 @@ def make_call_processor(cfg: Config, call_id: str):
             self.current, self.current_text, self.current_spoke, self.current_mark = None, "", False, None
             # the operator console took the call: None, "pendent" (the handover line is being said) or "en_linia"
             self.operator, self.handover_heard, self.live_timer = None, False, None
+            # what the line has played (interrupcions.Heard), the answer in progress, and how many of its sentences
+            # the citizen heard when they cut in (None: no cut)
+            self.heard, self.answer_no, self.heard_n = interrupcions.Heard(), 0, None
 
         # ---------------------------------------------------------------- speech out
-        async def say(self, text, force=False):
-            if self.interrupted and not force:  # the citizen cut in: the rest of this answer is not said
-                return
+        async def say(self, text, force=False, agent=False):
+            """Queue a line for the TTS. False if it was not said: the citizen cut in, so the rest of this answer
+            is not said (`force`: a fixed line that is said anyway)."""
+            if self.interrupted and not force:
+                return False
             spoken = dir_en_veu(text, self.idioma.actual)
             if text not in FILLER.values():
                 self.current_spoke = True
+            self.heard.queued(text, agent and text not in FILLER.values(), self.answer_no)
             self.events.append({"t": round(time.monotonic(), 3), "agent": text, "tts": spoken})
             await self.push_frame(TTSSpeakFrame(spoken))
+            return True
+
+        async def say_answer(self, text):
+            """What the agent says: its sentences are the ones a cut can take out of its history."""
+            return await self.say(text, agent=True)
+
+        def cut_in(self):
+            """An interruption reached the call: what was still queued for the line is not said. If the citizen
+            spoke over Digui or a sentence of the answer was dropped, the agent's history keeps only what was heard
+            and the call log (and the console) record the cut."""
+            was_speaking, self.interrupted = self.bot_speaking, True
+            heard, unheard = self.heard.cut()
+            mine = lambda e: e["agent"] and e["torn"] == self.answer_no  # noqa: E731
+            lost = [e["text"] for e in unheard if mine(e)]
+            if not (lost or was_speaking) or self.operator:
+                return
+            n = sum(1 for e in heard if mine(e))
+            if self.agent and lost:
+                self.heard_n = n
+                self.agent.keep_heard(n)
+            playing = next((e["text"] for e in reversed(heard) if e["estat"] == "sona"), None)
+            self.events.append({"t": round(time.monotonic(), 3), "interrupcio": {
+                "dites": n, "no_dites": lost, "tallada": playing, "parlava": was_speaking}})
 
         async def hang_up(self, reason):
             self.ending = True
@@ -176,6 +209,7 @@ def make_call_processor(cfg: Config, call_id: str):
         async def citizen_turn(self, text):
             async with self.lock:
                 self.busy, self.interrupted, self.current_spoke = True, False, False
+                self.answer_no, self.heard_n = self.answer_no + 1, None
                 if self.agent:
                     self.current_mark = (len(self.agent.messages), len(self.agent.citizen_texts), len(self.agent.log))
                 try:
@@ -191,18 +225,21 @@ def make_call_processor(cfg: Config, call_id: str):
                         await self.say(FALLBACK_SYSTEM[self.idioma.actual])
                         return await self.hang_up("sense_agent")
                     try:
-                        turn = await self.agent.turn(text, self.say, idioma=self.idioma.actual)
+                        self.agent.cut = lambda: self.interrupted  # the agent stops where the citizen cut in
+                        turn = await self.agent.turn(text, self.say_answer, idioma=self.idioma.actual)
                     except Exception as e:  # noqa: BLE001 - the LLM or MCP failed: never leave the line dead
                         logger.exception(f"agent turn failed: {e}")
                         await self.say(FALLBACK_SYSTEM[self.idioma.actual])
                         return await self.hang_up("error_agent")
+                    if self.heard_n is not None:  # cut while the turn was still running: what came after too
+                        self.agent.keep_heard(self.heard_n)
                     self.events.append({"t": round(time.monotonic(), 3), "torn": {k: v for k, v in turn.items()
                                                                                   if k != "text"}})
                     if self.agent.derivat:
                         if consola.HUB.consoles and consola.HUB.call_id == call_id:  # an operator is watching
                             return await self.hand_over("agent")
                         return await self.hang_up("derivat")
-                    kp = None if self.keypad_offered else teclat.offer(turn["text"])
+                    kp = None if self.keypad_offered or self.interrupted else teclat.offer(turn["text"])
                     if kp:  # once per call: invite the keypad for the DNI/NIE, postal code and IBAN
                         self.keypad_offered, line = True, kp[1]
                         await self.say(line, force=True)
@@ -242,6 +279,7 @@ def make_call_processor(cfg: Config, call_id: str):
                 self.busy = False
             if self.bot_speaking:
                 await self.broadcast_interruption()  # nor what was queued of it
+                self.heard.cut()
             self.handover_heard = False
             await self.say(HANDOVER[self.idioma.actual], force=True)
             self.live_timer = self.create_task(self._live_after(HANDOVER_MAX_S), "operator-live")
@@ -342,7 +380,7 @@ def make_call_processor(cfg: Config, call_id: str):
                     self.keys_timer = asyncio.ensure_future(self.keys_wait())
                 return
             if isinstance(frame, InterruptionFrame):
-                self.interrupted = True  # the rest of this answer is not said; tools already called still finish
+                self.cut_in()  # the rest of this answer is not said; tools already called still finish
             elif isinstance(frame, UserStartedSpeakingFrame):
                 self.user_speaking = True
                 self.silences.reset()
@@ -461,12 +499,14 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
     stt = stt or (make_remote_stt(cfg) if cfg.asr_url else make_stt(cfg))
     tts = tts or make_tts(cfg)
     user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
-        vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout))
+        vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout,
+        user_turn_strategies=interrupcions.turn_strategies(cfg.interrupt_min_words)))
     logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}, prompt {cfg.agent_prompt}), "
                 f"mcp {cfg.mcp_url}")
     call_proc = make_call_processor(cfg, call_id)
     line = consola.Line(raw, call["stream_id"], lambda: call_proc.request_operator("boto"))
-    pipeline = Pipeline([transport.input(), stt, user, call_proc, tts, transport.output()])
+    pipeline = Pipeline([transport.input(), stt, user, call_proc, tts, transport.output(),
+                         interrupcions.heard_processor(call_proc.heard)])
     worker = PipelineWorker(pipeline, params=PipelineParams(audio_in_sample_rate=8000, audio_out_sample_rate=8000,
                                                             enable_metrics=True))
 
@@ -485,6 +525,11 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
 
 
 _SHARED = {}
+
+
+def with_early_words(cls, cfg):
+    """The STT class that also transcribes speech over Digui as it goes, when words decide the cut."""
+    return interrupcions.early_words(cls, every_s=cfg.interrupt_every) if cfg.interrupt_min_words > 1 else cls
 
 
 def make_remote_stt(cfg):
@@ -527,7 +572,7 @@ def make_remote_stt(cfg):
             if text:
                 yield TranscriptionFrame(text, self._user_id, time_now_iso8601(), None)
 
-    return RemoteWhisperSTTService()
+    return with_early_words(RemoteWhisperSTTService, cfg)()
 
 
 class BeamWhisper:
@@ -561,7 +606,7 @@ def make_stt(cfg):
             if unsupported:
                 raise ValueError(unsupported)
 
-    return SharedWhisperSTTService(
+    return with_early_words(SharedWhisperSTTService, cfg)(
         device=cfg.stt_device, compute_type=cfg.stt_compute, ttfs_p99_latency=cfg.stt_ttfs,
         settings=WhisperSTTService.Settings(model=cfg.stt_model, language=cfg.stt_language or None,
                                             no_speech_prob=cfg.stt_no_speech))
