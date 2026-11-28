@@ -132,10 +132,11 @@ export const LATENCIA = {
 
 // ─── Despliegue ─────────────────────────────────────────────────────────────────────────────────────────────────
 export const DESPLEGAMENT = {
-  /** Coste en € por llamada. plan.md «Benchmark» lo pide; no está medido en ningún doc. */
-  euroPerTrucada: null as number | Pendent,
-  /** Llamadas simultáneas por GPU (H100 o L4). plan.md «Capa C» lo pide; no está medido. */
-  trucadesPerGpu: null as number | Pendent,
+  /** cifras.md y carga.md (MN5 job 49491131, 28/11): una H100 con el ASR, el LLM y OmniVoice juntos, a 2 llamadas,
+   *  38,7 llamadas/h a 3,79 USD/h (Lambda) = 0,089 €. Con AWS, 0,16; con GCP, 0,26. El 012: ~6,2 €. */
+  euroPerTrucada: 0.09 as number | Pendent,
+  /** carga.md: 2 sostenidas (10 min, p95 1,43 s, 0 errores) con todo en la misma H100. Sin el TTS en la GPU, 8. */
+  trucadesPerGpu: 2 as number | Pendent,
 } as const;
 
 // ─── Capa C: texto frente a voz ─────────────────────────────────────────────────────────────────────────────────
