@@ -35,7 +35,8 @@ encrypted as <set>.jsonl.age, with the sha256 of the plaintext in <set>.sha256).
 
 Sets: dev, train, test and transfer (sealed), and dev-fora (dev-fora.jsonl, 28/11): ten more dev tasks with
 requests out of scope, kept apart so that dev's 44 stay comparable with every earlier pass. Run them together
-with --set dev,dev-fora.
+with --set dev,dev-fora. train-fora (train-fora.jsonl, 28/11) is the same for train: out-of-scope tasks for the
+LoRA v3 teachers; TRAIN is every file the SFT export accepts. A file <set>-<name>.jsonl holds only tasks of <set>.
 """
 import hashlib
 import json
@@ -46,6 +47,7 @@ import subprocess
 TASKS_DIR = pathlib.Path(__file__).with_name("tasks")
 SETS = ("dev", "test", "transfer", "train")  # train: only for the LoRA teacher's trajectories
 SEALED = ("test", "transfer")
+TRAIN = "train,train-fora"  # the tasks a LoRA may learn from (eval.bench.export_sft)
 MOTIUS = {"peticio_usuari", "fora_abast", "crisi", "errors_reconeixement", "dades_invalides", "verificador", "altre"}
 
 
@@ -115,6 +117,8 @@ def load(conjunt, tasks_dir=TASKS_DIR):
     else:
         text = plain.read_text()
     tasks = [validate(json.loads(line)) for line in text.splitlines() if line.strip()]
+    if any(t["conjunt"] != conjunt.split("-")[0] for t in tasks):  # train-fora is train, dev-fora is dev
+        raise TaskError(f"{conjunt}: a task of another set")
     ids = [t["id"] for t in tasks]
     if len(ids) != len(set(ids)):
         raise TaskError(f"{conjunt}: duplicate ids")
