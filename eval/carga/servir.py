@@ -38,6 +38,7 @@ CONFIGS = {
                           "prompt_lookup_min": 2})],
 }
 SERVED = "salamandra-7b-fc-lora2"
+TTS_BUDGET_MS = 300  # plan.md, "Latencia": first TTS audio 0.2–0.3 s. Without a TTS the GPU's bound is 1.5 − 0.3 s
 
 
 def free_port():
@@ -164,12 +165,14 @@ class Study:
             "model": SERVED, "messages": [{"role": "user", "content": "Bon dia"}], "max_tokens": 8})
         return p, url, time.time() - t0
 
-    def run_gen(self, label, url, extra):
+    def run_gen(self, label, url, extra, tts=True):
         cmd = [sys.executable, "-m", "eval.carga.gen", "--label", label, "--llm-url", url, "--model", SERVED,
                "--asr-url", f"http://127.0.0.1:{self.asr_port}", "--profiles", self.a.profiles, "--clips",
                self.a.clips, "--out", str(self.out), "--ramp", str(self.a.ramp), "--note", self.a.note] + extra
-        if not self.a.no_tts:
+        if tts:
             cmd += ["--tts-url", f"http://127.0.0.1:{self.tts_port}"]
+        else:
+            cmd += ["--slo-ms", str(stats.SLO_P95_MS - TTS_BUDGET_MS)]
         with open(self.out / f"{label}.gen.log", "a") as log:
             subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, check=False)
         f = self.out / f"{label}.steps.jsonl"
@@ -189,20 +192,28 @@ class Study:
             self.save()
             return
         try:
-            self.save(state=f"ladder {config}")
-            label = f"{self.a.gpu}-{config}" + ("-smoke" if self.a.smoke else "")
-            steps = self.run_gen(label, url, ["--ladder", ladder, "--window", str(window)])
-            n, failed = stats.capacity(steps)
-            self.status["configs"][config] = {"capacity": n, "first_fail": failed, "vllm_start_s": start_s,
-                                              "steps": [{k: s.get(k) for k in ("n", "turns", "errors", "pass", "why",
-                                                                               "gpu_mem_max_gib")} for s in steps]}
-            self.save()
-            if config in self.a.soak_config.split(",") and self.a.soak and n > 0 and not self.a.smoke:
-                self.save(state=f"soak {config} N={n}")
-                soak = self.run_gen(f"{self.a.gpu}-{config}-soak", url, ["--soak", str(self.a.soak), "--n", str(n)])
-                self.status["configs"][config]["soak"] = {k: soak[-1].get(k) for k in
-                                                          ("n", "turns", "errors", "pass", "why")} if soak else None
+            for mode in self.a.tts_modes.split(","):
+                if mode == "matxa" and self.a.no_tts:
+                    continue
+                if mode == "matxa" and config != "base" and not self.a.tts_all_configs:
+                    continue  # the TTS bound does not depend on the LLM config: measured with base only
+                key = config if mode == "matxa" else f"{config}-sintts"
+                self.save(state=f"ladder {key}")
+                label = f"{self.a.gpu}-{key}" + ("-smoke" if self.a.smoke else "")
+                lad = ladder if mode == "matxa" else self.ladder_for(config, ladder, key="base-sintts")
+                steps = self.run_gen(label, url, ["--ladder", lad, "--window", str(window)], tts=mode == "matxa")
+                n, failed = stats.capacity(steps, p95_ms=steps[0]["slo_p95_ms"] if steps else stats.SLO_P95_MS)
+                self.status["configs"][key] = {"capacity": n, "first_fail": failed, "vllm_start_s": start_s,
+                                               "steps": [{k: s.get(k) for k in ("n", "turns", "errors", "pass", "why",
+                                                                                "gpu_mem_max_gib")} for s in steps]}
                 self.save()
+                if key in self.a.soak_config.split(",") and self.a.soak and n > 0 and not self.a.smoke:
+                    self.save(state=f"soak {key} N={n}")
+                    soak = self.run_gen(f"{self.a.gpu}-{key}-soak", url, ["--soak", str(self.a.soak), "--n", str(n)],
+                                        tts=mode == "matxa")
+                    self.status["configs"][key]["soak"] = {k: soak[-1].get(k) for k in
+                                                           ("n", "turns", "errors", "pass", "why")} if soak else None
+                    self.save()
         finally:
             before = gpu_apps()
             vllm.stop()
@@ -211,10 +222,10 @@ class Study:
                     break
                 time.sleep(2)
 
-    def ladder_for(self, config, ladder):
+    def ladder_for(self, config, ladder, key="base"):
         """--skip-low: a config after base starts at the step below half of base's capacity, to save GPU time. The
         steps it skips passed with base, and the variants only make the LLM faster or give it more KV cache."""
-        base = self.status["configs"].get("base", {}).get("capacity")
+        base = self.status["configs"].get(key, {}).get("capacity")
         if not self.a.skip_low or config == "base" or not base:
             return ladder
         steps = [int(x) for x in ladder.split(",")]
@@ -231,7 +242,7 @@ class Study:
             ladder = "1,4" if self.a.smoke else self.a.ladder
             window = 40 if self.a.smoke else self.a.window
             for c in configs:
-                self.run_config(c, self.ladder_for(c, ladder), window)
+                self.run_config(c, ladder, window)
             self.save(state="done", finished=time.strftime("%Y-%m-%dT%H:%M:%S%z"))
         except Exception as e:  # noqa: BLE001
             self.save(state="failed", error=f"{type(e).__name__}: {e}")
@@ -250,7 +261,10 @@ def main(argv=None):
     ap.add_argument("--tts-cuda", action="store_true")
     ap.add_argument("--tts-sessions", type=int, default=4)
     ap.add_argument("--tts-threads", type=int, default=0)
-    ap.add_argument("--no-tts", action="store_true", help="no TTS stage (first audio = sentence ready)")
+    ap.add_argument("--no-tts", action="store_true", help="do not start the TTS server (only the sintts mode)")
+    ap.add_argument("--tts-modes", default="matxa,none",
+                    help="matxa: real TTS, SLO 1.5 s; none: first audio = sentence ready, SLO 1.5 − 0.3 s")
+    ap.add_argument("--tts-all-configs", action="store_true", help="also the matxa ladder for fp8 and ngram")
     ap.add_argument("--configs", default="base,fp8,ngram")
     ap.add_argument("--ladder", default="1,2,4,8,16,24,32,48,64")
     ap.add_argument("--window", type=float, default=120)

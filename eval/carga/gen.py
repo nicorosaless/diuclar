@@ -56,9 +56,12 @@ class Clips:
     """Citizen audio for the ASR: phone-channel clips (eval/carga/clips.py), picked by the nearest duration."""
 
     def __init__(self, path=None, seconds=(2, 5, 10, 20, 30)):
+        self.chars_per_s = CHARS_PER_S
         if path:
             z = np.load(path)
             self.audio = [z[f"clip{i}"] for i in range(int(z["n"]))]
+            if "meta" in z:  # Matxa's measured speaking rate (clips.py), for the playback time without a TTS
+                self.chars_per_s = json.loads(str(z["meta"])).get("agent_chars_per_s") or CHARS_PER_S
         else:  # tests: noise of the right length, no model needed
             rng = np.random.default_rng(0)
             self.audio = [(rng.normal(0, 3000, int(s * 16000))).astype("<i2") for s in seconds]
@@ -91,7 +94,7 @@ class Env:
     async def tts(self, text):
         """(ms to the first audio byte, seconds of audio). Streams, so a TTS that sends audio early is measured early."""
         if not self.tts_url:
-            return 0.0, len(text) / CHARS_PER_S
+            return 0.0, len(text) / self.clips.chars_per_s
         t0, first, n = now(), None, 0
         async with self.client.stream("POST", f"{self.tts_url}/tts", json={"text": text}) as r:
             if r.status_code != 200:
@@ -574,13 +577,13 @@ async def main_async(args):
     raw_f = out / f"{args.label}.turns.jsonl.gz"
     raw = []
     meta = {"label": args.label, "model": args.model, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-            "profiles": len(profiles), "ramp_s": args.ramp, "window_s": args.window, "slo_p95_ms": stats.SLO_P95_MS,
+            "profiles": len(profiles), "ramp_s": args.ramp, "window_s": args.window, "slo_p95_ms": args.slo_ms, "tts": bool(args.tts_url),
             "note": args.note}
     try:
         if args.soak:
             s, turns = await run_step(env, profiles, args.n, args.ramp, args.soak, seed=args.seed, raw=raw)
             bins = drift(turns, args.ramp)
-            ok, why = soak_verdict(s, bins)
+            ok, why = soak_verdict(s, bins, p95_ms=args.slo_ms)
             rec = {**meta, **s, "soak": True, "bins": bins, "pass": ok, "why": why}
             print(json.dumps({k: rec[k] for k in ("n", "turns", "errors", "pass", "why")}), flush=True)
             with steps_f.open("a") as f:
@@ -588,7 +591,7 @@ async def main_async(args):
         else:
             for n in [int(x) for x in args.ladder.split(",")]:
                 s, _ = await run_step(env, profiles, n, args.ramp, args.window, seed=args.seed, raw=raw)
-                ok, why = stats.meets_slo(s)
+                ok, why = stats.meets_slo(s, p95_ms=args.slo_ms)
                 rec = {**meta, **s, "pass": ok, "why": why}
                 print(json.dumps({"n": n, "turns": s["turns"], "errors": s["errors"], "e2e_p95": s["e2e_ms"]["p95"],
                                   "e2e_p50": s["e2e_ms"]["p50"], "gpu_mem": s.get("gpu_mem_max_gib"),
@@ -623,6 +626,8 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="eval/results/carga")
     ap.add_argument("--note", default="")
+    ap.add_argument("--slo-ms", type=float, default=stats.SLO_P95_MS,
+                    help="p95 bound; without a TTS, 1200 (1.5 s minus the TTS budget, docs/carga.md)")
     asyncio.run(main_async(ap.parse_args(argv)))
 
 

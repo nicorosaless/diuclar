@@ -18,6 +18,10 @@ Las cifras van al pitch (§ «Despliegue» de [plan.md](plan.md#pitch-5-min-form
 - **Precisión:** un cambio que altere los números del modelo (fp8) solo vale si en dev no baja más de 3 puntos frente a la base, con el comando de [Comprobación de precisión](#comprobación-de-precisión-de-fp8-mn5). Mientras no se lance, la fila de fp8 sale marcada como pendiente. ngram verifica cada token con el modelo completo, así que no cambia la salida con temperatura 0.
 - **Aguante:** 10 minutos seguidos a la capacidad medida. Pasa con 0 errores, p95 ≤ 1,5 s y sin deriva: el p95 de los 3 últimos minutos no supera en más de un 25 % al de los 3 primeros.
 
+**Añadido el 28/11 a las 03:45, antes de medir cualquier escalera:** en la A100 de Colab, Matxa tarda 3,6 s en sintetizar una frase de 7,4 s de audio con 3 hilos de CPU, 4,5 s con 12 hilos y 6,2 s con CUDA (el grafo ONNX añade 122 copias entre CPU y GPU). Una respuesta que empieza con una frase larga no puede cumplir 1,5 s con Matxa, con ninguna GPU. Por eso cada escalera se mide de dos formas:
+- **Con Matxa** (en CPU, 4 sesiones de 3 hilos, como en producción hoy): es el SLO tal cual. Solo con la base, porque el TTS no depende de la configuración del LLM.
+- **Sin TTS** (`sintts`): el primer audio es el momento en que la frase está lista y verificada. Mide la GPU (LLM y ASR) para un TTS que dé el primer audio en 300 ms, el presupuesto del TTS en [plan.md](plan.md#latencia). Su SLO es **p95 ≤ 1,2 s** (1,5 − 0,3) y 0 errores. La capacidad de una GPU y el coste salen de aquí; la fila con Matxa dice cuánto falta hasta tener ese TTS.
+
 ## Montaje
 
 Todo en una GPU, como en producción: el LLM, Whisper y Matxa comparten la tarjeta. El generador corre en la misma máquina, contra `127.0.0.1`.
@@ -26,7 +30,7 @@ Todo en una GPU, como en producción: el LLM, Whisper y Matxa comparten la tarje
 |---|---|---|
 | LLM | `vllm serve` del modelo fusionado `salamandra-7b-fc-lora2` | Prefix caching, parser `hermes`, `max-model-len 8192`, streaming |
 | ASR | `eval/voz/asr_server.py` | Whisper `whisper-large-v3-ca-punctuated-3370h`, transformers fp16, una transcripción a la vez (como en `/prova`) |
-| TTS | `eval/carga/tts_server.py` | Matxa ONNX con 4 sesiones. Es la etapa enchufable: otro TTS sirve el mismo `POST /tts` y el generador mide su primer byte |
+| TTS | `eval/carga/tts_server.py` | Matxa ONNX en CPU, 4 sesiones de 3 hilos. Es la etapa enchufable: otro TTS sirve el mismo `POST /tts` y el generador mide su primer byte |
 
 **Generador** (`eval/carga/gen.py`). N llamadas a la vez, que arrancan escalonadas durante 30 s. Cuando una llamada acaba, entra otra en su hueco. Cada llamada reproduce una conversación real de la capa C (`eval/carga/perfil.py`):
 

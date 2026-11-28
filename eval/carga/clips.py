@@ -10,6 +10,11 @@ generator sends the clip nearest to each turn's audio_s.
 Also measures Matxa's speaking rate with the agent's voice (elia), for the call-length estimate in perfil.summary.
 
     uv run --extra voz python -m eval.carga.clips --out eval/results/carga/inputs/clips.npz [--n 96]
+
+On a GPU machine without the traces: export the texts on the box, synthesise there.
+
+    uv run python -m eval.carga.clips --export-texts texts.json          # box: the picked turns, no audio
+    python -m eval.carga.clips --texts texts.json --out clips.npz        # GPU machine (Matxa on CPU or --cuda)
 """
 import argparse
 import json
@@ -44,12 +49,30 @@ def agent_sentences(paths=None, n=40):
     return out
 
 
+def pick(n):
+    turns = sorted(citizen_turns(), key=lambda t: t["audio_s"])
+    return [turns[round(i * (len(turns) - 1) / (n - 1))] for i in range(n)]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--out", default=None)
     ap.add_argument("--n", type=int, default=96)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--cuda", action="store_true")
+    ap.add_argument("--model", default=None, help="Matxa ONNX file (default: Hugging Face)")
+    ap.add_argument("--texts", default=None, help="texts.json from --export-texts instead of the traces")
+    ap.add_argument("--export-texts", default=None)
     args = ap.parse_args(argv)
+    if args.export_texts:
+        with open(args.export_texts, "w") as f:
+            json.dump({"citizen": pick(args.n), "agent": agent_sentences()}, f, ensure_ascii=False)
+        return
+    if args.texts:
+        with open(args.texts) as f:
+            texts = json.load(f)
+    else:
+        texts = {"citizen": pick(args.n), "agent": agent_sentences()}
 
     from eval.asr.capa_b import phone_channel
     from eval.bench.voz_channel import voice_for
@@ -57,9 +80,8 @@ def main(argv=None):
     from gencat.voz.normalitzador import dir_en_veu
     from gencat.voz.politica import detect_lang
 
-    turns = sorted(citizen_turns(), key=lambda t: t["audio_s"])
-    picks = [turns[round(i * (len(turns) - 1) / (args.n - 1))] for i in range(args.n)]
-    voice = MatxaVoice(threads=args.threads)
+    picks = texts["citizen"]
+    voice = MatxaVoice(args.model, threads=args.threads, use_cuda=args.cuda)
     arrays, meta = {}, []
     t0 = time.monotonic()
     for i, t in enumerate(picks):
@@ -71,13 +93,13 @@ def main(argv=None):
     synth_s = time.monotonic() - t0
     # the agent's speaking rate: characters of written text per second of Matxa audio, voice elia
     chars = secs = 0
-    for s in agent_sentences():
+    for s in texts["agent"]:
         wav = voice.say(dir_en_veu(s, "ca"))
         chars, secs = chars + len(s), secs + len(wav) / SAMPLE_RATE
     info = {"clips": meta, "agent_chars_per_s": chars / secs if secs else None, "synth_s": synth_s}
-    np.savez(args.out, n=np.array(args.n), meta=np.array(json.dumps(info)), **arrays)
+    np.savez(args.out, n=np.array(len(picks)), meta=np.array(json.dumps(info)), **arrays)
     durs = [m["clip_s"] for m in meta]
-    print(json.dumps({"n": args.n, "clip_s_min": min(durs), "clip_s_max": max(durs),
+    print(json.dumps({"n": len(picks), "providers": voice.sess.get_providers(), "clip_s_min": min(durs), "clip_s_max": max(durs),
                       "clip_s_mean": sum(durs) / len(durs), "agent_chars_per_s": info["agent_chars_per_s"],
                       "synth_s": round(synth_s, 1)}))
 
