@@ -132,7 +132,8 @@ class Study:
         if self.a.asr_ld_library_path:  # faster-whisper (CTranslate2) needs CUDA 12 libraries next to a CUDA 13 torch
             env["LD_LIBRARY_PATH"] = self.a.asr_ld_library_path + ":" + env.get("LD_LIBRARY_PATH", "")
         asr = Proc("asr", [py, "-m", "eval.voz.asr_server", "--model", self.a.asr_model, "--port", str(self.asr_port),
-                           "--host", "127.0.0.1", "--backend", self.a.asr_backend, "--beam", str(self.a.asr_beam)],
+                           "--host", "127.0.0.1", "--backend", self.a.asr_backend, "--beam", str(self.a.asr_beam),
+                           "--workers", str(self.a.asr_workers)],
                    self.out / "asr.log", env=env)
         self.procs.append(asr)
         tts = None
@@ -264,6 +265,7 @@ def main(argv=None):
     ap.add_argument("--asr-model", required=True)
     ap.add_argument("--asr-backend", default="transformers", choices=("transformers", "faster-whisper"))
     ap.add_argument("--asr-beam", type=int, default=5)
+    ap.add_argument("--asr-workers", type=int, default=1)
     ap.add_argument("--asr-ld-library-path", default=None)
     ap.add_argument("--tts-model", default=None)
     ap.add_argument("--tts-cuda", action="store_true")

@@ -32,11 +32,11 @@ def transformers_backend(model_path, device):
     return run
 
 
-def faster_whisper_backend(model_path, device, beam):
+def faster_whisper_backend(model_path, device, beam, workers=1):
     from faster_whisper import WhisperModel
     model = WhisperModel(model_path, device="cuda" if device.startswith("cuda") else "cpu",
                          device_index=int(device.split(":")[1]) if ":" in device else 0,
-                         compute_type="float16" if device.startswith("cuda") else "int8")
+                         compute_type="float16" if device.startswith("cuda") else "int8", num_workers=workers)
 
     def run(audio, language):
         segments, _ = model.transcribe(audio, language=None if language in ("", "auto") else language,
@@ -45,11 +45,12 @@ def faster_whisper_backend(model_path, device, beam):
     return run
 
 
-def app(model_path, device="cuda:0", backend="transformers", beam=5):
+def app(model_path, device="cuda:0", backend="transformers", beam=5, workers=1):
     from fastapi import FastAPI, Request
-    run = (faster_whisper_backend(model_path, device, beam) if backend == "faster-whisper"
+    run = (faster_whisper_backend(model_path, device, beam, workers) if backend == "faster-whisper"
            else transformers_backend(model_path, device))
-    lock = threading.Lock()  # one transcription at a time on the GPU, as one shared model in the pipeline
+    # one transcription at a time per worker (transformers: always one); more wait their turn
+    lock = threading.Semaphore(workers if backend == "faster-whisper" else 1)
     api = FastAPI()
 
     def locked(audio, language):
@@ -58,8 +59,8 @@ def app(model_path, device="cuda:0", backend="transformers", beam=5):
 
     @api.get("/health")
     def health():
-        return {"ok": True, "model": model_path, "backend": backend, **({"beam": beam} if backend != "transformers"
-                                                                       else {})}
+        return {"ok": True, "model": model_path, "backend": backend,
+                **({"beam": beam, "workers": workers} if backend != "transformers" else {})}
 
     @api.post("/transcribe")
     async def transcribe(request: Request, language: str = "ca"):
@@ -78,12 +79,14 @@ def main(argv=None):
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--backend", default="transformers", choices=("transformers", "faster-whisper"))
-    ap.add_argument("--beam", type=int, default=5, help="faster-whisper beam (Pipecat's WhisperSTTService: 5)")
+    ap.add_argument("--beam", type=int, default=5, help="faster-whisper beam (Pipecat's WhisperSTTService: 5; "
+                                                         "layer B measured 1)")
+    ap.add_argument("--workers", type=int, default=1, help="faster-whisper: transcriptions at once on the GPU")
     # default: bound on the node so the login node can forward it (as vLLM in the benchmark jobs); MN5's internal
     # network only. The load study (eval/carga/servir.py) passes 127.0.0.1.
     ap.add_argument("--host", default="0.0.0.0")
     args = ap.parse_args(argv)
-    uvicorn.run(app(args.model, args.device, args.backend, args.beam), host=args.host, port=args.port,
+    uvicorn.run(app(args.model, args.device, args.backend, args.beam, args.workers), host=args.host, port=args.port,
                 log_level="warning")
 
 

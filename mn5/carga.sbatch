@@ -35,7 +35,7 @@ if [ "$ASR_BACKEND" = faster-whisper ]; then
   ASR_MODEL=${ASR_MODEL:-/gpfs/projects/$MN5_ACCOUNT/$USER/models/faster-whisper-large-v3-ca-punctuated-3370h}
   FW=$WORK/pylib-fw
   [ -d $FW/faster_whisper ] || { echo "FAIL $FW missing: run mn5/pylib_fw.sh from the box"; exit 1; }
-  ASR_ARGS="--asr-backend faster-whisper --asr-beam 5 --asr-ld-library-path $FW/nvidia/cublas/lib:$FW/nvidia/cudnn/lib"
+  ASR_ARGS="--asr-backend faster-whisper --asr-beam ${ASR_BEAM:-1} --asr-workers ${ASR_WORKERS:-4} --asr-ld-library-path $FW/nvidia/cublas/lib:$FW/nvidia/cudnn/lib"
 else
   ASR_MODEL=${ASR_MODEL:-/gpfs/projects/$MN5_ACCOUNT/$USER/models/whisper-large-v3-ca-punctuated-3370h-fp16}
   FW=; ASR_ARGS="--asr-backend transformers"
