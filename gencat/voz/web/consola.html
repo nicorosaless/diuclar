@@ -387,6 +387,12 @@ function handle(ev) {
     return;
   }
   if (ev.interrupcio) { sys("El ciutadà interromp: Digui calla"); return; }
+  if (ev.curta) {
+    const t = ev.curta.text, a = ev.curta.accio;
+    sys(a === "descartada" ? `Soroll sobre Digui, no talla: «${t}»` : a === "ajornada"
+      ? `Resposta curta sobre Digui: «${t}», es respon quan acabi` : `Digui respon «${t}»`);
+    return;
+  }
   if (ev.fi) { sys(`Fi: ${ev.fi}`); return; }
 }
 

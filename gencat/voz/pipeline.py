@@ -136,6 +136,7 @@ def make_call_processor(cfg: Config, call_id: str):
             self.ticker = None
             self.seen_user = 0
             self.keypad_offered, self.keys, self.keys_timer = False, "", None  # gencat.voz.teclat
+            self.keypad_said = None  # (history message, invite line) of the last keypad invite
             self.events = EventLog(call_id)  # call log: what was heard, said, and decided (also fed to /prova)
             # the turn in progress, to merge it with the next one if the citizen was only pausing ("Bon dia." ...)
             self.current, self.current_text, self.current_spoke, self.current_mark = None, "", False, None
@@ -146,7 +147,7 @@ def make_call_processor(cfg: Config, call_id: str):
             self.heard, self.answer_no, self.heard_n = interrupcions.Heard(), 0, None
 
         # ---------------------------------------------------------------- speech out
-        async def say(self, text, force=False, agent=False):
+        async def say(self, text, force=False, agent=False, teclat=False):
             """Queue a line for the TTS. False if it was not said: the citizen cut in, so the rest of this answer
             is not said (`force`: a fixed line that is said anyway)."""
             if self.interrupted and not force:
@@ -154,7 +155,7 @@ def make_call_processor(cfg: Config, call_id: str):
             spoken = dir_en_veu(text, self.idioma.actual)
             if text not in FILLER.values():
                 self.current_spoke = True
-            self.heard.queued(text, agent and text not in FILLER.values(), self.answer_no)
+            self.heard.queued(text, agent and text not in FILLER.values(), self.answer_no, teclat)
             self.events.append({"t": round(time.monotonic(), 3), "agent": text, "tts": spoken})
             await self.push_frame(TTSSpeakFrame(spoken))
             return True
@@ -162,6 +163,11 @@ def make_call_processor(cfg: Config, call_id: str):
         async def say_answer(self, text):
             """What the agent says: its sentences are the ones a cut can take out of its history."""
             return await self.say(text, agent=True)
+
+        def short_answer(self, text, accio):
+            """A short transcript over Digui (interrupcions.turn_strategies): dropped as noise, held until Digui
+            stops, or delivered as the citizen's turn."""
+            self.events.append({"t": round(time.monotonic(), 3), "curta": {"text": text, "accio": accio}})
 
         def cut_in(self):
             """An interruption reached the call: what was still queued for the line is not said. If the citizen
@@ -177,6 +183,12 @@ def make_call_processor(cfg: Config, call_id: str):
             if self.agent and lost:
                 self.heard_n = n
                 self.agent.keep_heard(n)
+            invite = next((e for e in heard + unheard if e["teclat"] and e["torn"] == self.answer_no
+                           and e["estat"] != "dit"), None)
+            if invite and self.keypad_said:  # the invite was not heard whole: out of history, offered again later
+                msg, line = self.keypad_said
+                msg["content"] = (msg.get("content") or "").replace(line, "").strip() or None
+                self.keypad_offered, self.keypad_said = False, None
             playing = next((e["text"] for e in reversed(heard) if e["estat"] == "sona"), None)
             self.events.append({"t": round(time.monotonic(), 3), "interrupcio": {
                 "dites": n, "no_dites": lost, "tallada": playing, "parlava": was_speaking}})
@@ -242,9 +254,10 @@ def make_call_processor(cfg: Config, call_id: str):
                     kp = None if self.keypad_offered or self.interrupted else teclat.offer(turn["text"])
                     if kp:  # once per call: invite the keypad for the DNI/NIE, postal code and IBAN
                         self.keypad_offered, line = True, kp[1]
-                        await self.say(line, force=True)
+                        await self.say(line, force=True, teclat=True)
                         last = next(m for m in reversed(self.agent.messages) if m["role"] == "assistant")
                         last["content"] = f"{last.get('content') or ''} {line}".strip()
+                        self.keypad_said = (last, line)
                 finally:
                     self.busy, self.last_activity, self.current_mark = False, time.monotonic(), None
 
@@ -498,12 +511,12 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
         audio_in_enabled=True, audio_out_enabled=True, add_wav_header=False, serializer=serializer))
     stt = stt or (make_remote_stt(cfg) if cfg.asr_url else make_stt(cfg))
     tts = tts or make_tts(cfg)
+    call_proc = make_call_processor(cfg, call_id)
     user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
         vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout,
-        user_turn_strategies=interrupcions.turn_strategies(cfg.interrupt_min_words)))
+        user_turn_strategies=interrupcions.turn_strategies(cfg.interrupt_min_words, on_short=call_proc.short_answer)))
     logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}, prompt {cfg.agent_prompt}), "
                 f"mcp {cfg.mcp_url}")
-    call_proc = make_call_processor(cfg, call_id)
     line = consola.Line(raw, call["stream_id"], lambda: call_proc.request_operator("boto"))
     pipeline = Pipeline([transport.input(), stt, user, call_proc, tts, transport.output(),
                          interrupcions.heard_processor(call_proc.heard)])
