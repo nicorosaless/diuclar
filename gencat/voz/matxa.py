@@ -41,12 +41,15 @@ class MatxaVoice:
     """The ONNX model on CPU or GPU. `say()` is blocking (about 0.1 to 0.3 s per sentence on CPU)."""
 
     def __init__(self, model_path=None, speaker=DEFAULT_SPEAKER, length_scale=1.0, temperature=0.667, use_cuda=False,
-                 threads=0):
+                 threads=0, cuda_mem_limit=None):
         import onnxruntime as ort
         if model_path is None:
             from huggingface_hub import hf_hub_download
             model_path = hf_hub_download(REPO, ONNX)
-        providers = (["CUDAExecutionProvider"] if use_cuda else []) + ["CPUExecutionProvider"]
+        # cuda_mem_limit (bytes): cap the CUDA arena, so Matxa can share the GPU with vLLM and Whisper
+        cuda = ("CUDAExecutionProvider", {"gpu_mem_limit": int(cuda_mem_limit), "arena_extend_strategy":
+                                          "kSameAsRequested"}) if cuda_mem_limit else "CUDAExecutionProvider"
+        providers = ([cuda] if use_cuda else []) + ["CPUExecutionProvider"]
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads  # 0: all cores; a pool of sessions sets fewer each
         self.sess = ort.InferenceSession(str(model_path), sess_options=opts, providers=providers)

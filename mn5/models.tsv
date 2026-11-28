@@ -14,3 +14,4 @@ salamandra-2b-base	models/salamandra-2b-instruct	1	-	8192
 ft-2b-v2	out/ft-2b-v2/merged	1	-	8192	
 salamandra-7b-fc-lora	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora/merged	1	hermes	8192	
 salamandra-7b-fc-lora2	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v2/merged	1	hermes	8192	
+salamandra-7b-fc-lora2-fp8	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v2/merged	1	hermes	8192	--quantization fp8

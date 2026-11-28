@@ -46,9 +46,11 @@ def main(argv=None):
     ap.add_argument("--model", required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--device", default="cuda:0")
+    # default: bound on the node so the login node can forward it (as vLLM in the benchmark jobs); MN5's internal
+    # network only. The load study (eval/carga/servir.py) passes 127.0.0.1.
+    ap.add_argument("--host", default="0.0.0.0")
     args = ap.parse_args(argv)
-    # bound on the node so the login node can forward it (as vLLM in the benchmark jobs); MN5's internal network only
-    uvicorn.run(app(args.model, args.device), host="0.0.0.0", port=args.port, log_level="warning")
+    uvicorn.run(app(args.model, args.device), host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":
