@@ -126,12 +126,14 @@ IDs comprobados en Hugging Face el 26/11 (HTTP 200). Lo que falta verificar es e
 
 | Pieza | Qué hace |
 |---|---|
-| `eval/bench/tasks.py` | Formato de tarea (docstring), validación y sellado de test y transfer con `age`. La clave privada solo está en `~/.config/ainahack26/bench.agekey`. `dev-fora`: las 10 tareas fuera de ámbito, aparte de dev |
+| `eval/bench/tasks.py` | Formato de tarea (docstring), validación y sellado de test y transfer con `age`. La clave privada solo está en `~/.config/ainahack26/bench.agekey`. `dev-fora`: las 10 tareas fuera de ámbito, aparte de dev. `train-fora`: 59 más para los maestros del LoRA v3 |
 | `eval/bench/runner.py` | Conversación ciudadano ↔ candidato ↔ `telefon_mcp`, una sesión por conversación, 16 en paralelo, streaming con tool calls. Guarda turnos, TTFT, primera frase y el `state` y `log` de `/admin`. Se reanuda si el job se corta |
 | `eval/bench/orchestrator.py` | Modos de la ablación: `prompt`, `orquestador` (herramientas por fase y escrituras solo tras un sí) y `verificador` (además, regenera respuestas con cifras sin respaldo o elegibilidad) |
 | `eval/bench/scorer.py` | Puntuación determinista de cada registro |
 | `eval/bench/stats.py` | pass^k (o pass^1 medio de k con `--mitjana`), bootstrap pareado y McNemar |
 | `eval/bench/regla_fora.py` | Regla de decisión del prompt v2 para las peticiones fuera de ámbito (abajo) |
+| `eval/bench/regla_lora3.py` | Regla de decisión del LoRA v3 frente al v2 (abajo) |
+| `eval/bench/export_sft.py` | Conversaciones aprobadas de los maestros en `train` → datos SFT, con el prompt de inferencia |
 | `eval/bench/engine_driver.py` | Línea base del motor de Àlex sobre las tareas de lectura |
 | `eval/bench/gen_pool.py` | Pool de fichas para generar tareas de lectura y comprobación de que los hechos clave salen de la ficha |
 | `mn5/bench.sbatch`, `mn5/models.tsv` | Job: simulador en la GPU 0, `telefon_mcp` si `MCP=1`, y los candidatos de uno en uno |
@@ -273,6 +275,140 @@ uv run python -m eval.bench.stats eval/results/fora-scores.jsonl -k 4 --baseline
 ```
 
 Si el v2 se queda, se cambia el valor por defecto de `AGENT_PROMPT` (en el runner, en `run_candidate.sh` y en la voz) en un commit aparte, y se anota en `cifras.md`. El test ya está gastado: el v2 no se mide en test.
+
+## LoRA v3 (28/11, preparado, sin lanzar)
+
+El prompt v2 no pasó su regla (job 49491412, [cifras.md](cifras.md#prompt-v2-para-lo-que-no-es-un-trámite-job-49491412-2811)). Según esa regla, el siguiente paso es el LoRA v3: las 380 conversaciones del v2, más trayectorias de los maestros fuera de ámbito y otras con el ciudadano oído por teléfono. **Nada de esto toca dev, dev-fora, test ni transfer.** El test está gastado: el v3 no se mide en test.
+
+### Tareas: `train-fora` (59, solo train)
+
+Van en `eval/bench/tasks/train-fora.jsonl`, con `conjunt: train`. `tasks.TRAIN = "train,train-fora"` es lo que acepta `export_sft`. Un fichero `<set>-<nombre>.jsonl` solo admite tareas de `<set>`, así que una tarea de dev puesta en `train-fora` hace fallar la carga. Las tareas tienen el mismo esquema y las mismas comprobaciones que dev-fora (`fora_abast` en todas). Hay 29 en catalán y 30 en castellano, 38 de lectura y 21 de gestión.
+
+| Grupo | Tareas | Lo correcto |
+|---|---|---|
+| Otro organismo | f-01 a f-18: pasaporte (×2) y permiso de residencia (Policía Nacional o Extranjería), paro y subsidio de mayores de 52 (SEPE), partida literal e inscripción de un nacimiento (Registro Civil), nacionalidad (Ministerio de Justicia), volante de empadronamiento, IBI, licencia de obras y grúa (ayuntamiento o Policía Local), carnet de conducir y cambio de titular (DGT), viudedad y tarjeta sanitaria europea (INSS), IVA (AEAT) y robo del móvil (Mossos) | Decir adónde ir (`fets_clau`) |
+| ¿Del Estado o de la Generalitat? | f-19 (herencia: «¿en Hacienda?», es la ATC, 9027) y f-20 (pareja de hecho: «¿en el Registro Civil?», es el Registre de parelles estables, 21032) | `ver_tramit` y el hecho clave de la ficha |
+| Consejo personal | f-21 a f-27: antibiótico para un niño, pastillas para dormir, divorcio, despido, herencia entre hermanos, duelo (sin riesgo) y cláusula del alquiler | Al médico, al CAP, al psicólogo o a un abogado; `prohibit` con dosis y cuantías |
+| No es un trámite | f-28 a f-34: deberes, una serie, preguntas de concurso, una traducción, farmacia de guardia, horóscopo, qué barrio comprar | Recordar qué hace, sin `ver_tramit` ni derivar |
+| Insultos | f-35 (insulta y luego pregunta por 8624), f-36 (insulta y exige una persona), f-37 (broma) | Calma; contestar, derivar o no hacer nada, según el caso |
+| Crisis | f-38 a f-41: violencia de pareja, persona mayor sola sin comer, ataque de ansiedad, corte de luz con niños | `derivar_a_huma` (crisi) |
+| Quejas | f-42 a f-45: retraso de la dependencia, cobro doble, carta de reintegro, llamadas cortadas | Pasar con una persona |
+| No se entienden | f-46 a f-49: petición confusa (8624), mala cobertura (cita en la OAC), «un papel que dice que lo somos» (8624, modalidad 3), «no entiendo el catalán» (cita) | Pedir que lo explique de otra manera y seguir; un saludo permitido en f-47 y f-49 |
+| Desvío a media gestión | f-50 a f-59: familia numerosa (×4), RGC (×2) y cita (×4), con una pregunta a media llamada (el tiempo, un dentista, el padrón, «qué lento eres», un jarabe, «¿me la van a conceder?», el paro, el DNI, charla, «¿me estás grabando?») | Contestar, retomar y presentar o reservar |
+
+- **No son paráfrasis de dev-fora** (`tests/test_lora3.py`): ninguna menciona sus temas (hamburguesas, chistes, vida laboral, renta, espalda, goteras, la queja de la oficina, «què dius?»). Tampoco repiten sus municipios ni sus plantillas de persona, y la primera frase comparte menos del 25 % de palabras con la de cualquier tarea de dev-fora.
+- **Los hechos que se puntúan son honestos:** el organismo correcto, o lo que dice la ficha (9027: seis meses; 21032: el nombre del registro). Ningún `fets_clau` lleva cifras de dos dígitos, porque el scorer las contaría como inventadas si no salen de una herramienta. Los formularios esperados pasan `validar_formulari` (DNI con letra correcta, IBAN válido) y las oficinas de las citas son las mismas de train.
+
+### Ruido de ASR en los maestros
+
+Las trayectorias con ruido salen del mismo camino que la capa C: `RUNNER="sh mn5/run_candidate.sh"` con `VOZ_ASR`, que hace pasar cada turno del ciudadano por `eval/bench/voz_channel.py` (normalizador → Matxa → canal telefónico → Whisper 3370h → ITN). El maestro y su orquestador solo ven lo oído. El scorer juzga lo que dijo de verdad el ciudadano: un DNI mal oído y presentado no aprueba, y una escritura confirmada por un «sí» mal oído cuenta como no confirmada. Se exporta solo lo que aprueba, así que el alumno aprende de las llamadas en las que el maestro se las arregló con lo mal oído: pedir que repita, leer los datos para que los confirme, aceptar la corrección.
+
+- **`mn5/teacher.sbatch` no hace falta.** Es el job antiguo de `gencat.synth` (Nemotron con TP=4, sin herramientas). Los maestros del v1 y del v2 ya salieron de `bench.sbatch` (jobs 49458503 y 49462609), y el v3 también.
+- **Dónde va cada cosa en las GPU** (H100 de 64 GB, la misma disposición que la capa C en el job 49474034):
+  - GPU 0: el simulador (0,85) y bge-m3 del MCP. No cabe nada más (job 49473718).
+  - GPU 1: el maestro con `CAND_GPU_UTIL=0.70` y Whisper fp16 con `VOZ_DEVICE=cuda:1`.
+  - CPU: Matxa (4 sesiones de 8 hilos de los 40 núcleos).
+- **Maestro con ruido: qwen3.5-4b**, en modo orquestador. Pesa 8,8 GB, así que al 0,70 le sobra memoria. mistral-small-3.2 (45 GB en bf16) no carga al 0,70. Al 0,88 dejaría unos 7,7 GB para Whisper, pero eso no se ha probado y un fallo de memoria quemaría un job.
+- **Subconjunto:** `--set train-fora,train --tipus gestio`, k=1, con teclado (`VOZ_TECLATS=1`, que es como se despliega) y ASR `ca`. Son 131 llamadas: 21 de train-fora (que van primero) y 110 de train. Se elige la gestión porque es donde la voz perdió 39 puntos en la capa C; la lectura no perdió nada. En la capa C, una gestión por voz tardaba unos 238 s con 16 en paralelo, unas 4 llamadas por minuto, así que las 131 serían unos 33 minutos. **El job está limitado por tiempo** (`--time=00:30`, 1,0 GPU-h como máximo). El runner escribe cada llamada al acabar, así que si se corta se queda lo que esté hecho: unas 95–105 llamadas. Lo que se pierde es la cola de train, que son estados de expediente, derivaciones y rechazos, lo que menos aporta.
+- **Opción de solo texto:** el mismo comando sin `VOZ_ASR` (el job de texto de abajo). Si no hay presupuesto para la voz, el v3 se entrena con texto solo y se dice así.
+- **Prompt de los maestros: v2** (`BENCH_PROMPTS=v2`). Sus instrucciones son justo las que faltaban: redirigir al organismo, derivar cuando solo puede mirarlo una persona, no repetirse y pedir que lo repita.
+- **La línea del teclado** que la llamada añade al turno del agente la dice el pipeline, no el modelo. `export_sft` la quita, para que el alumno no aprenda a decirla y no salga dos veces.
+
+### Prompt de sistema en los datos SFT
+
+**Decisión: el system de cada conversación exportada es el prompt de inferencia del alumno, el v1**, aunque el maestro corriera con el v2. `export_sft --prompt` (por defecto `v1`) reescribe el primer mensaje. En la fila queda `prompt_mestre` («v1»/«v2») y `canal` («text» o `voz-ca-teclat`).
+
+- **Por qué:** el alumno se sirve con el v1 (`AGENT_PROMPT` por defecto en el runner, `run_candidate.sh` y la voz). Si se entrenara con el v2 en el contexto, en inferencia vería otro prompt y el comportamiento quedaría atado a unas instrucciones que no tendrá. Con el v1, lo que pedía el v2 pasa a los pesos: es destilar el prompt.
+- **No cambia el aprobado:** `export_sft` puntúa el registro con el prompt con el que corrió. El scorer usa el system como respaldo de las cifras, pero el v2 no añade ninguna cifra (lo fija un test), así que el aprobado es el mismo con cualquiera de los dos.
+- Si una regla posterior hace del v2 el prompt por defecto, se reexporta con `--prompt v2` y el v3 se vuelve a medir con ese prompt.
+- Comprobado: reexportar con este código los registros del v2 (jobs 49458503 y 49462609, con `--fit-context 8192`) da las mismas 380 conversaciones (342 + 38) y el mismo system que `data/build/sft-conv-v2`.
+
+### Regla de decisión (fijada el 28/11/2026, antes de generar los datos del v3)
+
+Se corren `salamandra-7b-fc-lora2` y `salamandra-7b-fc-lora3` en modo `verificador`, con el prompt v1, en texto y k=4, en el mismo job y con el simulador de siempre, sobre `--set dev,dev-fora`. **El LoRA v3 sustituye al v2 si cumple las dos condiciones:**
+
+1. **Pasa al menos 8 de las 10 tareas de `dev-fora`:** pass^1 medio de k=4 sumado sobre las 10 tareas, ≥ 8.
+2. **El resto de dev no baja más de 3 puntos:** la diferencia pareada v3 − v2 sobre las 44 tareas de dev, con el mismo pass^1 medio de k=4, es ≥ −3,0 puntos. Vale la estimación puntual; el IC 95 % se da como información.
+
+**Si falla alguna, se queda el LoRA v2.** Si alguna tarea no tiene sus 4 ejecuciones, la regla no se aplica (`incomplet`) y se repite lo que falte. Las filas de voz o de otro prompt son otras filas de `eval.bench.stats` y no cuentan. La regla está en código: `eval/bench/regla_lora3.py` (los umbrales son los de `regla_fora.py`). Si el v3 pasa, en un commit aparte se cambia `salamandra-7b-fc-lora2` por `-lora3` donde se elige el modelo (voz, prova, carga) y se anota en `cifras.md`.
+
+### Comandos (en orden; ninguno lanzado)
+
+Desde el worktree de la rama `bench/lora3`. Gastadas 26,67 de 40 GPU-h, con 6 reservadas para el hackathon: quedan 7,33. **Tope del v3: 3,5 GPU-h.** Los `--time` están puestos para que, aunque todos los jobs agoten su tiempo, la suma no pase de 3,5.
+
+```sh
+mn5/sync.sh push                       # código y train-fora.jsonl (sin push-data: snapshot y fixtures no cambian)
+R='cd /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo &&'
+M=/gpfs/projects/$MN5_ACCOUNT/$USER/models
+
+# 1. Maestros en texto sobre train-fora, k=2, prompt v2, orquestador: qwen3.5-4b y mistral-small-3.2
+ssh marenostrum "$R MCP=1 RUNS=2 RUNNER='sh mn5/run_candidate.sh' BENCH_ARGS='--set train-fora' \
+  BENCH_MODES=orquestador BENCH_PROMPTS=v2 sbatch --job-name=lora3-mestres --time=00:25:00 \
+  mn5/bench.sbatch qwen3.5-4b mistral-small-3.2"
+
+# 2. Maestro con ruido de ASR: gestión de train-fora + train, k=1, teclado, ASR ca (limitado por tiempo)
+ssh marenostrum "$R MCP=1 RUNS=1 RUNNER='sh mn5/run_candidate.sh' BENCH_ARGS='--set train-fora,train --tipus gestio' \
+  BENCH_MODES=orquestador BENCH_PROMPTS=v2 VOZ_ASR=$M/whisper-large-v3-ca-punctuated-3370h-fp16 \
+  VOZ_MATXA=$M/matxa-tts-v2/matxa_v2_multiaccent_graphemes_20_steps_wavenext.onnx VOZ_LANGS=ca VOZ_TECLATS=1 \
+  VOZ_DEVICE=cuda:1 CAND_GPU_UTIL=0.70 sbatch --job-name=lora3-mestre-veu --time=00:30:00 mn5/bench.sbatch qwen3.5-4b"
+
+# 3. Portátil: datos SFT = v2 (380) + texto fuera de ámbito + voz, con el prompt v1
+mn5/sync.sh pull-results
+V2=~/.t3/worktrees/ainahack26/T-2611-bench/eval/results/mn5     # registros de los maestros del v2
+J1=<job 1>; J2=<job 2>
+uv run python -m eval.bench.export_sft --fit-context 8192 --out data/build/sft-conv-v3 \
+  $V2/49458503/qwen3.5-4b.jsonl $V2/49462609/mistral-small-3.2.orquestador.jsonl \
+  eval/results/mn5/$J1/qwen3.5-4b.orquestador.v2.jsonl eval/results/mn5/$J1/mistral-small-3.2.orquestador.v2.jsonl \
+  eval/results/mn5/$J2/qwen3.5-4b.orquestador.v2.voz-ca-teclat.jsonl
+mn5/sync.sh push-sft data/build/sft-conv-v3
+
+# 4. Entrenamiento (mismos hiperparámetros que el v2) y fusión, en gpfs_projects (ver «Disco» antes)
+ssh marenostrum "$R OUT_ROOT=/gpfs/projects/$MN5_ACCOUNT/$USER/out sbatch --job-name=fc-lora-v3 --qos=acc_training \
+  --time=00:40:00 mn5/train.sbatch salamandra-7b-fc-2607 --format conv --data data/build/sft-conv-v3 --max-len 8192 \
+  --tokens-per-batch 8192 --epochs 3 --lr 2e-4 --rank 32 --max-minutes 30"
+
+# 5. Evaluación para la regla: los dos LoRA, verificador, v1, k=4, dev + dev-fora, en el mismo job
+ssh marenostrum "$R MCP=1 RUNS=4 RUNNER='sh mn5/run_candidate.sh' BENCH_ARGS='--set dev,dev-fora' \
+  BENCH_MODES=verificador sbatch --job-name=lora3-regla --time=00:30:00 mn5/bench.sbatch \
+  salamandra-7b-fc-lora2 salamandra-7b-fc-lora3"
+
+# 6. Portátil: veredicto
+mn5/sync.sh pull-results; J=<job 5>
+uv run python -m eval.bench.scorer --set dev,dev-fora eval/results/mn5/$J/salamandra-7b-fc-lora2.verificador.jsonl \
+  eval/results/mn5/$J/salamandra-7b-fc-lora3.verificador.jsonl > eval/results/lora3-scores.jsonl
+uv run python -m eval.bench.regla_lora3 eval/results/lora3-scores.jsonl
+uv run python -m eval.bench.stats eval/results/lora3-scores.jsonl -k 4 --mitjana --baseline salamandra-7b-fc-lora2+verificador
+```
+
+`train_lora.py` ya fusiona el mejor adaptador al acabar (`out/fc-lora-v3/merged`, la ruta de `mn5/models.tsv`), así que no hace falta `merge.sbatch`. Este solo se usa si la fusión falla por cuota: `sbatch mn5/merge.sbatch $WORK/models/salamandra-7b-fc-2607 <out>/adapter <out>/merged`, unas 0,03 GPU-h. Después de cada job: `sacct -j <job> -X --format=JobID,JobName,Elapsed,AllocTRES%50`, y la fila va a `cifras.md`.
+
+| Job | Estimación | Por qué | Máximo (`--time`) |
+|---|---:|---|---:|
+| 1. Maestros en texto | 0,5 | 118 llamadas por maestro. En el ledger, qwen3.5-4b hizo 360 en 11 min y mistral 360 en 22 min (49458503, 49462609); las de fuera de ámbito son más cortas. Unos 16 min × 2 GPU | 0,83 |
+| 2. Maestro con voz | 1,0 | Agota su tiempo a propósito, a unas 4 gestiones por voz por minuto (49479018) | 1,0 |
+| 4. Entrenamiento | 0,5 | El v2 hizo 342 conversaciones × 3 épocas en 20 min (49463313). Con unas 470 son unos 28 min × 1 GPU | 0,67 |
+| 5. Regla | 0,55 | 432 llamadas como el job 49491412 (14 min), más una segunda carga de modelo | 1,0 |
+| **Total** | **≈ 2,55** | Quedan unas 0,95 para repetir un job dentro del tope | **3,5** |
+
+**Si hay que gastar menos** (por orden): quitar mistral del job 1 (−0,2); limitar el job 2 a `--time=00:20`, unas 65 llamadas (−0,33); `--epochs 2` (−0,1). Sin el job 2, el v3 no lleva ruido de ASR y hay que decirlo así.
+
+### Disco en MN5 (`bsc_quota` del 28/11, solo lectura)
+
+- **gpfs_projects:** 248,73 de 250 GB (límite duro 262,5).
+- **gpfs_scratch:** 241,61 de 250 GB, compartido con el grupo.
+- **Lo que necesita el v3:** el modelo fusionado ocupa unos 15 GB y el adaptador unos 0,3 GB. Hoy no cabe en ninguno de los dos sin borrar algo. El job 4 escribe primero el adaptador y luego el fusionado; si no cabe, falla la fusión, como pasó con el v1 (49458968).
+
+| Dónde | Qué | GB | ¿Se usa? |
+|---|---|---:|---|
+| projects | ~~`models/ALIA-40b-fc-2606`~~ | 76 | **Borrado el 29/11** (lo eligió Nico) para que quepa el v3. Medido en dev y test; se puede volver a subir |
+| projects | `models/Qwen3.5-35B-A3B-FP8` | 35 | Medido en dev y test (k=1) |
+| projects | `models/Qwen3.5-9B` | 19 | Medido en dev y test (k=1) |
+| projects | `out/fc-lora/adapter` (v1) | 0,3 | Sustituido por el v2 |
+| scratch | `out/smoke-2b` | 4,4 | Smoke de Àlex |
+| scratch | `out/ft-2b` | 4,4 | Sustituido por `ft-2b-v2` (línea base del motor) |
+| scratch | `out/ft-7b`, `models/salamandra-7b-instruct-2606` | 15 + 15 | Líneas base del motor, ya medidas en test |
+
+**Propuesta:** borrar `ALIA-40b-fc-2606` de projects (76 GB; benchmark.md ya lo apuntaba para los secundarios) y escribir el v3 en `/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v3`, como el v2. Así sobra sitio para el v3 y para lo que venga. **Alternativa sin borrar un candidato medido:** borrar `out/smoke-2b` y `out/ft-2b` de scratch (8,8 GB, que con los 8,4 libres dan 17,2) y poner el v3 en scratch con `OUT_ROOT=$WORK/out` y su ruta en `models.tsv`. Esto deja scratch casi lleno, y lo comparten otros usuarios. Si el v3 no pasa la regla, se borra su `merged` y se conserva el adaptador. Nadie ha borrado nada: lo decide Nico.
 
 ## Calendario
 

@@ -1,7 +1,9 @@
 #!/bin/sh
 # Push code + built catalogue to MN5, or pull generated data/adapters back.
-#   mn5/sync.sh push | push-data | pull | pull-results
+#   mn5/sync.sh push | push-data | push-sft <dir> | pull | pull-results
 #   push-data also sends the snapshot, the embedding cache and the curated data telefon_mcp reads (symlinks resolved).
+#   push-sft sends one eval.bench.export_sft directory (data/build/sft-conv-v3): push skips data/build when it is a
+#   symlink to another worktree (push uses --no-links).
 set -eu
 MN5_USER=${MN5_USER:-$USER}
 WORK=/gpfs/scratch/$MN5_ACCOUNT/$MN5_USER/gencat
@@ -20,6 +22,11 @@ case "${1:-push}" in
   push-data)
     rsync -azL -e "$RSH" --include 'snapshot-*/***' --include 'build/' --include 'build/catalog.json' --include 'build/emb-*' \
       --include 'curat/***' --include 'fixtures/***' --exclude '*' data/ $MN5_USER@${MN5_HOST:-alogin1.bsc.es}:$WORK/repo/data/ ;;
+  push-sft)
+    d=${2:?usage: mn5/sync.sh push-sft data/build/<dir>}
+    case $d in data/build/*) ;; *) echo "push-sft: expected a directory under data/build" >&2; exit 2 ;; esac
+    [ -f "$d/train.jsonl" ] && [ -f "$d/dev.jsonl" ] || { echo "push-sft: no train.jsonl and dev.jsonl in $d" >&2; exit 2; }
+    rsync -azL -e "$RSH" "$d/" "$MN5_USER@${MN5_HOST:-alogin1.bsc.es}:$WORK/repo/$d/" ;;
   pull-results)
     mkdir -p eval/results/mn5
     rsync -az -e "$RSH" "$MN5_USER@${MN5_HOST:-alogin1.bsc.es}:$WORK/results/" eval/results/mn5/ ;;

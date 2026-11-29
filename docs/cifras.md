@@ -47,6 +47,8 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 27/11 | 49477927 | `prova`: el agente y Whisper en una GPU para la página de prueba (`acc_training`; agotó la 1:30) | 1 | 01:30:20 | 1,51 | 25,39 |
 | 28/11 | 49491131 | Carga en H100: escalera con OmniVoice y sin TTS, y 10 min de aguante con OmniVoice | 1 | 00:48:06 | 0,80 | 26,19 |
 | 28/11 | 49491412 | Prompt v2 frente a v1 en dev + dev-fora (54 tareas, k=4, verificador) | 2 | 00:14:20 | 0,48 | 26,67 |
+| 28/11 | 49501163 | LoRA v3, maestros en texto: qwen3.5-4b y mistral-small-3.2 sobre train-fora (59 × k=2, v2, orquestador). Aprueban 67 y 72 de 118 | 2 | 00:14:04 | 0,47 | 27,14 |
+| 28/11 | 49501164 | LoRA v3, maestro por voz: qwen3.5-4b en gestión de train + train-fora con ASR `ca` y teclado; cortado por tiempo a propósito (117 llamadas) | 2 | 00:30:06 | 1,00 | 28,14 |
 
 ## Resultados
 
@@ -411,4 +413,5 @@ Lo que **no** incluye el coste: el TTS (Matxa en CPU no cumple el SLO), la CPU d
 
 - **Veredicto: el v2 no pasa.** El prompt por defecto sigue siendo el v1; el v2 queda en el código (`--prompt v2`) para el LoRA v3.
 - **Dónde falla:** respuestas repetidas (8 de 40 llamadas con el v2; 10 con el v1), no deriva a una persona cuando toca (la queja de dev-f-10, 0 de 4 en los dos prompts) y no dice dónde ir en la vida laboral (dev-f-04, 0 de 4).
-- **Siguiente paso, según la regla:** LoRA v3 con trayectorias fuera de ámbito y transcripciones de dev con ruido de ASR.
+- **Siguiente paso, según la regla:** LoRA v3 con trayectorias fuera de ámbito y con ruido de ASR, siempre sobre tareas de train (nunca de dev). Plan y regla en [benchmark.md](benchmark.md).
+- **Datos del v3 (29/11):** 548 conversaciones (494 de train y 54 para la pérdida de validación): las 380 del v2, 145 de train-fora y 29 por voz (de 117: por voz aprueban pocas). Todas con el prompt v1 de sistema.

@@ -7,7 +7,9 @@
 #SBATCH --cpus-per-task=80
 #SBATCH --time=02:00:00
 #SBATCH --output=/gpfs/scratch/$MN5_ACCOUNT/%u/gencat/logs/teacher-%j.out
-# Serve Nemotron-Super-49B (already on MN5) with vLLM and generate synthetic conversations.
+# Serve Nemotron-Super-49B (already on MN5) with vLLM and generate synthetic conversations (gencat.synth, the old
+# single-turn SFT). The benchmark LoRAs (v1–v3) take their teacher trajectories from mn5/bench.sbatch with
+# RUNNER="sh mn5/run_candidate.sh" on the train sets instead: docs/benchmark.md «LoRA v3».
 source /gpfs/scratch/$MN5_ACCOUNT/$USER/gencat/repo/mn5/env.sh
 cd $WORK/repo
 run vllm serve $TEACHER --served-model-name teacher --tensor-parallel-size 4 --trust-remote-code \
