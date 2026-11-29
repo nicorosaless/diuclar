@@ -627,6 +627,12 @@ class EchoTests(unittest.TestCase):
         from gencat.voz.interrupcions import is_echo
         greeting = ["Generalitat de Catalunya, bon dia. Sóc l'assistent virtual. En què el puc ajudar?"]
         self.assertTrue(is_echo("Generalitat de Catalunya.", greeting))
+        self.assertTrue(is_echo("Generalitat de catalanès.", greeting))  # Whisper's version of the echo, 29/11
+        self.assertTrue(is_echo("Generalitat de catalanès, bon dia, sóc", greeting))
+        self.assertFalse(is_echo("Hola, molt bones, què tal? Com et dius?",
+                                 ["Hola, sóc l'assistent virtual de la Generalitat de Catalunya."]))
+        self.assertFalse(is_echo("Vale, ho vull fer presencialment. On he d'anar?",
+                                 ["Per internet, necessites un certificat digital o l'idCAT Mòbil."]))
         self.assertTrue(is_echo("Què necessites?", ["Puc ajudar-te amb tràmits.", "Què necessites?"]))
         self.assertFalse(is_echo("Sí.", ["Sí, t'escolto."]))  # one word is an answer, never an echo
         self.assertFalse(is_echo("Hola, hola, hola, hola.", greeting))

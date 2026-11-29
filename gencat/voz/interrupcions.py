@@ -35,12 +35,19 @@ def _words(text):
 
 
 def is_echo(text, said):
-    """The transcript is Digui's own voice coming back through the phone's microphone: two words or more, at least
-    80 % of them in order in one line Digui has played. Live call 29/11: «Generalitat de Catalunya.» cut the greeting
-    and «Què necessites?» became a citizen turn. A lone word ("Sí.") is never an echo."""
+    """The transcript is Digui's own voice coming back through the phone's microphone: two words or more, and at
+    least 70 % of its letters in runs of 4 or more found in order in one line Digui has played. Letters, not words:
+    Whisper mangles the echo («Generalitat de catalanès» for «Generalitat de Catalunya», live call 29/11, which cut
+    the greeting). Live call 29/11 too: «Què necessites?» became a citizen turn. A lone word ("Sí.") is never an echo."""
     words = _words(text)
     if len(words) < 2:
         return False
+    heard = " ".join(words)
+    for line in said:
+        blocks = difflib.SequenceMatcher(None, heard, " ".join(_words(line)), autojunk=False).get_matching_blocks()
+        if sum(b.size for b in blocks if b.size >= 4) >= 0.7 * len(heard):
+            return True
+    return False
     for line in said:
         blocks = difflib.SequenceMatcher(None, words, _words(line), autojunk=False).get_matching_blocks()
         if sum(b.size for b in blocks) >= 0.8 * len(words):
