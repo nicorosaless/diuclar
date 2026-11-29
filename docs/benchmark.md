@@ -400,7 +400,7 @@ uv run python -m eval.bench.stats eval/results/lora3-scores.jsonl -k 4 --mitjana
 
 | Dónde | Qué | GB | ¿Se usa? |
 |---|---|---:|---|
-| projects | `models/ALIA-40b-fc-2606` | 76 | Medido en dev y test; no es maestro ni candidato |
+| projects | ~~`models/ALIA-40b-fc-2606`~~ | 76 | **Borrado el 29/11** (lo eligió Nico) para que quepa el v3. Medido en dev y test; se puede volver a subir |
 | projects | `models/Qwen3.5-35B-A3B-FP8` | 35 | Medido en dev y test (k=1) |
 | projects | `models/Qwen3.5-9B` | 19 | Medido en dev y test (k=1) |
 | projects | `out/fc-lora/adapter` (v1) | 0,3 | Sustituido por el v2 |
