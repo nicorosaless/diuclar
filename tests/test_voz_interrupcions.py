@@ -300,26 +300,134 @@ class ShortAnswerTests(unittest.TestCase):
         self.assertEqual(notes, [("Mm.", "descartada")])
 
 
+class TurnEndTests(unittest.TestCase):
+    """Through Pipecat's real end of turn: segmented STT, the call's start strategies and the turn analyzer stop
+    strategy (its model replaced by one that always finds the turn complete)."""
+
+    def run_aggregator(self, frames, more_coming, stt=True):
+        from pipecat.audio.turn.base_turn_analyzer import EndOfTurnState
+        from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
+        from pipecat.frames.frames import LLMContextFrame
+        from pipecat.pipeline.pipeline import Pipeline
+        from pipecat.processors.aggregators.llm_context import LLMContext
+        from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregator, LLMUserAggregatorParams
+        from pipecat.processors.frame_processor import FrameProcessor
+        from pipecat.tests.utils import run_test
+        from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
+        from gencat.voz.interrupcions import turn_strategies
+        import time as _time
+
+        class Complete(LocalSmartTurnAnalyzerV3):
+            async def analyze_end_of_turn(self):
+                return EndOfTurnState.COMPLETE, None
+
+        class Clock(FrameProcessor):
+            """Times what reaches it: the turn's LLMContextFrame, and the marks the test sends."""
+
+            def __init__(self):
+                super().__init__(name="clock")
+                self.times = {}
+
+            async def process_frame(self, frame, direction):
+                await super().process_frame(frame, direction)
+                name = getattr(frame, "name_mark", None) or type(frame).__name__
+                self.times.setdefault(name, _time.monotonic())
+                if isinstance(frame, LLMContextFrame):
+                    self.context = frame.context.get_messages()
+                await self.push_frame(frame, direction)
+
+        strategies = turn_strategies(2, more_coming=more_coming)
+        strategies.stop = [TurnAnalyzerUserTurnStopStrategy(turn_analyzer=Complete())]
+        user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(user_turn_strategies=strategies,
+                                                                             user_turn_stop_timeout=5.0))
+        clock = Clock()
+        looks = []
+        stages = ([early_stt(looks, "Sí, és clar.")] if stt else []) + [user, clock]
+        asyncio.run(run_test(Pipeline(stages), frames_to_send=frames))
+        return clock
+
+    def test_a_reply_right_after_digui_is_not_delayed(self):
+        from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame,
+                                           VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)
+        from pipecat.tests.utils import SleepFrame
+        frames = [BotStartedSpeakingFrame(), SleepFrame(0.1), BotStoppedSpeakingFrame(), SleepFrame(0.1),
+                  VADUserStartedSpeakingFrame()] + speech(10, [])
+        stop = VADUserStoppedSpeakingFrame(stop_secs=0.2)
+        frames += [stop, SleepFrame(1.5)]
+        clock = self.run_aggregator(frames, more_coming=lambda: False)
+        self.assertIn("LLMContextFrame", clock.times)
+        took = clock.times["LLMContextFrame"] - clock.times["VADUserStoppedSpeakingFrame"]
+        self.assertLess(took, 0.5)  # settling would add STT_TTFS - stop_secs (0.8 s) on top
+
+    def test_a_held_short_answer_joins_the_turn_that_follows(self):
+        from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, TranscriptionFrame,
+                                           VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)
+        from pipecat.tests.utils import SleepFrame
+        frames = [BotStartedSpeakingFrame(), SleepFrame(0.05), VADUserStartedSpeakingFrame(), SleepFrame(0.05),
+                  VADUserStoppedSpeakingFrame(), TranscriptionFrame("Sí.", "", "now", finalized=True),
+                  SleepFrame(0.05), VADUserStartedSpeakingFrame(), SleepFrame(0.05),
+                  BotStoppedSpeakingFrame(), SleepFrame(0.1),  # Digui ends while the citizen goes on
+                  VADUserStoppedSpeakingFrame(),
+                  TranscriptionFrame("vull el segon.", "", "now", finalized=True), SleepFrame(1.0)]
+        clock = self.run_aggregator(frames, more_coming=lambda: False, stt=False)
+        users = [m["content"] for m in clock.context if m.get("role") == "user"]
+        self.assertEqual(users, ["Sí. vull el segon."])
+
+
+def early_stt(looks, text):
+    from gencat.voz.interrupcions import early_words
+    return early_words(fake_stt(looks, text), every_s=0.05, first_s=0.05)(sample_rate=8000, ttfs_p99_latency=1.0)
+
+
+class EarlyWordsSettleTests(unittest.TestCase):
+    def interims_after_stop(self, more):
+        from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame,
+                                           InterimTranscriptionFrame, VADUserStartedSpeakingFrame)
+        from pipecat.tests.utils import run_test
+        from gencat.voz.interrupcions import early_words
+        looks = []
+        stt = early_words(fake_stt(looks), every_s=0.05, first_s=0.05, settle_s=0.5,
+                          more_coming=lambda: more)(sample_rate=8000)
+        frames = speech(5, [BotStartedSpeakingFrame(), VADUserStartedSpeakingFrame()])
+        frames = speech(15, frames + [BotStoppedSpeakingFrame()])
+        down, _ = asyncio.run(run_test(stt, frames_to_send=frames))
+        kinds = [type(f).__name__ for f in down]
+        stopped = kinds.index("BotStoppedSpeakingFrame")
+        return sum(1 for f in down[stopped:] if isinstance(f, InterimTranscriptionFrame))
+
+    def test_looks_go_on_through_a_gap_between_sentences(self):
+        self.assertGreater(self.interims_after_stop(more=True), 0)
+
+    def test_looks_stop_when_digui_has_finished(self):
+        self.assertEqual(self.interims_after_stop(more=False), 0)
+
+
+class SlowSession(FakeSession):
+    async def call_tool(self, name, args):
+        await asyncio.sleep(1.0)  # the tool takes a while: the call is busy after the filler
+        return await super().call_tool(name, args)
+
+
 class CallLineTests(unittest.TestCase):
     """The call as run_call builds it, minus the microphone: aggregator → CallProcessor → TTS → /ws output →
-    heard_processor. BotStarted/StoppedSpeaking come upstream from the real output transport."""
+    heard_processor, on a real worker and runner. BotStarted/StoppedSpeaking come upstream from the real output
+    transport. The citizen acts when the line reaches a point, and the call ends once `done` holds."""
 
     ANSWER = "Primera frase. Segona frase. Tercera frase. Quarta frase. Cinquena frase."
 
-    def call(self, when, then, replies=None, slow=None):
-        """`when(proc)` is polled; once true, the citizen frames `then` are pushed into the aggregator."""
+    def call(self, when, then, done, replies=None, slow=None, session=None):
         import tempfile
         import gencat.voz.pipeline as p
-        from pipecat.frames.frames import (BotStoppedSpeakingFrame, StartFrame, TranscriptionFrame,
+        from pipecat.frames.frames import (BotStoppedSpeakingFrame, EndFrame, TranscriptionFrame,
                                            VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)
         from pipecat.pipeline.pipeline import Pipeline
-        from pipecat.pipeline.worker import PipelineParams
+        from pipecat.pipeline.worker import PipelineParams, PipelineWorker
         from pipecat.processors.aggregators.llm_context import LLMContext
         from pipecat.processors.aggregators.llm_response_universal import LLMUserAggregator, LLMUserAggregatorParams
         from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
         from pipecat.serializers.twilio import TwilioFrameSerializer
-        from pipecat.tests.utils import SleepFrame, run_test
         from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
+        from pipecat.workers.runner import WorkerRunner
         from gencat.voz import interrupcions
         from gencat.voz.tts import make_service
         import time as _time
@@ -336,52 +444,63 @@ class CallLineTests(unittest.TestCase):
         proc = p.make_call_processor(p.Config(log_dir=tmp), "test-line")
         llm = FakeLLM(replies or [sse(self.ANSWER), sse("D'acord.")])
         proc.http = httpx.AsyncClient(transport=httpx.MockTransport(llm))
+        session = session or FakeSession({})
 
         async def open_mcp():
-            return FakeSession({}), SimpleNamespace(tools=TOOLS)
+            return session, SimpleNamespace(tools=TOOLS)
         proc.mcp.open = open_mcp
-
-        class Citizen(FrameProcessor):
-            """First the question once the greeting is over, then `then` once `when` holds."""
-
-            def __init__(self):
-                super().__init__(name="citizen")
-                self.greeted = False
-
-            async def process_frame(self, frame, direction):
-                await super().process_frame(frame, direction)
-                if isinstance(frame, StartFrame):
-                    self.create_task(self.script(), "script")
-                if isinstance(frame, BotStoppedSpeakingFrame) and direction == FrameDirection.UPSTREAM:
-                    self.greeted = True
-                await self.push_frame(frame, direction)
-
-            async def script(self):
-                while not self.greeted:
-                    await asyncio.sleep(0.01)
-                for f in (VADUserStartedSpeakingFrame(), TranscriptionFrame("Quins papers necessito?", "", "now",
-                                                                            finalized=True),
-                          VADUserStoppedSpeakingFrame()):
-                    await self.push_frame(f)
-                while not when(proc):
-                    await asyncio.sleep(0.01)
-                for f in then:
-                    if isinstance(f, (int, float)):
-                        await asyncio.sleep(f)
-                    else:
-                        await self.push_frame(f)
-
         ws = FakeSocket()
-        transport = FastAPIWebsocketTransport(websocket=ws, params=FastAPIWebsocketParams(
-            audio_out_enabled=True, add_wav_header=False, serializer=TwilioFrameSerializer(
-                stream_sid="MZ1", params=TwilioFrameSerializer.InputParams(auto_hang_up=False))))
-        user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
-            user_turn_stop_timeout=0.4,
-            user_turn_strategies=interrupcions.turn_strategies(2, on_short=proc.short_answer)))
-        pipeline = Pipeline([Citizen(), user, proc, make_service(Voice()), transport.output(),
-                             interrupcions.heard_processor(proc.heard)])
-        asyncio.run(run_test(pipeline, frames_to_send=[SleepFrame(4.5)],
-                             pipeline_params=PipelineParams(audio_out_sample_rate=8000)))
+
+        async def go():
+            changed, greeted = asyncio.Event(), asyncio.Event()
+            for obj, name in ((proc.heard, "started"), (proc.heard, "finished"), (proc.events, "append")):
+                def hook(*a, _f=getattr(obj, name)):
+                    r = _f(*a)
+                    changed.set()
+                    return r
+                setattr(obj, name, hook)
+
+            async def until(pred, timeout=15):
+                while not pred(proc):
+                    changed.clear()
+                    await asyncio.wait_for(changed.wait(), timeout)
+
+            class Citizen(FrameProcessor):
+                async def process_frame(self, frame, direction):
+                    await super().process_frame(frame, direction)
+                    if isinstance(frame, BotStoppedSpeakingFrame) and direction == FrameDirection.UPSTREAM:
+                        greeted.set()
+                    await self.push_frame(frame, direction)
+
+            citizen = Citizen(name="citizen")
+            transport = FastAPIWebsocketTransport(websocket=ws, params=FastAPIWebsocketParams(
+                audio_out_enabled=True, add_wav_header=False, serializer=TwilioFrameSerializer(
+                    stream_sid="MZ1", params=TwilioFrameSerializer.InputParams(auto_hang_up=False))))
+            user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
+                user_turn_stop_timeout=0.4, user_turn_strategies=interrupcions.turn_strategies(
+                    2, on_short=proc.short_answer, more_coming=proc.more_coming)))
+            pipeline = Pipeline([citizen, user, proc, make_service(Voice()), transport.output(),
+                                 interrupcions.heard_processor(proc.heard)])
+            worker = PipelineWorker(pipeline, cancel_on_idle_timeout=False,
+                                    params=PipelineParams(audio_out_sample_rate=8000))
+            runner = WorkerRunner(handle_sigint=False)
+            await runner.add_workers(worker)
+            run = asyncio.create_task(runner.run())
+            await asyncio.wait_for(greeted.wait(), 15)
+            for f in (VADUserStartedSpeakingFrame(), TranscriptionFrame("Quins papers necessito?", "", "now",
+                                                                        finalized=True),
+                      VADUserStoppedSpeakingFrame()):
+                await citizen.push_frame(f)
+            await until(when)
+            for f in then:
+                if isinstance(f, (int, float)):
+                    await asyncio.sleep(f)  # the citizen speaking for a moment
+                else:
+                    await citizen.push_frame(f)
+            await until(done)
+            await worker.queue_frame(EndFrame())
+            await asyncio.wait_for(run, 15)
+        asyncio.run(go())
         record = json.loads(next(pathlib.Path(tmp).glob("*.json")).read_text())
         return proc, record, [m.get("event") for m in ws.sent if isinstance(m, dict)]
 
@@ -390,13 +509,18 @@ class CallLineTests(unittest.TestCase):
         """The n-th sentence of the answer has started on the line (seen after the output transport)."""
         return lambda proc: sum(1 for e in proc.heard.line if e["agent"] and e["estat"] != "cua") >= n
 
+    @staticmethod
+    def logged(key, n=1):
+        return lambda proc: sum(1 for e in proc.events if key in e) >= n
+
     def answers(self, record):
         return [m["content"] for m in record["messages"] if m["role"] == "assistant"][1:]  # after the greeting
 
     def test_a_cut_during_the_fourth_sentence_keeps_the_four(self):
         from pipecat.frames.frames import InterimTranscriptionFrame, VADUserStartedSpeakingFrame
         proc, record, events = self.call(self.playing(4), [VADUserStartedSpeakingFrame(), 0.1,
-                                                           InterimTranscriptionFrame("Espera un moment", "", "now")])
+                                                           InterimTranscriptionFrame("Espera un moment", "", "now")],
+                                         self.logged("interrupcio"))
         self.assertIn("clear", events)
         self.assertEqual(self.answers(record), ["Primera frase. Segona frase. Tercera frase. Quarta frase."])
         cut = next(e["interrupcio"] for e in record["events"] if "interrupcio" in e)
@@ -407,7 +531,7 @@ class CallLineTests(unittest.TestCase):
         done_two = lambda proc: sum(1 for e in proc.heard.line if e["agent"] and e["estat"] == "dit") >= 2  # noqa
         proc, record, events = self.call(done_two, [0.15, VADUserStartedSpeakingFrame(), 0.1,
                                                     InterimTranscriptionFrame("Espera un moment", "", "now")],
-                                         slow="Tercera")
+                                         self.logged("interrupcio"), slow="Tercera")
         self.assertEqual(self.answers(record), ["Primera frase. Segona frase."])
         self.assertEqual([m["role"] for m in record["messages"]][-2:], ["user", "assistant"])
 
@@ -415,36 +539,84 @@ class CallLineTests(unittest.TestCase):
         from pipecat.frames.frames import TranscriptionFrame, VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
         proc, record, events = self.call(self.playing(2), [VADUserStartedSpeakingFrame(), 0.1,
                                                            VADUserStoppedSpeakingFrame(),
-                                                           TranscriptionFrame("Sí.", "", "now", finalized=True)])
-        self.assertEqual(self.answers(record), [self.ANSWER, "D'acord."])  # nothing cut; then "Sí." answered  # the whole answer, then "Sí." answered
+                                                           TranscriptionFrame("Sí.", "", "now", finalized=True)],
+                                         self.logged("torn", 2))
+        self.assertEqual(self.answers(record), [self.ANSWER, "D'acord."])  # nothing cut, then "Sí." answered
         self.assertEqual([m["content"] for m in record["messages"] if m["role"] == "user"],
                          ["Quins papers necessito?", "Sí."])
         self.assertTrue(any(e.get("curta", {}).get("accio") == "ajornada" for e in record["events"]))
 
+    def test_a_short_answer_over_the_filler_waits_for_the_answer(self):
+        from pipecat.frames.frames import TranscriptionFrame, VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame
+        session = SlowSession({})
+        filler = lambda proc: any(e["text"] == FILLER["ca"] and e["estat"] != "cua" for e in proc.heard.line)  # noqa
+        proc, record, events = self.call(filler, [VADUserStartedSpeakingFrame(), 0.1, VADUserStoppedSpeakingFrame(),
+                                                  TranscriptionFrame("Vale.", "", "now", finalized=True)],
+                                         self.logged("torn", 2), session=session,
+                                         replies=[sse(None, [("buscar_tramit", {"q": "x"})]), sse("Ho he trobat."),
+                                                  sse("D'acord.")])
+        self.assertFalse(any("fusio" in e for e in record["events"]))  # the turn was not restarted
+        self.assertEqual([c[0] for c in session.calls], ["buscar_tramit"])
+        self.assertEqual([m["content"] for m in record["messages"] if m["role"] == "user"],
+                         ["Quins papers necessito?", "Vale."])
+
 
 class KeypadCutTests(unittest.TestCase):
-    def test_a_cut_during_the_keypad_invite_takes_it_out(self):
+    def processor(self, replies):
         import gencat.voz.pipeline as p
+        proc = p.make_call_processor(p.Config(), "test-kp")
+        client = httpx.AsyncClient(transport=httpx.MockTransport(FakeLLM(replies)))
+        proc.agent = VoiceAgent(client, "http://llm/v1", "m", FakeSession({}), SimpleNamespace(tools=TOOLS))
 
+        async def push_frame(frame, direction=None):
+            pass
+        proc.push_frame = push_frame
+        return proc
+
+    def test_a_cut_during_the_keypad_invite_takes_it_out(self):
         async def go():
-            llm, session = FakeLLM([sse("Per continuar, necessito el teu DNI.")]), FakeSession({})
-            async with httpx.AsyncClient(transport=httpx.MockTransport(llm)) as client:
-                proc = p.make_call_processor(p.Config(), "test-kp")
-                proc.agent = VoiceAgent(client, "http://llm/v1", "m", session, SimpleNamespace(tools=TOOLS))
-
-                async def push_frame(frame, direction=None):
-                    pass
-                proc.push_frame = push_frame
-                await proc.citizen_turn("Vull demanar l'ajut.")
-                invited = proc.keypad_offered
-                proc.bot_speaking = True
-                proc.heard.started(), proc.heard.finished(), proc.heard.started()  # the answer played; the invite plays
-                proc.cut_in()
-                return proc, invited
+            proc = self.processor([sse("Per continuar, necessito el teu DNI.")])
+            await proc.citizen_turn("Vull demanar l'ajut.")
+            invited = proc.keypad_offered
+            proc.bot_speaking = True
+            proc.heard.started(), proc.heard.finished(), proc.heard.started()  # the answer played; the invite plays
+            proc.cut_in()
+            return proc, invited
         proc, invited = asyncio.run(go())
         self.assertTrue(invited)
         self.assertEqual(proc.agent.messages[-1]["content"], "Per continuar, necessito el teu DNI.")
         self.assertFalse(proc.keypad_offered)  # it can be offered again
+
+    def test_a_cut_before_the_invite_sounds_takes_it_out_too(self):
+        async def go():
+            proc = self.processor([sse("Per continuar, necessito el teu DNI.")])
+            await proc.citizen_turn("Vull demanar l'ajut.")
+            proc.heard.started(), proc.heard.finished()  # the answer played, Digui quiet; the invite not yet
+            proc.cut_in()
+            return proc
+        proc = asyncio.run(go())
+        self.assertEqual(proc.agent.messages[-1]["content"], "Per continuar, necessito el teu DNI.")
+        self.assertFalse(proc.keypad_offered)
+
+    def test_after_a_cut_the_next_answer_is_followed_in_step(self):
+        """The cut sentence never gets its TTSStoppedFrame; the next answer, invite included, must still be
+        followed sentence by sentence, so a later cut does not take a heard invite out."""
+        async def go():
+            proc = self.processor([sse("Una cosa. Una altra."), sse("Per continuar, necessito el teu DNI.")])
+            await proc.citizen_turn("Hola.")
+            proc.bot_speaking = True
+            proc.heard.started()
+            proc.cut_in()  # cut during "Una cosa."
+            proc.bot_speaking = False
+            await proc.citizen_turn("Vull demanar l'ajut.")
+            line = proc.keypad_said[1]
+            for _ in range(2):  # the answer and the invite, both played whole
+                proc.heard.started(), proc.heard.finished()
+            proc.cut_in()  # the citizen's next turn starts
+            return proc, line
+        proc, line = asyncio.run(go())
+        self.assertTrue(proc.keypad_offered)  # heard whole: not offered again
+        self.assertTrue(proc.agent.messages[-1]["content"].endswith(line))
 
 
 if __name__ == "__main__":

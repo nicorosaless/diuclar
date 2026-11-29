@@ -164,6 +164,10 @@ def make_call_processor(cfg: Config, call_id: str):
             """What the agent says: its sentences are the ones a cut can take out of its history."""
             return await self.say(text, agent=True)
 
+        def more_coming(self):
+            """More of the answer is on its way: the agent is still answering, or sentences wait for the line."""
+            return self.busy or any(e["estat"] == "cua" for e in self.heard.line)
+
         def short_answer(self, text, accio):
             """A short transcript over Digui (interrupcions.turn_strategies): dropped as noise, held until Digui
             stops, or delivered as the citizen's turn."""
@@ -177,18 +181,18 @@ def make_call_processor(cfg: Config, call_id: str):
             heard, unheard = self.heard.cut()
             mine = lambda e: e["agent"] and e["torn"] == self.answer_no  # noqa: E731
             lost = [e["text"] for e in unheard if mine(e)]
-            if not (lost or was_speaking) or self.operator:
-                return
-            n = sum(1 for e in heard if mine(e))
-            if self.agent and lost:
-                self.heard_n = n
-                self.agent.keep_heard(n)
             invite = next((e for e in heard + unheard if e["teclat"] and e["torn"] == self.answer_no
                            and e["estat"] != "dit"), None)
             if invite and self.keypad_said:  # the invite was not heard whole: out of history, offered again later
                 msg, line = self.keypad_said
                 msg["content"] = (msg.get("content") or "").replace(line, "").strip() or None
                 self.keypad_offered, self.keypad_said = False, None
+            if not (lost or was_speaking) or self.operator:
+                return
+            n = sum(1 for e in heard if mine(e))
+            if self.agent and lost:
+                self.heard_n = n
+                self.agent.keep_heard(n)
             playing = next((e["text"] for e in reversed(heard) if e["estat"] == "sona"), None)
             self.events.append({"t": round(time.monotonic(), 3), "interrupcio": {
                 "dites": n, "no_dites": lost, "tallada": playing, "parlava": was_speaking}})
@@ -509,12 +513,14 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
                                        auth_token=os.environ.get("TWILIO_AUTH_TOKEN"))
     transport = FastAPIWebsocketTransport(websocket=websocket, params=FastAPIWebsocketParams(
         audio_in_enabled=True, audio_out_enabled=True, add_wav_header=False, serializer=serializer))
-    stt = stt or (make_remote_stt(cfg) if cfg.asr_url else make_stt(cfg))
-    tts = tts or make_tts(cfg)
     call_proc = make_call_processor(cfg, call_id)
+    more = call_proc.more_coming  # a gap between sentences of the answer, not its end (interrupcions)
+    stt = stt or (make_remote_stt(cfg, more) if cfg.asr_url else make_stt(cfg, more))
+    tts = tts or make_tts(cfg)
     user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
         vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout,
-        user_turn_strategies=interrupcions.turn_strategies(cfg.interrupt_min_words, on_short=call_proc.short_answer)))
+        user_turn_strategies=interrupcions.turn_strategies(cfg.interrupt_min_words, on_short=call_proc.short_answer,
+                                                           more_coming=more)))
     logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}, prompt {cfg.agent_prompt}), "
                 f"mcp {cfg.mcp_url}")
     line = consola.Line(raw, call["stream_id"], lambda: call_proc.request_operator("boto"))
@@ -540,12 +546,14 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
 _SHARED = {}
 
 
-def with_early_words(cls, cfg):
+def with_early_words(cls, cfg, more_coming=None):
     """The STT class that also transcribes speech over Digui as it goes, when words decide the cut."""
-    return interrupcions.early_words(cls, every_s=cfg.interrupt_every) if cfg.interrupt_min_words > 1 else cls
+    if cfg.interrupt_min_words <= 1:
+        return cls
+    return interrupcions.early_words(cls, every_s=cfg.interrupt_every, more_coming=more_coming)
 
 
-def make_remote_stt(cfg):
+def make_remote_stt(cfg, more_coming=None):
     """Whisper on another machine (eval/voz/asr_server.py on MN5, through the tunnel): the box has no usable GPU."""
     from pipecat.frames.frames import ErrorFrame, TranscriptionFrame
     from pipecat.services.stt_service import SegmentedSTTService
@@ -585,7 +593,7 @@ def make_remote_stt(cfg):
             if text:
                 yield TranscriptionFrame(text, self._user_id, time_now_iso8601(), None)
 
-    return with_early_words(RemoteWhisperSTTService, cfg)()
+    return with_early_words(RemoteWhisperSTTService, cfg, more_coming)()
 
 
 class BeamWhisper:
@@ -601,7 +609,7 @@ class BeamWhisper:
         return getattr(self.model, name)
 
 
-def make_stt(cfg):
+def make_stt(cfg, more_coming=None):
     """Whisper, with one loaded model shared by every call (loading large-v3 takes seconds and 3 GB), beam 1 and
     up to STT_WORKERS transcriptions at once (each call's runs in its own thread)."""
     from pipecat.services.whisper.stt import WhisperSTTService
@@ -619,7 +627,7 @@ def make_stt(cfg):
             if unsupported:
                 raise ValueError(unsupported)
 
-    return with_early_words(SharedWhisperSTTService, cfg)(
+    return with_early_words(SharedWhisperSTTService, cfg, more_coming)(
         device=cfg.stt_device, compute_type=cfg.stt_compute, ttfs_p99_latency=cfg.stt_ttfs,
         settings=WhisperSTTService.Settings(model=cfg.stt_model, language=cfg.stt_language or None,
                                             no_speech_prob=cfg.stt_no_speech))

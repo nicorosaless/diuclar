@@ -27,13 +27,14 @@ def only_noise(text):
     return all(re.sub(r"(.)\1+", r"\1", w) in NOISE for w in words)
 
 
-def turn_strategies(min_words, on_short=None, settle_s=0.8):
+def turn_strategies(min_words, on_short=None, settle_s=0.8, more_coming=None):
     """The user aggregator's turn strategies for a call; Pipecat's defaults (VAD cuts) if min_words is 1 or less.
     `on_short(text, accio)` hears about short transcripts over Digui: "descartada" (noise), "ajornada" (held until
     Digui stops) and "lliurada" (that turn started).
 
-    Digui counts as quiet `settle_s` after BotStoppedSpeakingFrame: the output transport sends one after every
-    sentence (each is its own TTS context), and the gap before the next must not let VAD or one word cut it."""
+    The output transport sends BotStoppedSpeakingFrame after every sentence (each is its own TTS context). When
+    `more_coming()` says more of the answer is on its way, Digui counts as quiet only `settle_s` later, so the gap
+    before the next sentence does not let VAD or one word cut it; otherwise Digui is quiet at once."""
     from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, TranscriptionFrame,
                                        VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)
     from pipecat.turns.user_start import MinWordsUserTurnStartStrategy, VADUserTurnStartStrategy
@@ -43,6 +44,7 @@ def turn_strategies(min_words, on_short=None, settle_s=0.8):
     if min_words <= 1:
         return None
     note = on_short or (lambda text, accio: None)
+    more = more_coming or (lambda: False)
 
     class Settled:
         """Mixin: `_digui` is True from BotStartedSpeaking until `settle_s` after BotStoppedSpeaking, when
@@ -57,9 +59,14 @@ def turn_strategies(min_words, on_short=None, settle_s=0.8):
                 await self.cancel_task(self._settle)
                 self._settle = None
 
-        def _digui_stopped(self):
-            if self._digui and self._settle is None:
+        async def _digui_stopped(self):
+            if not self._digui or self._settle is not None:
+                return
+            if more():  # a gap between sentences of an answer still being said
                 self._settle = self.create_task(self._settle_after(), "digui-settle")
+            else:
+                self._digui = False
+                await self._digui_quiet()
 
         async def _settle_after(self):
             await asyncio.sleep(settle_s)
@@ -88,7 +95,7 @@ def turn_strategies(min_words, on_short=None, settle_s=0.8):
             if isinstance(frame, BotStartedSpeakingFrame):
                 await self._digui_started()
             elif isinstance(frame, BotStoppedSpeakingFrame):
-                self._digui_stopped()
+                await self._digui_stopped()
             elif isinstance(frame, VADUserStartedSpeakingFrame):
                 self._vad = True
                 if not self._digui:
@@ -107,27 +114,38 @@ def turn_strategies(min_words, on_short=None, settle_s=0.8):
         def __init__(self, **kw):
             super().__init__(**kw)
             self._init_settled()
-            self._held = []
+            self._held, self._vad = [], False
+
+        async def process_frame(self, frame):
+            if isinstance(frame, VADUserStartedSpeakingFrame):
+                self._vad = True
+            elif isinstance(frame, VADUserStoppedSpeakingFrame):
+                self._vad = False
+            await super().process_frame(frame)
 
         async def handle_user_turn_started(self):
             await super().handle_user_turn_started()
-            self._held = []  # another turn started: the held answer was part of it or is moot
+            held, self._held = self._held, []
+            if held:  # the held answer opens this turn, whoever started it
+                note(" ".join(f.text for f in held), "lliurada")
+                for f in held:  # queued behind this turn's start; uninterruptible, so its interruption keeps them
+                    f.interruptible = False
+                    f.finalized = f.finalized and not self._vad  # the citizen goes on: more transcript to come
+                    await self.push_frame(f)
 
         async def _handle_bot_started_speaking(self, frame):
             await self._digui_started()
             self._bot_speaking = True
 
         async def _handle_bot_stopped_speaking(self, frame):
-            self._digui_stopped()  # _bot_speaking stays True until Digui settles
+            await self._digui_stopped()  # _bot_speaking stays True until Digui is quiet
 
         async def _digui_quiet(self):
             self._bot_speaking = False
-            if self._held:
-                held, self._held = self._held, []
-                note(" ".join(f.text for f in held), "lliurada")
+            # not while the call is still answering (the filler during a tool call): a turn now would restart
+            # it; the answer stays held for the next time Digui is quiet, or for the next turn
+            if self._held and not more():
                 await self.report_user_turn_started()
-                for f in held:  # through the aggregator again, now inside the turn
-                    await self.push_frame(f)
 
         async def _handle_transcription(self, frame):
             if (self._bot_speaking and isinstance(frame, TranscriptionFrame)
@@ -141,16 +159,19 @@ def turn_strategies(min_words, on_short=None, settle_s=0.8):
                 return
             await super()._handle_transcription(frame)
 
-    return UserTurnStrategies(start=[QuietVADUserTurnStartStrategy(),
-                                     ShortAnswersMinWordsStrategy(min_words=min_words, use_interim=True)])
+    # ShortAnswers first: it must see a VAD start before QuietVAD starts the turn on it
+    return UserTurnStrategies(start=[ShortAnswersMinWordsStrategy(min_words=min_words, use_interim=True),
+                                     QuietVADUserTurnStartStrategy()])
 
 
-def early_words(base, every_s=0.3, first_s=0.5, window_s=5.0, max_s=8.0, look_timeout_s=2.0):
+def early_words(base, every_s=0.3, first_s=0.5, window_s=5.0, max_s=8.0, look_timeout_s=2.0, settle_s=0.8,
+                more_coming=None):
     """`base` (a SegmentedSTTService) that, while Digui speaks over the citizen, transcribes the last `window_s` of
     the citizen's speech every `every_s` (the first look `first_s` after VAD start) and pushes it as an
     InterimTranscriptionFrame. A look gets `look_timeout_s` (the final transcript keeps its own timeout); after a
     slow look the next waits a whole `every_s`. Looks stop at the end of speech (the final transcript follows as
-    always), when the turn starts, Digui stops, `max_s` into the speech, or the call ends."""
+    always), when the turn starts, Digui stops (`settle_s` later if `more_coming()`: a gap between sentences),
+    `max_s` into the speech, or the call ends."""
     from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, InterimTranscriptionFrame,
                                        InterruptionFrame, TranscriptionFrame, UserStartedSpeakingFrame,
                                        VADUserStartedSpeakingFrame, VADUserStoppedSpeakingFrame)
@@ -162,15 +183,20 @@ def early_words(base, every_s=0.3, first_s=0.5, window_s=5.0, max_s=8.0, look_ti
         def __init__(self, *args, **kw):
             super().__init__(*args, **kw)
             self._bot_speaking = self._citizen_speaking = self._ended = False
-            self._early = None
+            self._early = self._quiet = None
 
         async def process_frame(self, frame, direction):
             await super().process_frame(frame, direction)
             if isinstance(frame, BotStartedSpeakingFrame):
                 self._bot_speaking = True
+                await self._drop_quiet()
                 await self._look(restart=False)
             elif isinstance(frame, BotStoppedSpeakingFrame):
-                self._bot_speaking = False
+                if more_coming and more_coming():
+                    if self._quiet is None:
+                        self._quiet = self.create_task(self._quiet_after(), "early-words-settle")
+                else:
+                    self._bot_speaking = False
             elif isinstance(frame, VADUserStartedSpeakingFrame):
                 self._citizen_speaking = True
                 await self._look(restart=True)  # a new stretch of speech: its own looks, from its start
@@ -191,8 +217,18 @@ def early_words(base, every_s=0.3, first_s=0.5, window_s=5.0, max_s=8.0, look_ti
             await self._end()
             await super().cleanup()
 
+        async def _quiet_after(self):
+            await asyncio.sleep(settle_s)
+            self._quiet, self._bot_speaking = None, False
+
+        async def _drop_quiet(self):
+            task, self._quiet = self._quiet, None
+            if task and not task.done():
+                await self.cancel_task(task)
+
         async def _end(self):
             self._ended, self._bot_speaking, self._citizen_speaking = True, False, False
+            await self._drop_quiet()
             task, self._early = self._early, None
             if task and not task.done():
                 await self.cancel_task(task)
@@ -271,17 +307,18 @@ class Heard:
                 return
 
     def cut(self):
-        """An interruption: what was still queued is dropped. Returns (heard, unheard); the heard stay."""
-        heard = [e for e in self.line if e["estat"] != "cua"]
+        """An interruption: what was still queued is dropped. Returns (heard, unheard) as they were; the heard stay,
+        all done: the sentence cut short gets no TTSStoppedFrame, and must not take the next answer's."""
+        heard = [dict(e) for e in self.line if e["estat"] != "cua"]
         unheard = [e for e in self.line if e["estat"] == "cua"]
-        self.line = heard
+        self.line = [{**e, "estat": "dit"} for e in heard]
         return heard, unheard
 
 
 def heard_processor(heard):
     """Goes after transport.output(): frames come out of it as the line plays them. A sentence has started when
     its first audio has played (its TTSStartedFrame comes out before, while it may still be synthesised)."""
-    from pipecat.frames.frames import OutputAudioRawFrame, TTSStartedFrame, TTSStoppedFrame
+    from pipecat.frames.frames import InterruptionFrame, OutputAudioRawFrame, TTSStartedFrame, TTSStoppedFrame
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
     class HeardProcessor(FrameProcessor):
@@ -291,7 +328,9 @@ def heard_processor(heard):
 
         async def process_frame(self, frame, direction):
             await super().process_frame(frame, direction)
-            if direction == FrameDirection.DOWNSTREAM:
+            if isinstance(frame, InterruptionFrame):
+                self.opened = False  # the sentence that was opening is dropped with the rest
+            elif direction == FrameDirection.DOWNSTREAM:
                 if isinstance(frame, TTSStartedFrame):
                     self.opened = True
                 elif isinstance(frame, OutputAudioRawFrame) and self.opened:
