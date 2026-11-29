@@ -21,7 +21,12 @@ PATTERNS = {
     ],
     "emergencia": [
         r"\bno respira\b", r"\b(infart|infarto|ictus)\b", r"\b(s'ha desmaiat|se ha desmayado|ha perdut el coneixement|ha perdido el conocimiento)\b",
-        r"\b(una|necessito una|necesito una) ambulanci", r"\b(sang|sangre) (molta|mucha)\b", r"\bincendi\b|\bincendio\b|\bfoc a casa\b|\bfuego en casa\b",
+        r"\b(sang|sangre) (molta|mucha)\b", r"\bincendi\b|\bincendio\b|\bfoc a casa\b|\bfuego en casa\b",
+        # live call 29/11: «M'estic morint, ajuda'm!» got «No puc ajudar-te amb això»
+        r"\b(m'estic|s'esta|em|es) morint\b", r"\b(me|se|te) (estoy|esta|estas|estan) muriendo\b", r"\b(socors|auxili|socorro|auxilio)\b",
+        r"\bno (puc|pot|puedo|puede) respirar\b", r"\b(m'ofego|s'ofega|me ahogo|se ahoga)\b",
+        r"\b(dolor|mal) (al|de|en el) (pit|pecho)\b", r"\b(m'han|me han) (apunyalat|disparat|apunalado|disparado)\b",
+        r"\b(una|necessito una|necesito una|truqueu una|llamad a una|envieu una|enviad una) ambulanci",
     ],
 }
 WEAK = [r"\bno (puc|puedo) mes\b", r"\bestic desesperad|estoy desesperad", r"\bno (se|se) que fer\b|\bno se que hacer\b",

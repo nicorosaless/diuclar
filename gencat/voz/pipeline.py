@@ -131,6 +131,7 @@ def make_call_processor(cfg: Config, call_id: str):
             self.idioma, self.silences = Idioma(), Silences()
             self.lock = asyncio.Lock()
             self.busy = self.user_speaking = self.bot_speaking = self.ending = False
+            self.bot_stopped_at = 0.0  # an echo transcript lands while Digui speaks or just after (interrupcions)
             self.interrupted = False
             self.last_activity = time.monotonic()
             self.ticker = None
@@ -184,8 +185,6 @@ def make_call_processor(cfg: Config, call_id: str):
             invite = next((e for e in heard + unheard if e["teclat"] and e["torn"] == self.answer_no
                            and e["estat"] != "dit"), None)
             if invite and self.keypad_said:  # the invite was not heard whole: out of history, offered again later
-                msg, line = self.keypad_said
-                msg["content"] = (msg.get("content") or "").replace(line, "").strip() or None
                 self.keypad_offered, self.keypad_said = False, None
             if not (lost or was_speaking) or self.operator:
                 return
@@ -208,6 +207,10 @@ def make_call_processor(cfg: Config, call_id: str):
             the citizen was only pausing: drop that answer and its history, and answer both parts together."""
             if self.operator:  # the operator answers now: the turn is only shown on the console
                 self.events.append({"t": round(time.monotonic(), 3), "ciutada": text, "operador": True})
+                return
+            recent = self.bot_speaking or time.monotonic() - self.bot_stopped_at < ECHO_AFTER_S
+            if recent and interrupcions.is_echo(text, self.heard.said(1 if not self.bot_speaking else 2)):  # Digui's voice back through the phone
+                self.events.append({"t": round(time.monotonic(), 3), "eco": text})
                 return
             if self.current and not self.current.done() and not self.current_spoke and self.current_mark:
                 mark = self.current_mark
@@ -259,9 +262,9 @@ def make_call_processor(cfg: Config, call_id: str):
                     if kp:  # once per call: invite the keypad for the DNI/NIE, postal code and IBAN
                         self.keypad_offered, line = True, kp[1]
                         await self.say(line, force=True, teclat=True)
-                        last = next(m for m in reversed(self.agent.messages) if m["role"] == "assistant")
-                        last["content"] = f"{last.get('content') or ''} {line}".strip()
-                        self.keypad_said = (last, line)
+                        # said, not put in the agent's history: the model never saw it in training (export_sft
+                        # strips it) and in the live call of 29/11 it read it out again instead of asking the fields
+                        self.keypad_said = (None, line)
                 finally:
                     self.busy, self.last_activity, self.current_mark = False, time.monotonic(), None
 
@@ -408,6 +411,7 @@ def make_call_processor(cfg: Config, call_id: str):
                 self.handover_heard = self.operator == "pendent"
             elif isinstance(frame, BotStoppedSpeakingFrame):
                 self.bot_speaking, self.last_activity = False, time.monotonic()
+                self.bot_stopped_at = self.last_activity
                 if self.operator == "pendent" and self.handover_heard:
                     self.go_live()
             await self.push_frame(frame, direction)
@@ -443,6 +447,7 @@ def make_call_processor(cfg: Config, call_id: str):
     return CallProcessor()
 
 
+ECHO_AFTER_S = 2.5  # a transcript of Digui's own words this soon after it stopped is the phone's echo
 KEYS_TIMEOUT_S = 5
 HANDOVER_MAX_S = 12  # if the line's audio never starts or stops, never leave the operator waiting longer
 SUBSCRIBERS = {}  # call id -> queues of the /prova pages watching that call
@@ -520,7 +525,7 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
     user = LLMUserAggregator(LLMContext(), params=LLMUserAggregatorParams(
         vad_analyzer=SileroVADAnalyzer(), user_turn_stop_timeout=cfg.turn_stop_timeout,
         user_turn_strategies=interrupcions.turn_strategies(cfg.interrupt_min_words, on_short=call_proc.short_answer,
-                                                           more_coming=more)))
+                                                           more_coming=more, said=call_proc.heard.said)))
     logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}, prompt {cfg.agent_prompt}), "
                 f"mcp {cfg.mcp_url}")
     line = consola.Line(raw, call["stream_id"], lambda: call_proc.request_operator("boto"))

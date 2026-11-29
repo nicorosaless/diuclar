@@ -616,7 +616,22 @@ class KeypadCutTests(unittest.TestCase):
             return proc, line
         proc, line = asyncio.run(go())
         self.assertTrue(proc.keypad_offered)  # heard whole: not offered again
-        self.assertTrue(proc.agent.messages[-1]["content"].endswith(line))
+        self.assertNotIn(line, proc.agent.messages[-1]["content"])  # said, never in the history (live call 29/11)
+
+
+
+class EchoTests(unittest.TestCase):
+    """Live call 29/11: the iPhone's microphone picked up Digui; the echo cut the greeting and became turns."""
+
+    def test_digui_coming_back_is_echo_and_the_citizen_is_not(self):
+        from gencat.voz.interrupcions import is_echo
+        greeting = ["Generalitat de Catalunya, bon dia. Sóc l'assistent virtual. En què el puc ajudar?"]
+        self.assertTrue(is_echo("Generalitat de Catalunya.", greeting))
+        self.assertTrue(is_echo("Què necessites?", ["Puc ajudar-te amb tràmits.", "Què necessites?"]))
+        self.assertFalse(is_echo("Sí.", ["Sí, t'escolto."]))  # one word is an answer, never an echo
+        self.assertFalse(is_echo("Hola, hola, hola, hola.", greeting))
+        self.assertFalse(is_echo("Espera, espera, que no t'he dit una cosa.", greeting))
+        self.assertFalse(is_echo("Vull el títol de família nombrosa.", ["Quin necessites?"]))
 
 
 if __name__ == "__main__":

@@ -15,8 +15,10 @@ cough, an "mm" or line noise while Digui speaks is not a turn.
 Pipecat is imported inside the functions, like the rest of gencat.voz.
 """
 import asyncio
+import difflib
 import re
 import time
+import unicodedata
 
 # what a short transcript over Digui is when it is only a sound, not an answer (repeated letters folded: "mmm" → "m")
 NOISE = {"m", "mh", "mhm", "hm", "eh", "ehm", "em", "ah", "oh", "uh", "um", "uhm", "ehem", "ejem", "aham"}
@@ -27,10 +29,29 @@ def only_noise(text):
     return all(re.sub(r"(.)\1+", r"\1", w) in NOISE for w in words)
 
 
-def turn_strategies(min_words, on_short=None, settle_s=0.8, more_coming=None):
+def _words(text):
+    folded = unicodedata.normalize("NFKD", (text or "").lower()).encode("ascii", "ignore").decode()
+    return re.findall(r"\w+", folded)
+
+
+def is_echo(text, said):
+    """The transcript is Digui's own voice coming back through the phone's microphone: two words or more, at least
+    80 % of them in order in one line Digui has played. Live call 29/11: «Generalitat de Catalunya.» cut the greeting
+    and «Què necessites?» became a citizen turn. A lone word ("Sí.") is never an echo."""
+    words = _words(text)
+    if len(words) < 2:
+        return False
+    for line in said:
+        blocks = difflib.SequenceMatcher(None, words, _words(line), autojunk=False).get_matching_blocks()
+        if sum(b.size for b in blocks) >= 0.8 * len(words):
+            return True
+    return False
+
+
+def turn_strategies(min_words, on_short=None, settle_s=0.8, more_coming=None, said=None):
     """The user aggregator's turn strategies for a call; Pipecat's defaults (VAD cuts) if min_words is 1 or less.
     `on_short(text, accio)` hears about short transcripts over Digui: "descartada" (noise), "ajornada" (held until
-    Digui stops) and "lliurada" (that turn started).
+    Digui stops), "lliurada" (that turn started) and "eco" (Digui's own voice, `is_echo` against `said()`, dropped).
 
     The output transport sends BotStoppedSpeakingFrame after every sentence (each is its own TTS context). When
     `more_coming()` says more of the answer is on its way, Digui counts as quiet only `settle_s` later, so the gap
@@ -45,6 +66,7 @@ def turn_strategies(min_words, on_short=None, settle_s=0.8, more_coming=None):
         return None
     note = on_short or (lambda text, accio: None)
     more = more_coming or (lambda: False)
+    played = said or (lambda: [])
 
     class Settled:
         """Mixin: `_digui` is True from BotStartedSpeaking until `settle_s` after BotStoppedSpeaking, when
@@ -148,6 +170,11 @@ def turn_strategies(min_words, on_short=None, settle_s=0.8, more_coming=None):
                 await self.report_user_turn_started()
 
         async def _handle_transcription(self, frame):
+            if self._bot_speaking and is_echo(frame.text, played()):  # interim (early words) or final
+                await self.trigger_reset_aggregation()
+                if isinstance(frame, TranscriptionFrame):
+                    note(frame.text, "eco")
+                return
             if (self._bot_speaking and isinstance(frame, TranscriptionFrame)
                     and count_spoken_words(frame.text) < self._min_words):
                 await self.trigger_reset_aggregation()
@@ -305,6 +332,11 @@ class Heard:
             if e["estat"] == "sona":
                 e["estat"] = "dit"
                 return
+
+    def said(self, last=2):
+        """The last lines the line has started playing: an echo is of what is sounding or just sounded. Not more,
+        or a citizen picking an option Digui listed a moment ago ("El títol de família nombrosa") would be dropped."""
+        return [e["text"] for e in self.line if e["estat"] != "cua"][-last:]
 
     def cut(self):
         """An interruption: what was still queued is dropped. Returns (heard, unheard) as they were; the heard stay,

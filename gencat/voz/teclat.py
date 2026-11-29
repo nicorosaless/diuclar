@@ -49,6 +49,8 @@ def offer(agent_text):
     t = _fold(agent_text)
     if not t or re.search(r"\bconfirm|\bson correct|\bes correct", t):
         return None
+    if re.search(r"\bno (et |te |le )?(necessit\w*|cal|caldra|fa falta|hace falta)\b", t):  # «No, no necessito el teu DNI»
+        return None
     if not re.search(ASKING + r"|\b(dades|em caldra|caldra|comencem)\b", t):
         return None
     for field, pattern in FIELDS.items():
