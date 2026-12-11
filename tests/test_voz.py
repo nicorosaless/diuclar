@@ -35,6 +35,8 @@ class NormalitzadorTests(unittest.TestCase):
         self.assertNotIn("http", out)
         self.assertNotIn("*", out)
         self.assertIn("gencat punt cat", out)
+        link = dir_en_veu("Pots fer-ho a [aquest enllaç](https://ovt.gencat.cat/gsitgf/AppJava/x.do?a=1&b=2).", "ca")
+        self.assertEqual(link, "Pots fer-ho a gencat punt cat.")  # live call 29/11: «aquest enllaç» on a phone
 
     def test_plain_numbers_and_postal_codes(self):
         self.assertEqual(dir_en_veu("Té 3 fills.", "ca"), "Té tres fills.")
@@ -53,6 +55,10 @@ class CrisiTests(unittest.TestCase):
         self.assertEqual(detect("Quiero acabar con todo")["categoria"], "suicidi")
         self.assertEqual(detect("El meu marit em pega")["categoria"], "violencia")
         self.assertEqual(detect("Mi padre no respira")["categoria"], "emergencia")
+        for said in ("M'estic morint, ajuda'm!", "Socors!", "Me estoy muriendo", "No puc respirar", "Tinc dolor al pit",
+                     "Necessito una ambulància"):  # live call 29/11: the first one got «No puc ajudar-te amb això»
+            self.assertEqual(detect(said)["categoria"], "emergencia", said)
+        self.assertIsNone(detect("Em moro de ganes de tenir el títol")["categoria"])
         weak = detect("Ja no puc més, m'han tret de casa")
         self.assertIsNone(weak["categoria"])
         self.assertTrue(weak["alerta"])

@@ -102,10 +102,17 @@ def _time(m, idioma):
     return f"{art} {num(h, idioma)}" + (f" {'i' if ca else 'y'} {num(mi, idioma)}" if mi else "")
 
 
+def _site(host):
+    """A markdown link said as its site: on the phone «aquest enllaç» points nowhere (live call 29/11)."""
+    host = host.lower()
+    return "gencat.cat" if host == "gencat.cat" or host.endswith(".gencat.cat") else host
+
+
 def dir_en_veu(text, idioma="ca"):
     """Rewrite one sentence for the TTS. Deterministic and fast (< 1 ms per sentence)."""
     lang = _lang(idioma)
     t = text or ""
+    t = re.sub(r"\[[^\]]*\]\((?:https?://)?(?:www\.)?([^/)\s]+)[^)]*\)", lambda m: _site(m.group(1)), t)  # «a [aquest enllaç](…)»
     t = re.sub(r"https?://\S+|www\.\S+", "", t)  # never read URLs; the agent says "al web gencat.cat" instead
     t = re.sub(r"\bgencat\.cat\b", "gencat punt cat", t)
     t = re.sub(r"[*_#`>]+", "", t)  # markdown

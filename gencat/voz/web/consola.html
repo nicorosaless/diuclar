@@ -142,7 +142,7 @@
   #alerts span { grid-column: 2 / 4; font-size: 1.05rem; color: var(--ink-2); overflow-wrap: anywhere; }
   #alerts .crisi { --c: var(--crisis); background: rgba(255,77,88,.10); border-color: rgba(255,77,88,.45); }
   #alerts .dni { --c: var(--warn); } #alerts .teclat { --c: var(--info); } #alerts .verificador { --c: var(--violet); }
-  #alerts .fora_abast { --c: #94a3b8; } #alerts .fusio { --c: #94a3b8; } #alerts .derivacio { --c: var(--orange); }
+  #alerts .fora_abast { --c: #94a3b8; } #alerts .fusio { --c: #94a3b8; } #alerts .interrupcio { --c: var(--info); } #alerts .derivacio { --c: var(--orange); }
   #alerts .idle { color: var(--faint); font-size: 1.1rem; padding: .5rem .5rem; background: none; border: 0; display: block; }
   #alerts .idle::before { display: none; }
 </style>
@@ -384,6 +384,13 @@ function handle(ev) {
     S.op = "en_linia"; renderState();
     const m = say("op", "Operador", "Parla pel micròfon de la consola.", s);
     startMic();
+    return;
+  }
+  if (ev.interrupcio) { sys("El ciutadà interromp: Digui calla"); return; }
+  if (ev.curta) {
+    const t = ev.curta.text, a = ev.curta.accio;
+    sys(a === "descartada" ? `Soroll sobre Digui, no talla: «${t}»` : a === "ajornada"
+      ? `Resposta curta sobre Digui: «${t}», es respon quan acabi` : `Digui respon «${t}»`);
     return;
   }
   if (ev.fi) { sys(`Fi: ${ev.fi}`); return; }

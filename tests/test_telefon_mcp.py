@@ -191,11 +191,15 @@ class TelefonMCPTests(unittest.IsolatedAsyncioTestCase):
             _, listed = await self.call(session, "ver_tramit", {"id": "8624"})
             self.assertEqual([m["n"] for m in listed["modalitats"]], [1, 2, 3])
             self.assertNotIn("nota", listed)
-            # Asking for fields without a modalitat must say how to get them (pilot 2: the model asked twice
-            # for documents, got only the modality list and told the citizen it could not find them).
-            _, asked = await self.call(session, "ver_tramit", {"id": "8624", "camps": ["documents"]})
-            self.assertNotIn("documents", asked)
-            self.assertIn("modalitat", asked["nota"])
+            # Asking for fields without a modalitat: those of the modality with the form, and the list of the
+            # others (live call 29/11: the old note «torna a cridar ver_tramit amb modalitat=n» was read out).
+            _, asked = await self.call(session, "ver_tramit", {"id": "8624", "camps": ["documents", "formulari"]})
+            self.assertEqual(asked["modalitat"]["n"], 1)
+            self.assertTrue(asked["modalitat"]["formulari"])
+            self.assertIn("documents", asked)
+            self.assertIn("dni_nie", {f["tipus"] for f in asked["formulari"]})
+            self.assertEqual([m["n"] for m in asked["modalitats"]], [1, 2, 3])
+            self.assertNotIn("nota", asked)
             # Lenient arguments seen in dev pass 4 (DADES_INVALIDES 490 times across the models):
             # an id with text around it, the modality as a string, field names the tool always returns anyway.
             _, lenient = await self.call(session, "ver_tramit", {"id": "tràmit 8624 ", "modalitat": "1",

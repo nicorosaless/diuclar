@@ -3,7 +3,8 @@
 # Read by mn5/bench.sbatch. Tab-separated; the last column may contain spaces.
 # tool parser "-": no tool calling (the engine baselines, run with RUNNER=eval.bench.engine_driver).
 salamandra-7b-fc	models/salamandra-7b-fc-2607	1	hermes	8192
-alia-40b-fc	/gpfs/projects/$MN5_ACCOUNT/$USER/models/ALIA-40b-fc-2606	2	hermes	8192
+# alia-40b-fc: borrado de MN5 el 29/11 para el LoRA v3; mn5/upload_models.sh lo vuelve a subir
+#alia-40b-fc	/gpfs/projects/$MN5_ACCOUNT/$USER/models/ALIA-40b-fc-2606	2	hermes	8192
 qwen3.5-4b	models/Qwen3.5-4B	1	qwen3_coder	16384
 qwen3.5-9b	/gpfs/projects/$MN5_ACCOUNT/$USER/models/Qwen3.5-9B	1	qwen3_coder	16384
 qwen3.5-35b-a3b	/gpfs/projects/$MN5_ACCOUNT/$USER/models/Qwen3.5-35B-A3B-FP8	1	qwen3_coder	16384	
@@ -15,3 +16,4 @@ ft-2b-v2	out/ft-2b-v2/merged	1	-	8192
 salamandra-7b-fc-lora	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora/merged	1	hermes	8192	
 salamandra-7b-fc-lora2	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v2/merged	1	hermes	8192	
 salamandra-7b-fc-lora2-fp8	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v2/merged	1	hermes	8192	--quantization fp8
+salamandra-7b-fc-lora3	/gpfs/projects/$MN5_ACCOUNT/$USER/out/fc-lora-v3/merged	1	hermes	8192	

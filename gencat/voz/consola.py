@@ -92,6 +92,11 @@ def alerts(ev):
     if "fusio" in ev:
         out.append({"tipus": "fusio", "titol": "Torns fusionats",
                     "detall": "El ciutadà només feia una pausa: s'ha respost tot junt."})
+    if "interrupcio" in ev:
+        lost = len((ev["interrupcio"] or {}).get("no_dites") or [])
+        out.append({"tipus": "interrupcio", "titol": "El ciutadà interromp",
+                    "detall": "Digui calla" + (f"; no diu {lost} frase{'s' if lost != 1 else ''} de la resposta"
+                                               if lost else "")})
     if "crisi" in ev:
         out.append({"tipus": "crisi", "titol": "Crisi detectada",
                     "detall": f"{CRISIS.get(ev['crisi'], ev['crisi'])}: resposta fixa amb el 112 i el 024"})

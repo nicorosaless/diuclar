@@ -99,6 +99,8 @@ class VoiceAgent:
         self.log = []  # one record per turn, same fields as the benchmark's turns where they apply
         self.derivat = False
         self.on_tool = None  # called with {"fase": "inici" | "fi", ...} around each tool call (the operator console)
+        self.cut = lambda: False  # the citizen cut in (gencat.voz.interrupcions): no new model call this turn
+        self.said, self.current = [], None  # this turn's (history message, sentences said in it), for keep_heard
 
     def support(self):
         return [m["content"] for m in self.messages if m["role"] == "tool"]
@@ -121,7 +123,8 @@ class VoiceAgent:
                     # a tool call takes ~2 s to generate (docs/carga.md): never leave the line silent meanwhile
                     if not turn["text"] and not said and not turn.get("filler_said"):
                         turn["filler_said"] = True
-                        await say(FILLER.get(turn.get("idioma", "ca"), FILLER["ca"]))
+                        if await say(FILLER.get(turn.get("idioma", "ca"), FILLER["ca"])) is False:
+                            break
                     continue
                 sentence = ev[1]
                 issues = self.orch.problems(sentence, self.support(), self.citizen_texts)
@@ -132,8 +135,9 @@ class VoiceAgent:
                     continue
                 if turn.get("first_sentence_ms") is None:
                     turn["first_sentence_ms"] = int(1000 * (time.monotonic() - turn["_t0"]))
+                if await say(sentence) is False:  # the citizen cut in: stop reading the model
+                    break
                 said.append(sentence)
-                await say(sentence)
         finally:
             await events.aclose()  # closes the HTTP stream too when we stop early
         if usage:
@@ -144,7 +148,7 @@ class VoiceAgent:
         if said:
             turn["text"] = (turn["text"] + " " + " ".join(said)).strip()
         # history keeps what was said, so the model does not build on a sentence the citizen never heard
-        return {"msg": {**msg, "content": " ".join(said) or None} if dropped else msg, "said": bool(said)}
+        return {"msg": {**msg, "content": " ".join(said) or None} if dropped else msg, "said": said}
 
     async def turn(self, citizen_text, say, idioma="ca"):
         """Answer one citizen turn. `say(sentence)` is awaited for each sentence, in order."""
@@ -154,7 +158,10 @@ class VoiceAgent:
         self.citizen_texts.append(citizen_text)
         self.messages.append({"role": "user", "content": citizen_text or "..."})
         regenerate_ok = self.orch.mode == "verificador"
+        self.said, self.current = [], turn
         for _ in range(MAX_TOOL_ROUNDS + 1):
+            if self.cut():  # tools already called have finished; nothing more is asked of the model
+                break
             self.orch.compact(self.messages, self.max_model_len)
             body = self._body()
             for level in (1, 2, None):
@@ -177,10 +184,18 @@ class VoiceAgent:
                 out["msg"].pop("tool_calls", None)  # the benchmark keeps only the text of a regenerated answer
             msg = out["msg"]
             if not msg.get("tool_calls"):
+                if self.cut():  # the stream was left mid-answer: history has what was said, nothing else
+                    msg = {"role": "assistant", "content": " ".join(out["said"]) or None}
+                    if msg["content"]:
+                        self.messages.append(msg)
+                        self.said.append((msg, out["said"]))
+                    break
                 self.messages.append(msg)
+                self.said.append((msg, out["said"]))
                 if not turn["text"]:
                     turn["text"] = SAFE.get(idioma, SAFE["ca"])
                     self.messages[-1] = {"role": "assistant", "content": turn["text"]}
+                    self.said[-1] = (self.messages[-1], [turn["text"]])
                     await say(turn["text"])
                 break
             for call in msg["tool_calls"]:  # a call cut mid-JSON keeps "{}" in history (see runner.agent_turn)
@@ -192,6 +207,7 @@ class VoiceAgent:
                 {k: v for k, v in c.items() if k != "raw_arguments"}
                 | ({"function": {**c["function"], "arguments": "{}"}} if "raw_arguments" in c else {})
                 for c in msg["tool_calls"]]})
+            self.said.append((self.messages[-1], out["said"]))
             if not turn["text"] and not turn.get("filler_said"):  # in case the stream did not announce it
                 turn["filler_said"] = True
                 await say(FILLER.get(idioma, FILLER["ca"]))
@@ -222,3 +238,18 @@ class VoiceAgent:
         turn.pop("idioma", None)
         self.log.append(turn)
         return turn
+
+    def keep_heard(self, n):
+        """The citizen cut in: history keeps the first `n` sentences said this turn (the ones the line had at least
+        started to play), and the turn's text says only those. Idempotent: call it again when the turn ends."""
+        left = n
+        for msg, said in self.said:
+            k = min(len(said), left)
+            left -= k
+            if k < len(said):
+                msg["content"] = " ".join(said[:k]) or None
+        gone = [m for m, _ in self.said if not m.get("content") and not m.get("tool_calls")]
+        self.messages[:] = [m for m in self.messages if not any(m is g for g in gone)]
+        if self.current is not None:
+            self.current["text"] = " ".join([s for _, said in self.said for s in said][:n])
+            self.current["interromput"] = True
