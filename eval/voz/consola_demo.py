@@ -12,6 +12,8 @@ Several calls at once, a new one every few seconds:
   «Atén la trucada»; if nobody does in two minutes the citizen hangs up.
 - `cita`, `estat`, `informacio`: short calls Digui solves on its own (green, then gone).
 - `crisi`: the crisis answer and the hang-up; it stays red until somebody reviews it.
+One call in eight goes red. «Torna a començar» (the DEMO badge) hangs up every scripted call, empties the board and
+starts the rota again.
 A call's «Passa a una persona» works too: the scripted call jumps to the handover.
 
     uv run --extra voz python -m eval.voz.consola_demo --port 8078      # then http://127.0.0.1:8078/consola
@@ -37,7 +39,9 @@ DADES = {"nom": "Marta", "cognoms": "Puig Soler", "dni_nie": "12345678Z", "telef
 REGISTRE = "FN-2026-000412"
 AVUI = "2026-12-11"
 WAIT_FOR_OPERATOR_S = 120  # real seconds a handed-over citizen waits for «Atén la trucada» before hanging up
-ROTA = ["tramit", "cita", "estat", "informacio", "cita", "estat", "crisi", "informacio", "cita", "estat"]
+# One call in eight needs a person (the handover, then a crisis next time round); the rest Digui solves on its own.
+ROTA = ["cita", "estat", "tramit", "informacio", "cita", "estat", "informacio", "cita",
+        "estat", "informacio", "cita", "crisi", "estat", "informacio", "cita", "estat"]
 
 
 def j(obj):
@@ -347,6 +351,17 @@ class Demo:
     def start(self):
         self.task = asyncio.create_task(self.loop())
 
+    async def reset(self):
+        """«Torna a començar»: hang up every scripted call, empty the board, and start the rota from the top."""
+        running = [self.task, *self.calls]
+        for task in running:
+            if task:
+                task.cancel()
+        await asyncio.gather(*(t for t in running if t), return_exceptions=True)
+        self.n = 0
+        consola.HUB.reset()
+        self.start()
+
     async def loop(self):
         i = 0
         while True:
@@ -381,6 +396,8 @@ BADGE = """
   <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=tramit',{method:'POST'})">Tràmit</button>
   <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=cita',{method:'POST'})">Cita</button>
   <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=crisi',{method:'POST'})">Crisi</button>
+  <span style="width:1px;align-self:stretch;background:#ddd"></span>
+  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia',{method:'POST'})">Torna a començar</button>
 </div>
 </body>"""
 SCRIPTS = ("tramit", "cita", "estat", "informacio", "crisi")
@@ -421,6 +438,11 @@ def build(speed=1.0, every=18.0, most=5):
         if guio not in SCRIPTS:
             return JSONResponse({"ok": False}, status_code=400)
         return {"ok": True, "guio": guio, "trucada": demo.spawn(guio)}
+
+    @api.post("/demo/reinicia")
+    async def reinicia():
+        await demo.reset()
+        return {"ok": True}
 
     return api
 

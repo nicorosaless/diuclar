@@ -103,13 +103,13 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
 
 - Fondo blanco, como las páginas de gencat.cat, para que las tarjetas grises destaquen.
 - Arriba, el marcador de cuatro barras y el saludo como H1: «Bon dia», «Bona tarda» o «Bona nit» y el nombre. A la derecha, los totales como etiquetas: Cal atenció (rojo 500), Amb tu (naranja 500), En curs (gris) y Resoltes (verde 500). Un total en cero sale apagado.
-- **Una tarjeta por llamada**, en rejilla de al menos 25 rem. Lleva la etiqueta de estado con punto, la duración en mono grande, el trámite o el tema («Cita prèvia», «Estat d'un expedient»; sin ninguno, «Escoltant què necessita…» en cursiva), el resultado en una etiqueta verde mono, la última frase con quién la dice (2 líneas como máximo) y, al pie, el identificador en mono y los avisos. Toda la tarjeta abre la llamada.
+- **Una tarjeta por llamada**, todas del mismo tamaño (rejilla de al menos 22 rem, filas de 11,5 rem). Lleva poco: la etiqueta de estado con punto, la duración en mono grande y el trámite o el tema en una línea («Cita prèvia», «Estat d'un expedient»; sin ninguno, «Escoltant què necessita…» en cursiva). Las rojas añaden el motivo y el botón. Lo demás (transcripción, resultado, avisos) está en el detalle: toda la tarjeta abre la llamada.
 - **Estados:**
   - **En curs:** gris `#f2f2f2` con borde `#ddd` y punto que late.
-  - **Cal atenció:** fondo de error 300 con borde de 2 px 700, el motivo en rojo 700 («Crisi: risc de suïcidi», «Derivada: ho demana el ciutadà») y el botón principal **Atén la trucada** a todo el ancho. Es la única acción principal de la tarjeta. Si la llamada ya se ha colgado, la etiqueta es «Penjada · cal revisar» y el botón secundario **Revisa la trucada**.
+  - **Cal atenció:** fondo de error 300 con borde de 2 px 700 (por dentro, para no cambiar el tamaño), el motivo en rojo 700 («Crisi: risc de suïcidi», «Derivada: ho demana el ciutadà»; si no hay trámite, el motivo ocupa su línea) y el botón principal **Atén la trucada** a todo el ancho. Es la única acción principal de la tarjeta. Si la llamada ya se ha colgado, la etiqueta es «Penjada · cal revisar» y el botón secundario **Revisa la trucada**.
   - **Amb tu:** familia alerta con una barra izquierda de 4 px.
   - **Resolta:** familia positiva con ✓. Desaparece a los 3 s con un fundido.
-- **Orden:** primero las rojas (la más antigua primero), después las del operador y luego las demás por orden de llegada. Las tarjetas se deslizan a su sitio nuevo (FLIP de 350 ms); nunca saltan.
+- **Orden:** primero las rojas (la más antigua primero), después las del operador y luego las demás por orden de llegada. Las tarjetas se deslizan a su sitio nuevo (FLIP de 350 ms); nunca saltan. Solo la que acaba de llegar entra con fundido.
 - **Vacío:** el pictograma del teléfono, «Cap trucada en curs» y la frase de qué pasará.
 
 ### Paneles

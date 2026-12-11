@@ -365,6 +365,22 @@ class Hub:
     def unwatch(self, q):
         self.watchers.discard(q)
 
+    def reset(self):
+        """Start the board from zero: forget every call that has ended and the resolved count. Calls still on the line
+        stay. The dashboards get the new board at once."""
+        self.calls = {k: c for k, c in self.calls.items() if not c.ended}
+        if self.current not in self.calls:
+            self.current = None
+        if self.on_air not in self.calls:
+            self.on_air = None
+        self.resolved = 0
+        snapshot = {"trucades": [c.summary() for c in self.calls.values()], "resoltes": 0}
+        for q in list(self.watchers):
+            try:
+                q.put_nowait(snapshot)
+            except asyncio.QueueFull:
+                pass
+
     # ------------------------------------------------------------------ operator
     def take_over(self, call_id=None):
         """The console's «Passa a una persona». False when there is no call to take."""
