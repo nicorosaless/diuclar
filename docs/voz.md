@@ -115,7 +115,7 @@ Una tarjeta se abre en **`/consola?trucada=<id>`**, la llamada en directo: trans
 - **`cita`, `estat` e `informacio`:** llamadas que Digui resuelve sola. Salen en verde y desaparecen.
 - **`crisi`:** respuesta de crisis y cuelgue. Queda en rojo hasta que alguien la revisa.
 
-«Passa a una persona» funciona en cualquier momento. La etiqueta DEMO del panel lanza una llamada al momento, y **Torna a començar** cuelga todas, vacía el panel, pone «Resoltes» a cero y vuelve a empezar la rotación (`POST /demo/reinicia`). Sin audio.
+«Passa a una persona» funciona en cualquier momento. La etiqueta DEMO del panel (se esconde y vuelve con **Ctrl+P**) lanza una llamada al momento, y **Torna a començar** cuelga todas, vacía el panel, pone «Resoltes» a cero y vuelve a empezar la rotación (`POST /demo/reinicia`). Sin audio.
 
 ```sh
 uv run --extra voz python -m eval.voz.consola_demo --port 8078     # http://127.0.0.1:8078/consola (--speed 2: el doble de rápido; --every, --most)

@@ -3,33 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Digui · Trucades</title>
-<link rel="icon" type="image/png" href="web/telefon-192.png">
+<title>diuclar: les trucades</title>
+<link rel="icon" type="image/svg+xml" href="web/diuclar.svg">
 <link rel="stylesheet" href="web/gencat.css">
 <style>
-  /* The operator's dashboard: every call on the line as a card. Grey while Digui handles it, red (and first) when it
-     needs a person, orange once the operator has it, green when it ends well (then it goes away). docs/design.md. */
+  /* The operator's dashboard: every call on the line as a card. «Per a tu:» first, the calls that need a person (red)
+     or that the operator has (orange); then «Les atén Diuclar:», grey while Diuclar handles them, green when they end
+     well (then they go away). docs/design.md. */
   html, body { margin: 0; height: 100%; background: var(--surface); color: var(--ink); overflow: hidden; }
   body { font: 400 1rem/1.5 var(--font); -webkit-font-smoothing: antialiased; display: grid; grid-template-rows: auto minmax(0, 1fr); }
   main { overflow-y: auto; padding: 2.5rem 2.5rem 6rem; scrollbar-width: thin; }
   .user { margin-left: auto; }
 
-  /* ---------------------------------------------------------------- greeting and totals */
-  .hello { display: flex; align-items: flex-end; gap: 2rem; flex-wrap: wrap; margin-bottom: 2rem; }
-  .hello .bars { margin-bottom: 1rem; }
-  .hello h1 { margin: 0; font: 600 2.5rem/1.25 var(--font); letter-spacing: -.04rem; }
-  .hello .col { display: flex; flex-direction: column; }
-  .totals { display: flex; gap: .6rem; margin: 0 0 .35rem auto; padding: 0; list-style: none; }
-  .totals li { display: flex; align-items: center; gap: .5rem; padding: .45rem .8rem; border-radius: .25rem; background: var(--tag-grey);
-               font: 600 1.1rem/1 var(--font); }
-  .totals li b { font: 600 1.15rem/1 var(--mono); }
-  .totals .t-atencio { background: var(--tag-red); } .totals .t-operador { background: var(--tag-orange); }
-  .totals .t-resolta { background: var(--tag-green); }
-  .totals li.zero { background: var(--page); color: var(--muted); }
+  /* ---------------------------------------------------------------- greeting: one plain sentence instead of counters */
+  .hello { margin-bottom: 1rem; }
+  .hello h1 { margin: 0; font: 700 2.75rem/1.2 var(--font); letter-spacing: -.045em; }
+  .hello p { margin: .6rem 0 0; font-size: 1.4rem; line-height: 1.4; color: var(--muted); }
+  .hello p b { color: var(--ink); font-weight: 600; }
+  .hello p b.red { color: var(--err); }
+
+  /* ---------------------------------------------------------------- the two groups, titled the brand's way */
+  .group h2 { display: flex; align-items: center; gap: .9rem; margin: 2.5rem 0 1.1rem; font: 700 1.6rem/1.2 var(--font); letter-spacing: -.02em; }
+  .group h2 .count { min-width: 2rem; padding: .3rem .6rem; border-radius: .25rem; background: var(--tag-grey); text-align: center;
+                     font: 600 1rem/1 var(--mono); letter-spacing: 0; }
+  #g-tu h2 .count { background: var(--tag-red); }
+  .group h2 .colon { margin-left: -.8rem; }  /* the colon hugs its word; the gap is for the count */
 
   /* ---------------------------------------------------------------- the cards */
   /* every card the same size: state and time, what the call is about, and (red only) why and the button */
-  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); grid-auto-rows: 11.5rem; gap: 1.25rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); grid-auto-rows: 11.5rem; gap: 1.25rem; }
   .card { position: relative; box-sizing: border-box; height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: .65rem;
           padding: 1.15rem 1.25rem; border-radius: .75rem; background: var(--page); border: 1px solid var(--line);
           transition: background .3s, border-color .3s, box-shadow .2s, opacity .4s, transform .4s; }
@@ -68,35 +70,34 @@
   :root { --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 12.5 5 5 10-11'/%3E%3C/svg%3E"); }
 
   /* ---------------------------------------------------------------- nothing on the line */
-  .empty { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: 6rem 2rem; text-align: center; color: var(--muted);
-           border: 1px dashed var(--field); border-radius: .75rem; }
-  .empty svg { width: 3.5rem; height: 3.5rem; color: var(--ink); }
-  .empty b { font: 600 1.8rem/1.3 var(--font); color: var(--ink); }
-  .empty span { font-size: 1.2rem; max-width: 40rem; }
+  .empty { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; padding: 3rem 0; color: var(--muted); }
+  .empty b { font: 700 1.6rem/1.3 var(--font); color: var(--ink); letter-spacing: -.02em; }
+  .empty span { font-size: 1.25rem; max-width: 44rem; }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>Digui</b><span class="sep"></span>
-    <span class="title">Consola de l'operador<small>Atenció ciutadana 012</small></span></div>
+  <a class="brand" href="consola"><span class="wordmark">diuclar<i class="colon"></i></span><span class="sep"></span>
+    <span class="title">Consola de l'operador<small>Atenció ciutadana 012</small></span></a>
   <div class="user"><i id="initial" aria-hidden="true">M</i><span id="who">Manel</span></div>
 </header>
 <main>
   <div class="hello">
-    <div class="col"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1 id="hello">Bon dia</h1></div>
-    <ul class="totals" aria-label="Resum">
-      <li class="t-atencio"><b id="n-atencio">0</b>Cal atenció</li>
-      <li class="t-operador"><b id="n-operador">0</b>Amb tu</li>
-      <li class="t-en_curs"><b id="n-en_curs">0</b>En curs</li>
-      <li class="t-resolta"><b id="n-resolta">0</b>Resoltes</li>
-    </ul>
+    <h1 id="hello">Bon dia</h1>
+    <p id="summary" aria-live="polite"></p>
   </div>
-  <section id="grid" aria-live="polite"></section>
-  <div class="empty" id="empty">
-    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M17 7h-6a3 3 0 0 0-3 3c0 16.6 13.4 30 30 30a3 3 0 0 0 3-3v-6l-8-3-4 4c-5-2.4-9.6-7-12-12l4-4z"/><path d="M28 8a12 12 0 0 1 12 12M28 15a5 5 0 0 1 5 5" stroke-linecap="round"/></svg>
-    <b>Cap trucada en curs</b>
-    <span>Les trucades al 012 apareixeran aquí. Les que necessitin una persona sortiran les primeres, en vermell.</span>
-  </div>
+  <section class="group" id="g-tu" hidden>
+    <h2>Per a tu<i class="colon ink" aria-hidden="true"></i><span class="count" id="n-tu"></span></h2>
+    <div class="grid" id="grid-tu"></div>
+  </section>
+  <section class="group" id="g-diuclar">
+    <h2>Les atén Diuclar<i class="colon ink" aria-hidden="true"></i><span class="count" id="n-diuclar"></span></h2>
+    <div class="grid" id="grid-diuclar"></div>
+    <div class="empty" id="empty">
+      <b>Cap trucada en curs.</b>
+      <span>Les trucades al 012 apareixeran aquí. Si alguna necessita una persona, sortirà a dalt, a «Per a tu».</span>
+    </div>
+  </section>
 </main>
 
 <script type="module">
@@ -107,10 +108,11 @@ const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math
 const GONE_AFTER_MS = 3000;  // a resolved call stays green this long, then leaves the board
 const LABEL = { en_curs: "En curs", atencio: "Cal atenció", operador: "Amb tu", resolta: "Resolta" };
 const RANK = { atencio: 0, operador: 1, en_curs: 2, resolta: 2 };
+const MINE = new Set(["atencio", "operador"]);  // «Per a tu»; the rest, «Les atén Diuclar»
 
 // ---------------------------------------------------------------- who is on duty (the login will set it; ?nom= for now)
 let name = new URLSearchParams(location.search).get("nom");
-try { if (name) localStorage.setItem("digui-operador", name); else name = localStorage.getItem("digui-operador"); } catch (e) { /* private mode */ }
+try { if (name) localStorage.setItem("diuclar-operador", name); else name = localStorage.getItem("diuclar-operador") || localStorage.getItem("digui-operador"); } catch (e) { /* private mode */ }
 name = name || "Manel";
 const h = new Date().getHours();
 $("hello").textContent = `${h >= 6 && h < 14 ? "Bon dia" : h >= 14 && h < 21 ? "Bona tarda" : "Bona nit"}, ${name}`;
@@ -162,25 +164,36 @@ function order() {
     || (a.data.estat === "atencio" ? a.flagged - b.flagged : a.since - b.since));
 }
 
-function layout() {  // FLIP: cards glide to their new place instead of jumping
-  const grid = $("grid"), before = new Map();
-  for (const n of grid.children) before.set(n, n.getBoundingClientRect());
-  grid.replaceChildren(...order().map((c) => c.node));
-  for (const n of grid.children) {
+function layout() {  // FLIP: cards glide to their new place, also from one group to the other, instead of jumping
+  const before = new Map();
+  for (const n of document.querySelectorAll(".card")) before.set(n, n.getBoundingClientRect());
+  const all = order();
+  $("grid-tu").replaceChildren(...all.filter((c) => MINE.has(c.data.estat)).map((c) => c.node));
+  $("grid-diuclar").replaceChildren(...all.filter((c) => !MINE.has(c.data.estat)).map((c) => c.node));
+  totals();
+  for (const n of document.querySelectorAll(".card")) {
     const r0 = before.get(n); if (!r0) continue;
     const r1 = n.getBoundingClientRect(), dx = r0.left - r1.left, dy = r0.top - r1.top;
     if (dx || dy) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 350, easing: "ease-out" });
   }
-  totals();
 }
 
-function totals() {
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function totals() {  // the group titles' counts and the sentence under the greeting
   const n = { atencio: 0, operador: 0, en_curs: 0 };
   for (const c of calls.values()) if (c.data.estat in n) n[c.data.estat]++;
-  for (const [k, v] of Object.entries({ ...n, resolta: resolved })) {
-    $(`n-${k}`).textContent = v; $(`n-${k}`).parentElement.classList.toggle("zero", !v);
-  }
-  $("empty").hidden = calls.size > 0;
+  const mine = $("grid-tu").childElementCount, rest = $("grid-diuclar").childElementCount;
+  $("g-tu").hidden = !mine;
+  $("g-diuclar").hidden = !rest && mine > 0;
+  $("empty").hidden = rest > 0;
+  $("n-tu").textContent = mine || ""; $("n-diuclar").textContent = rest || "";
+  const b = (text, cls) => Object.assign(el("b", cls, text));
+  const line = [];
+  if (n.atencio) line.push(b(plural(n.atencio, "trucada et necessita", "trucades et necessiten"), "red"), ". ");
+  if (n.en_curs) line.push("Diuclar està atenent ", b(plural(n.en_curs, "trucada", "trucades")));
+  else line.push("Diuclar no té cap trucada en curs");
+  line.push(resolved ? ` i ja n'ha resolt ` : ".", ...(resolved ? [b(String(resolved)), "."] : []));
+  $("summary").replaceChildren(...line);
 }
 
 function upsert(d) {
@@ -213,7 +226,7 @@ const feed = new EventSource(`${base()}consola/trucades/events`);
 feed.onmessage = (e) => {
   const ev = JSON.parse(e.data);
   if (ev.trucades) {  // first message of every connection: the board as the server has it now
-    calls.clear(); $("grid").replaceChildren(); resolved = ev.resoltes || 0;
+    calls.clear(); $("grid-tu").replaceChildren(); $("grid-diuclar").replaceChildren(); resolved = ev.resoltes || 0;
     for (const d of ev.trucades) upsert(d);
     layout(); return;
   }

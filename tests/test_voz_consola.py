@@ -27,6 +27,11 @@ class MaskTests(unittest.TestCase):
                      "Codi postal 08001.", "Truqui al 012 o al 612 34 56 78.", "1.200 habitants"):
             self.assertEqual(mask_text(text), text)
 
+    def test_ids_are_not_personal_data(self):  # a slot id has eight digits in a row, like a DNI without its letter
+        cita = {"codi_cita": "OAC-7Q3K", "franja_id": "20261215-0930", "oficina_id": "oac-lleida"}
+        self.assertEqual(mask({"expedient": {"cites": [cita]}}), {"expedient": {"cites": [cita]}})
+        self.assertEqual(mask({"args": {"franja_id": "20261215-0930"}}), {"args": {"franja_id": "20261215-0930"}})
+
     def test_iban(self):
         self.assertEqual(mask_text("IBAN ES9121000418450200051332"), "IBAN ES91 **** 1332")
 
