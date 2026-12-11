@@ -313,9 +313,14 @@ async def run_one(client, args, task, run_idx):
     return record
 
 
+def select(args):
+    """(task, run) pairs to run, in the order of --set: --only ids, --tipus lectura|gestio."""
+    return [(t, k) for t in T.load(args.set) for k in range(args.runs)
+            if (not args.only or t["id"] in args.only) and (not args.tipus or t["tipus"] == args.tipus)]
+
+
 async def main_async(args):
-    todo = [(t, k) for t in T.load(args.set) for k in range(args.runs)
-            if (not args.only or t["id"] in args.only)]
+    todo = select(args)
     done = set()
     if os.path.exists(args.out):
         for line in open(args.out):
@@ -354,6 +359,7 @@ def parse(argv=None):
                     help="candidate context; the orchestrator modes elide old tool results to fit it")
     ap.add_argument("--mode", default=env("MODE", "prompt"), choices=MODES)
     ap.add_argument("--only", nargs="*", help="task ids to run (default: the whole set)")
+    ap.add_argument("--tipus", choices=("lectura", "gestio"), help="only tasks of this kind (the noisy LoRA v3 teacher)")
     ap.add_argument("--prompt", default=env("AGENT_PROMPT") or "v1", choices=sorted(prompts.AGENTS),
                     help="agent system prompt (eval/bench/prompts.py); v1 is the one measured in test")
     ap.add_argument("--voz-asr", default=env("VOZ_ASR"), help="layer C: Whisper (HF format) the agent hears through")

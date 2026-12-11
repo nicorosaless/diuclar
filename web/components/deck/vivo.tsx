@@ -5,7 +5,7 @@
 
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { ABLACIO, DESPLEGAMENT, DOTZE, LATENCIA, SEGURETAT_ABLACIO, SISTEMA, TEST, VEU } from "@/lib/cifras";
+import { ABLACIO, DESPLEGAMENT, DOTZE, SEGURETAT_ABLACIO, SISTEMA, TEST, VEU } from "@/lib/cifras";
 
 const SENSE_LORA = ABLACIO[2];
 const AMB_LORA = ABLACIO[3];
@@ -68,7 +68,7 @@ function Pieza({ nombre, detalle, aina = false, children, className = "" }: { no
 export function Arquitectura({ clic }: PropsDiapositiva) {
   return (
     <EnVivo>
-      <Frase>Una trucada passa per quatre peces. Tres són d&apos;Aina.</Frase>
+      <Frase>Una trucada passa per quatre peces. El cervell i l&apos;oïda són d&apos;Aina.</Frase>
       <div className="mt-auto flex flex-col">
         <Aparece retraso={0.2} className="flex items-stretch gap-[1cqw]">
           <Pieza nombre="Telèfon" detalle={`μ-law a ${SISTEMA.khzTelefon} kHz, i teclat per al DNI`} className="w-[12cqw]" />
@@ -90,7 +90,7 @@ export function Arquitectura({ clic }: PropsDiapositiva) {
             </div>
           </Pieza>
           <Flecha />
-          <Pieza nombre="Matxa" detalle="la veu, en català" aina className="w-[11cqw]" />
+          <Pieza nombre="OmniVoice" detalle="la veu, d'un locutor català" className="w-[11cqw]" />
         </Aparece>
         <Paso visible={clic >= 1} className="mt-[3cqw] grid grid-cols-[1fr_auto] items-center gap-[3cqw] border-t border-linea-2 pt-[2cqw]">
           <p className="text-[2cqw] leading-[1.3] font-medium text-balance">
@@ -178,7 +178,7 @@ export function Benchmark({ clic }: PropsDiapositiva) {
         <FiguraBenchmark clic={clic} />
       </div>
       <p className="mt-[0.4cqw] text-[0.95cqw] text-tinta-3">
-        Els IC són de diferències aparellades (bootstrap de {enter(TEST.bootstrap)} sobre les tasques). IC de cada barra: <Pendent className="text-[0.95em]" />. Frontera: k=1 i amb el seu propi harness.
+        Bootstrap de {enter(TEST.bootstrap)} sobre les tasques: sota cada barra, el seu IC del 95 %; als salts, el de la diferència aparellada. Frontera: k=1 i amb el seu propi harness.
       </p>
     </div>
   );
@@ -210,18 +210,18 @@ export function Desplegament({ clic }: PropsDiapositiva) {
       <Frase>Què costa, què és simulat i què falta.</Frase>
       <div className="my-auto grid grid-cols-3 gap-[3.5cqw] pt-[2cqw]">
         <Columna titulo="Cost" visible>
-          <Punto nota="per trucada">{DESPLEGAMENT.euroPerTrucada === null ? <Pendent /> : `${num(DESPLEGAMENT.euroPerTrucada, 2)} €`}</Punto>
+          <Punto nota={`per trucada, en una H100 de lloguer. Avui, el 012: ~${num(DESPLEGAMENT.euro012, 1)} €`}>{DESPLEGAMENT.euroPerTrucada === null ? <Pendent /> : `${num(DESPLEGAMENT.euroPerTrucada, 2)} €`}</Punto>
           <Punto nota="trucades simultànies per GPU">{DESPLEGAMENT.trucadesPerGpu === null ? <Pendent /> : enter(DESPLEGAMENT.trucadesPerGpu)}</Punto>
-          <Punto nota={`primera frase (p50), amb ${LATENCIA.conversesSimultanies} converses a la vegada al node`}>{enter(LATENCIA.primeraFraseMs)} ms</Punto>
+          <Punto nota={`de quan el ciutadà calla a la primera paraula de Digui (p50; p95 ${num(DESPLEGAMENT.veuP95Ms / 1000, 1)} s)`}>{num(DESPLEGAMENT.veuP50Ms / 1000, 1)} s</Punto>
         </Columna>
         <Columna titulo="Simulat" visible={clic >= 1}>
           <Punto nota="Presentar una sol·licitud o reservar cita no envia res a cap seu.">Les gestions</Punto>
           <Punto nota="El benchmark el fa un model que fa de ciutadà; la demo, una persona.">El ciutadà del test</Punto>
-          <Punto nota="Avui es registra i es penja; amb Twilio caldria redirigir la trucada.">El pas a una persona</Punto>
+          <Punto nota="A la demo, l'operador agafa la trucada des de la consola; amb Twilio caldria redirigir-la.">El pas a una persona</Punto>
         </Columna>
         <Columna titulo="Falta" visible={clic >= 2}>
           <Punto nota={`Per veu, de ${pct(VEU.gestio.text)} a ${pct(VEU.gestio.veu)}: el DNI arriba bé ${VEU.dades[4].be} de ${VEU.dades[4].de} vegades.`}>La gestió per veu</Punto>
-          <Punto nota="Matxa només parla català; el castellà surt amb accent català.">La veu en castellà</Punto>
+          <Punto nota="Els pesos d'OmniVoice són CC BY-NC: per a producció cal una llicència o una altra veu.">La llicència de la veu</Punto>
           <Punto nota="Número de Twilio, EIPD i una GPU pròpia a la UE.">Per a producció</Punto>
         </Columna>
       </div>

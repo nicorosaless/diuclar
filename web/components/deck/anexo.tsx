@@ -423,7 +423,7 @@ export function Normativa(_: PropsDiapositiva) {
             "A la demo, identitats fictícies, DNI emmascarats i cap àudio desat",
             "En producció: EIPD, Twilio com a encarregat a la UE i GPU pròpia",
             <>
-              Llei 10/2025 (sempre una persona disponible): si s&apos;aplica a l&apos;Administració, <Pendent className="text-[0.9em]" />
+              Llei 10/2025: obliga l&apos;Estat (art. 2.7), no la Generalitat. La complim igualment: una persona a demanda, en qualsevol moment (art. 8.2)
             </>,
           ]}
         />
@@ -437,14 +437,15 @@ export function Llicencies(_: PropsDiapositiva) {
   return (
     <Respuesta
       pregunta="Podeu fer servir aquests models?"
-      titular="El model i l'ASR són Apache 2.0. La veu de la demo, Matxa multiaccent, és no comercial."
+      titular="El model i l'ASR són Apache 2.0. La veu de la demo, OmniVoice, és no comercial."
     >
       <div className="grid grid-cols-[1.3fr_1fr] gap-[3cqw]">
         <div>
           <Fila nombre="salamandra-7b-fc-2607" nota="BSC-LT · l'agent" valor="Apache 2.0" />
           <Fila nombre="faster-whisper-large-v3-ca-punctuated-3370h" nota="BSC-LT · l'ASR" valor="Apache 2.0" />
-          <Fila nombre="matxa-tts-v2-ca-multiaccent-graphemes" nota="BSC-LT · la veu de la demo. Llicència pròpia no comercial (RO-NC OpenRAIL-M): l'ús comercial passa per llicenciar les veus" valor={<span className="text-avis">NC</span>} />
-          <Fila nombre="phonon-40m-es" nota="la veu en castellà prevista" valor={<span className="text-avis">CC BY-NC</span>} />
+          <Fila nombre="k2-fsa/OmniVoice" nota="la veu de la demo, en català i castellà. Pesos CC BY-NC" valor={<span className="text-avis">CC BY-NC</span>} />
+          <Fila nombre="OpenSLR 69 (català)" nota="el locutor que clona OmniVoice; cal citar-lo" valor="CC BY-SA 4.0" />
+          <Fila nombre="matxa-tts-v2-ca-multiaccent-graphemes" nota="BSC-LT · la veu de reserva. Llicència pròpia no comercial (RO-NC OpenRAIL-M)" valor={<span className="text-avis">NC</span>} />
         </div>
         <Lista
           titulo="Per a producció"
@@ -493,7 +494,7 @@ export function UsIA(_: PropsDiapositiva) {
   return (
     <Respuesta pregunta="Com heu fet servir la IA?" titular="Aina al producte. Altres models, només per construir-lo i mesurar-lo.">
       <div className="grid grid-cols-2 gap-[2.4cqw]">
-        <Lista titulo="Al producte" aina items={["salamandra-7b-fc + LoRA: l'agent", "Whisper ca del BSC: l'ASR", "Matxa: la veu"]} />
+        <Lista titulo="Al producte" aina items={["salamandra-7b-fc + LoRA: l'agent", "Whisper ca del BSC: l'ASR", "Matxa: la veu de reserva"]} />
         <Lista
           titulo="Per construir-lo"
           retraso={0.3}

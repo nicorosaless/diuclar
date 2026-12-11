@@ -459,12 +459,18 @@ def _ver_tramit(tramit_id, modalitat, camps, idioma):
         out["modalitats"] = [{"n": m["n"], "titol": (_mod_es(es, m["n"], len(mods)) or m)["titol"]} for m in mods]
         if curat:
             out["modalitats"][curat["modalitat"] - 1]["formulari"] = True
-        if camps:  # the fields depend on the modality: say so instead of dropping them silently
-            out["nota"] = td.tr({"ca": f"Aquest tràmit té {len(mods)} modalitats. Per veure {', '.join(camps)}, "
-                                       "torna a cridar ver_tramit amb modalitat=n.",
-                                 "es": f"Este trámite tiene {len(mods)} modalidades. Para ver {', '.join(camps)}, "
-                                       "vuelve a llamar a ver_tramit con modalitat=n."}, idioma)
-        return out
+        if camps and curat:
+            # The fields asked for, of the modality that has the form. Live call 29/11: a note telling the model to
+            # call again with modalitat=n was read out to the citizen, twice, and the form never started.
+            modalitat = curat["modalitat"]
+        elif camps:  # the fields depend on the modality: say so as something to ask, not a command for the model
+            out["nota"] = td.tr({"ca": f"Hi ha {len(mods)} modalitats i {', '.join(camps)} depenen de quina. "
+                                       "Pregunta al ciutadà quina li toca.",
+                                 "es": f"Hay {len(mods)} modalidades y {', '.join(camps)} dependen de cuál. "
+                                       "Pregunta al ciudadano cuál le corresponde."}, idioma)
+            return out
+        else:
+            return out
     n = modalitat or 1
     mod = next((m for m in mods if m["n"] == n), None)
     if mod is None:
