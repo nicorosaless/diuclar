@@ -207,6 +207,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(board["A"]["resultat"], "Cita OAC-7Q3K")
         self.assertEqual(board["A"]["ultima"], {"qui": "Ciutadà", "text": "Necessito cita, el meu DNI és ****5678Z."})
         self.assertEqual(board["B"]["motiu"], "Derivada: ho demana el ciutadà")
+        self.assertIsNotNone(board["B"]["espera"])                        # red: how long it has waited for a person
+        self.assertIsNone(board["A"]["espera"])
         self.assertTrue(board["B"]["en_curs"])
         self.assertEqual(board["C"]["motiu"], "Crisi: risc de suïcidi")
         self.assertFalse(board["C"]["en_curs"])

@@ -199,6 +199,7 @@ class Call:
         self.attended = False      # an operator took it: «Atén la trucada» or «Passa a una persona»
         self.reviewed = False      # ended needing attention, and an operator has looked at it
         self.attention = None      # why it needs a person: "crisi" / "derivacio"
+        self.flagged = None        # when it started to need a person (monotonic)
         self.reason, self.result, self.last, self.topic = "", "", None, ""
         self.alerts, self.tramit, self.backlog = 0, None, []
 
@@ -213,7 +214,9 @@ class Call:
 
     def summary(self):
         now = self.ended or time.monotonic()
+        waiting = round(now - self.flagged, 1) if self.flagged and self.state == "atencio" else None
         return {"id": self.id, "estat": self.state, "en_curs": self.ended is None, "s": round(now - self.started, 1),
+                "espera": waiting,  # seconds it has been waiting for a person (red calls only; frozen once it ends)
                 "motiu": self.reason, "tramit": (self.tramit or {}).get("titol") or self.topic, "ultima": self.last,
                 "avisos": self.alerts, "resultat": self.result, "revisada": self.reviewed}
 
@@ -292,6 +295,8 @@ class Hub:
                 call.tramit = tramit
                 self._send(call, {"tramit": tramit})
         self._note(call, ev)
+        if call.attention and call.flagged is None:
+            call.flagged = time.monotonic()
         self._dash(call)
 
     def _note_alert(self, call, alert):
