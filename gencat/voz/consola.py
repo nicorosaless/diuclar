@@ -186,7 +186,8 @@ def file_summary(state):
 
 TOPICS = {"oficines_properes": "Cita prèvia", "disponibilitat_cita": "Cita prèvia", "reservar_cita": "Cita prèvia",
           "estat_expedient": "Estat d'un expedient"}  # what a call is about when it is not a procedure
-KEEP_ENDED = 40  # ended calls kept for a detail page opened late; the dashboard drops the resolved ones at once
+KEEP_ENDED = 40  # ended calls kept for a detail page opened late
+DONE_ON_BOARD = 6  # the last calls that ended (resolved or reviewed) stay at the bottom of the dashboard
 
 
 class Call:
@@ -359,10 +360,12 @@ class Hub:
         self.subscribers.pop(q, None)
 
     def watch(self):
-        """The dashboard's queue: every call that is on, needs a person or was just resolved, then each change."""
+        """The dashboard's queue: every call that is on or needs a person, the last DONE_ON_BOARD that ended (oldest
+        first), then each change."""
         q = asyncio.Queue(maxsize=2000)
-        q.put_nowait({"trucades": [c.summary() for c in self.calls.values() if not c.ended or c.state == "atencio"],
-                      "resoltes": self.resolved})
+        done = sorted((c for c in self.calls.values() if c.ended and c.state != "atencio"), key=lambda c: c.ended)
+        q.put_nowait({"trucades": [c.summary() for c in self.calls.values() if not c.ended or c.state == "atencio"]
+                      + [c.summary() for c in done[-DONE_ON_BOARD:]], "resoltes": self.resolved})
         self.watchers.add(q)
         return q
 

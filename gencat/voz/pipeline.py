@@ -821,7 +821,7 @@ def app(cfg: Config | None = None):
         return StreamingResponse(stream(), media_type="text/event-stream")
 
     web = pathlib.Path(__file__).parent / "web"
-    static_types = {".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml", ".css": "text/css"}
+    static_types = {".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".css": "text/css"}
 
     def page(name):  # no caching: the demo pages change until the last minute
         return HTMLResponse((web / name).read_text(encoding="utf-8"), headers={"Cache-Control": "no-cache"})
