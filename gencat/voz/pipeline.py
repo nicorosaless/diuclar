@@ -513,9 +513,11 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
         raise ValueError(f"only Twilio Media Streams is wired, got {kind}")
     call_id = call["call_id"] or call["stream_id"]
     websocket.call_id = call_id
+    sid, token = os.environ.get("TWILIO_ACCOUNT_SID"), os.environ.get("TWILIO_AUTH_TOKEN")
+    # Without Twilio credentials (/prova, /telefon from the browser) there is no Twilio call to hang up
     serializer = TwilioFrameSerializer(stream_sid=call["stream_id"], call_sid=call["call_id"],
-                                       account_sid=os.environ.get("TWILIO_ACCOUNT_SID"),
-                                       auth_token=os.environ.get("TWILIO_AUTH_TOKEN"))
+                                       account_sid=sid, auth_token=token,
+                                       params=TwilioFrameSerializer.InputParams(auto_hang_up=bool(sid and token)))
     transport = FastAPIWebsocketTransport(websocket=websocket, params=FastAPIWebsocketParams(
         audio_in_enabled=True, audio_out_enabled=True, add_wav_header=False, serializer=serializer))
     call_proc = make_call_processor(cfg, call_id)
