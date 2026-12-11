@@ -105,16 +105,18 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
 - Desactivado: opacidad 0,35. Foco: anillo azul de 2 px.
 - Texto en **imperativo**, con mayúscula solo inicial y 4 palabras como máximo: «Activa l'àudio», «Passa a una persona».
 
-### Panel de llamadas (`/consola`): lo que te necesita y lo que pasa
+### Panel de llamadas (`/consola`): una bandeja plana y la llamada a la derecha
 
-- Fondo blanco, como las páginas de gencat.cat. **Dos columnas:** a la izquierda (32 rem) lo que hay que hacer; a la derecha, la llamada elegida, en la misma pantalla. Nunca se cambia de página para atender.
-- Arriba a la izquierda, el saludo («Bon dia», «Bona tarda» o «Bona nit» y el nombre). La **foto del operador** va en la cabecera. La foto de Manel es de StockSnap, con licencia CC0 ([«Business Man», Direct Media](https://stocksnap.io/photo/business-man-7BQNRHB6EX)), en `web/manel.jpg`; con otro nombre (`?nom=`) sale la inicial.
-- **«Et necessiten:»** es una cola, con el número al lado. Entran solo las llamadas que piden una persona y **por orden de llegada a la cola** (`espera`, desde que la marcaron): la nueva va al final, nada salta ni se reordena. Las que ya tiene el operador («Amb tu») van primero. Cada elemento: el trámite o el motivo («Crisi: risc de suïcidi», «Derivada: ho demana el ciutadà») y una línea gris con el motivo y cuánto lleva esperando, o «Ha penjat · va esperar 00:12». Botón **Atén** (principal) o **Revisa** si ya se ha colgado; el resto del elemento la abre a la derecha sin atenderla.
-- **Cola vacía:** «Tot en ordre. Diuclar porta totes les trucades.», en verde suave. Es el estado normal.
-- **Lo que pasa, plegado debajo:** «Diuclar està atenent N trucades» y «Ja n'ha resolt N», como desplegables con filas de una línea (trámite o tema y duración). El navegador recuerda si están abiertos. Una llamada que acaba se queda 2,5 s en «atenent» y pasa a resueltas; se quedan las 6 últimas (`DONE_ON_BOARD`).
-- **A la derecha:** sin elegir, la marca y «Tria una trucada» (o «N trucades et necessiten»). Al elegir, la llamada en `consola?trucada=<id>&incrustat=1`: sin cabecera propia, más compacta. La URL guarda la elegida (`?seleccionada=`).
-- **Atén:** el panel hace la toma él mismo y abre la llamada con `&audio=1`. Si el navegador no deja empezar el audio dentro del iframe, el botón **Activa l'àudio** se pone rojo y late hasta que se pulsa.
-- El título de la pestaña lleva el número de la cola («(1) diuclar: les trucades»).
+- Fondo blanco, como las páginas de gencat.cat. **Dos columnas:** a la izquierda (30 rem) la bandeja; a la derecha, la llamada elegida, en la misma pantalla. Nunca se cambia de página para atender.
+- **La bandeja es como la del correo:** una fila por llamada, sin cajas ni fondos de color, separadas por una línea `#ddd`. Cada fila: un punto, el trámite o el motivo (y debajo, en gris, por qué te necesita) y el tiempo a la derecha en mono. Hover `#f5f5f5`; la elegida, el mismo gris con una barra de 3 px a la izquierda.
+- **Tres grupos con el título a 700 y el número a la derecha:**
+  - **«Et necessiten»** (número en rojo 700): las que piden una persona, **por orden de llegada a la cola** (`espera`): la nueva va al final y nada salta. Las que ya tiene el operador van primero (punto naranja, «Amb tu»). Punto rojo con halo si está en línia («En línia · espera» o el motivo; tiempo de espera en rojo); punto rojo hueco si ha colgado («Ha penjat · per revisar»). Vacía: «**Tot en ordre.** Diuclar porta totes les trucades.» en verde.
+  - **«Diuclar està atenent»**: las que lleva Diuclar, en gris, sin plegar, con la duración. Una que acaba se queda 2,5 s en verde suave y pasa a resueltas.
+  - **«Les últimes resoltes»**: las 6 últimas (`DONE_ON_BOARD`), en gris y con punto apagado; solo si se piden.
+- Debajo, una línea: «17 resoltes per Diuclar» y **Veure-les ›** / **Amaga-les**; el navegador lo recuerda.
+- **No hay botones en la bandeja:** una fila en línia se abre a la derecha, que tiene **Atén la trucada** en el aviso (el clic está dentro de la llamada, así que el audio arranca a la primera). Abrir una que ha colgado es revisarla.
+- **A la derecha:** sin elegir, la marca, el saludo («Bona nit, Manel») y «Tria una trucada» (o «N trucades et necessiten»). Al elegir, `consola?trucada=<id>&incrustat=1`: sin cabecera propia, más compacta. La URL guarda la elegida (`?seleccionada=`).
+- El título de la pestaña lleva el número de llamadas en rojo («(1) diuclar: les trucades»).
 - **Demo:** la etiqueta DEMO (solo en `eval/voz/consola_demo.py`) se esconde y vuelve con **Ctrl+P** (⌘P), también con el foco dentro de la llamada, y el navegador lo recuerda. En el pitch no se ve.
 
 ### Llamada abierta (`/consola?trucada=<id>`): solo lo que hay

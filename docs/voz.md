@@ -31,7 +31,7 @@ fijas (saludo, aviso, traspaso, teclado, silencios, crisis…) se sintetizan una
 | `consola.py` | Lo que la consola ve y oye de todas las llamadas: eventos enmascarados (DNI/NIE como `****5678Z`, IBAN), avisos, trámite en curso, el estado de cada una para el panel (en curso, necesita una persona, con el operador, resuelta), el audio de los dos lados, la toma por el operador y las rutas `/consola*` (`mount`, compartidas con la demo). |
 | `web/linia.js` | El teléfono en el navegador, compartido por `/prova`, `/telefon` y `/consola`: micro → AudioWorklet → 8 kHz → μ-law → `/ws`, reproducción, `clear`, DTMF y tonos. |
 | `web/telefon.html` | `/telefon`: la PWA de la demo, una copia de la app Teléfono de iOS 26/27 que llama a Digui. |
-| `web/trucades.html` | `/consola`: el panel del operador, «Bon dia, Manel», la cola «Et necessiten:» y la llamada elegida a la derecha. |
+| `web/trucades.html` | `/consola`: el panel del operador, una bandeja plana («Et necessiten», «Diuclar està atenent») y la llamada elegida a la derecha. |
 | `web/consola.html` | `/consola?trucada=<id>`: una llamada en directo a 1920×1080 (`?trucada=ultima`: la última que empezó). |
 | `web/gencat.css` | Lo común de las dos páginas: tokens de Eixam, cabecera, botones y etiquetas de estado ([design.md](design.md)). |
 | `web/prova.html` | Página de prueba `/prova`: un teléfono en el navegador (micro → μ-law a 8 kHz por `/ws`, el mismo protocolo que Twilio, con teclado) y un chat de texto con el mismo agente. Muestra lo que oye, dice y llama el agente. |
@@ -99,10 +99,10 @@ Las dos pantallas salen del mismo servidor de voz y se publican igual que `/prov
 - iOS pinta la barra de estado en blanco (`black-translucent`): sobre el teclado blanco no se ve. Con el iPhone en modo oscuro, o con `?tema=fosc` una vez (se recuerda), el teclado sale en negro y la barra se lee. `?tema=auto` lo deshace.
 - Comprobar antes de la demo, en el iPhone: el permiso del micro en standalone, que la pantalla no se apague (Wake Lock) y por dónde sale el audio con `play-and-record`.
 
-**`/consola` (el portátil, a la megafonía): el panel.** Saluda al operador («Bon dia, Manel»; de momento `?nom=`, sin login) y separa lo que le necesita de lo que pasa:
-- **«Et necessiten:»**, a la izquierda, es la cola de llamadas que piden una persona (crisis o derivación), por orden de llegada, con cuánto llevan esperando y el botón **Atén** (o **Revisa**, si ya se han colgado; se quedan hasta que alguien las abre). Sin ninguna, «Tot en ordre».
-- **«Diuclar està atenent N»** y **«Ja n'ha resolt N»**, plegadas debajo: las grises en curso y las 6 últimas acabadas.
-- **A la derecha**, la llamada elegida, en la misma pantalla. **Atén** la toma y abre su audio.
+**`/consola` (el portátil, a la megafonía): el panel.** A la izquierda, una bandeja plana con una línea por llamada; a la derecha, la llamada elegida, en la misma pantalla:
+- **«Et necessiten»:** las llamadas que piden una persona (crisis o derivación), por orden de llegada, con cuánto llevan esperando. Abrir una en línia enseña **Atén la trucada**; abrir una que ya ha colgado es revisarla. Sin ninguna, «Tot en ordre».
+- **«Diuclar està atenent»:** las que lleva Diuclar, con la duración.
+- **«Les últimes resoltes»:** las 6 últimas, con **Veure-les ›**.
 
 Cada llamada se abre en **`/consola?trucada=<id>`** (a la derecha del panel, o sola), la llamada en directo: transcripción de los dos lados, trámite y expediente (estado de la sesión del MCP), avisos (DNI no válido, teclado, verificador, crisis, fuera de ámbito, turnos fusionados, derivación) y el botón **Passa a una persona**. Las **herramientas** (en curso, correcta, error, bloqueada por el orquestador) son de depuración: salen con **Mostra les eines**, y el navegador lo recuerda. Los DNI/NIE e IBAN se enmascaran en el servidor, también en la transcripción y en lo tecleado; el registro en disco (`CALL_LOG_DIR`) los guarda enteros.
 - **Activa l'àudio** (un clic, lo exige el navegador) reproduce las dos voces por los altavoces de la sala (`/consola/audio`: un byte de pista y μ-law a 8 kHz) y pide el micro del portátil.
