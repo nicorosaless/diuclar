@@ -1,13 +1,18 @@
-"""The operator console with a scripted call, without GPU, MCP, Whisper or a phone: for rehearsing the pitch.
+"""The operator console with scripted calls, without GPU, MCP, Whisper or a phone: for rehearsing the pitch.
 
-Serves the real console (gencat/voz/web/consola.html, unchanged except a small «DEMO» badge) and feeds it through
-the real `consola.Hub`, so masking, alerts, the procedure and the file panel are computed exactly as in a live call.
-The call is scripted: the events are the ones the pipeline logs (`agent`, `ciutada`, `eina`, `torn`, `teclat`,
-`interrupcio`, `expedient`, `operador`…), with the call's fixed lines taken from gencat/voz/frases.py.
+Serves the real console (the dashboard gencat/voz/web/trucades.html, with a small «DEMO» badge, and each call's page
+consola.html) through the real routes (`consola.mount`) and the real `consola.Hub`, so masking, alerts, the procedure,
+the file panel and the dashboard's states are computed exactly as in live calls. The calls are scripted: the events
+are the ones the pipeline logs (`agent`, `ciutada`, `eina`, `torn`, `teclat`, `interrupcio`, `expedient`,
+`operador`…), with the call's fixed lines taken from gencat/voz/frases.py.
 
-Two scripts: `tramit` (família nombrosa from search to a registered application, the keypad, an orchestrator block,
-the verifier, an interruption, an out-of-scope question and the handover to a person) and `crisi`. The console's
-«Passa a una persona» works: the scripted call jumps to the handover. Calls repeat on their own.
+Several calls at once, a new one every few seconds:
+- `tramit`: família nombrosa from search to a registered application (keypad, an orchestrator block, the verifier,
+  an interruption, an out-of-scope question), then Digui hands it over: red on the dashboard until somebody presses
+  «Atén la trucada»; if nobody does in two minutes the citizen hangs up.
+- `cita`, `estat`, `informacio`: short calls Digui solves on its own (green, then gone).
+- `crisi`: the crisis answer and the hang-up; it stays red until somebody reviews it.
+A call's «Passa a una persona» works too: the scripted call jumps to the handover.
 
     uv run --extra voz python -m eval.voz.consola_demo --port 8078      # then http://127.0.0.1:8078/consola
 """
@@ -17,9 +22,8 @@ import contextlib
 import json
 import pathlib
 
-from fastapi import FastAPI, WebSocket
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, \
-    StreamingResponse
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from gencat.voz import consola, crisi, teclat
 from gencat.voz.frases import FILLER, GREETING, HANDOVER, KEYS_AGAIN
@@ -32,6 +36,8 @@ DADES = {"nom": "Marta", "cognoms": "Puig Soler", "dni_nie": "12345678Z", "telef
          "situacio_familiar": "general"}
 REGISTRE = "FN-2026-000412"
 AVUI = "2026-12-11"
+WAIT_FOR_OPERATOR_S = 120  # real seconds a handed-over citizen waits for «Atén la trucada» before hanging up
+ROTA = ["tramit", "cita", "estat", "informacio", "cita", "estat", "crisi", "informacio", "cita", "estat"]
 
 
 def j(obj):
@@ -43,13 +49,19 @@ class Stop(Exception):
 
 
 class DemoLine:
-    """What the hub can do to the scripted call: «Passa a una persona». The operator's audio goes nowhere."""
+    """What the hub can do to a scripted call: «Passa a una persona» and «Atén la trucada». The operator's audio goes
+    nowhere."""
 
     def __init__(self, call):
         self.call = call
 
     def take_over(self):
         self.call.takeover.set()
+
+    def attend(self):
+        self.call.attended.set()
+        if not self.call.handed_over:
+            self.call.takeover.set()
 
     async def send_media(self, ulaw):
         pass
@@ -58,7 +70,7 @@ class DemoLine:
 class Call:
     def __init__(self, call_id, speed):
         self.id, self.speed = call_id, speed
-        self.takeover = asyncio.Event()
+        self.takeover, self.attended = asyncio.Event(), asyncio.Event()
         self.state = {"validacions": [], "sollicituds": [], "cites": [], "derivacions": [], "expedients": []}
         self.handed_over = False
 
@@ -104,7 +116,7 @@ class Call:
         if result is not None:
             entry["result_excerpt"] = (result if isinstance(result, str) else j(result))[:300]
         self.emit({"eina": entry})
-        if error is None and name in ("validar_formulari", "presentar_sollicitud", "derivar_a_huma"):
+        if error is None and name in ("validar_formulari", "presentar_sollicitud", "derivar_a_huma", "reservar_cita"):
             await self.wait(0.2)
             self.emit({"expedient": consola.file_summary(self.state)})
         return {k: v for k, v in entry.items() if k != "fase"}
@@ -114,16 +126,23 @@ class Call:
         self.emit({"teclat": keys, "camp": field, "ok": ok})
 
     async def hand_over(self, origen, resum):
-        """Digui says the handover line, derivar_a_huma is logged and the console's microphone takes the line."""
+        """Digui says the handover line and derivar_a_huma is logged; once an operator has attended the call (at once
+        for the console's own button) the console's microphone takes the line."""
         self.handed_over = True
         self.emit({"operador": "demanat", "origen": origen})
         await self.wait(0.4)
         self.emit({"agent": HANDOVER["ca"]})
         if origen != "agent":
+            self.attended.set()
             self.state["derivacions"].append({"motiu": "peticio_usuari", "resum": resum})
             await self.tool("derivar_a_huma", {"motiu": "peticio_usuari", "resum": resum},
                             {"ok": True, "simulat": True, "canal_real": "012"})
         await self.wait(5)
+        try:
+            await asyncio.wait_for(self.attended.wait(), WAIT_FOR_OPERATOR_S)
+        except asyncio.TimeoutError:
+            self.emit({"fi": "penjat_esperant"})  # nobody came: the citizen hung up
+            return
         consola.HUB.set_live(self.id)
         self.emit({"operador": "en_linia"})
         await self.citizen("Hola? Sí, bon dia.", before=5, operador=True)
@@ -259,45 +278,116 @@ class Call:
         self.emit({"fi": "crisi:suicidi"})
 
 
-class Demo:
-    def __init__(self, speed, pause):
-        self.speed, self.pause = speed, pause
-        self.task, self.n, self.next_script = None, 0, "tramit"
+    async def bye(self, citizen, before=4.0):
+        await self.citizen(citizen, before)
+        await self.digui("Gràcies a tu. Bon dia!", first_ms=380)
+        await self.wait(1.5)
+        self.emit({"fi": "resolta"})
 
-    def start(self, script=None):
-        if self.task:
-            self.task.cancel()
-        self.next_script = script or self.next_script
+    async def cita(self):
+        self.emit({"agent": GREETING})
+        await self.citizen("Bon dia. Necessito cita a l'oficina d'atenció ciutadana de Lleida per portar uns papers.", 4)
+        await self.filler()
+        office = {"id": "oac-lleida", "nom": "Oficina d'Atenció Ciutadana de Lleida", "adreca": "Rambla de Ferran, 2"}
+        found = await self.tool("oficines_properes", {"tipus": "oac", "municipi": "Lleida"}, {"oficines": [office]})
+        slots = await self.tool("disponibilitat_cita", {"oficina_id": "oac-lleida", "des_de": "2026-12-14"},
+                                {"franges": [{"id": "20261215-0930"}, {"id": "20261215-1100"}]}, took=0.4)
+        await self.digui("A l'Oficina d'Atenció Ciutadana de Lleida, a la Rambla de Ferran, hi ha lloc dimarts 15 de "
+                         "desembre a les 9.30 h o a les 11 h.", "Quina et va millor?", first_ms=590,
+                         tools=[found, slots])
+        await self.citizen("A dos quarts de deu.", 4)
+        await self.digui("Per reservar-la, com et dius i a quin telèfon et podem avisar?", first_ms=470)
+        await self.citizen("Jordi Vidal, al 655 12 34 90.", 5)
+        await self.filler()
+        cita = {"codi_cita": "OAC-7Q3K", "oficina_id": "oac-lleida", "franja_id": "20261215-0930",
+                "motiu": "Entrega de documentació"}
+        self.state["cites"].append(cita)
+        booked = await self.tool("reservar_cita", {"oficina_id": "oac-lleida", "franja_id": "20261215-0930",
+                                                   "nom": "Jordi Vidal", "telefon": "655123490",
+                                                   "motiu": "Entrega de documentació"}, {"ok": True, **cita}, took=0.6)
+        await self.digui("Fet. Tens cita dimarts 15 de desembre a les 9.30 h a l'oficina de la Rambla de Ferran.",
+                         "El codi és OAC 7Q3K i te l'enviem per SMS. Necessites res més?", first_ms=560, tools=[booked])
+        await self.bye("No, ja està. Moltes gràcies!")
+
+    async def estat(self):
+        self.emit({"agent": GREETING})
+        await self.citizen("Hola. Volia saber com va l'ajut de lloguer que vaig demanar el mes passat.", 4)
+        await self.digui("Ho miro. Em dius el número de registre de la sol·licitud?", first_ms=510)
+        await self.citizen("Sí, és el LL 2026 003187.", 5)
+        await self.filler()
+        seen = await self.tool("estat_expedient", {"numero_registre": "LL-2026-003187", "idioma": "ca"},
+                               {"numero_registre": "LL-2026-003187", "tramit": "Ajuts per al pagament del lloguer",
+                                "estat": "en_tramit", "fase": "Revisió de la documentació",
+                                "data_ultim_canvi": "2026-12-02"})
+        await self.digui("La sol·licitud està en tràmit: ara n'estan revisant la documentació.",
+                         "L'últim canvi és del 2 de desembre. Quan hi hagi resolució, t'arribarà una notificació.",
+                         "Vols res més?", first_ms=640, tools=[seen])
+        await self.bye("No, perfecte. Adéu!")
+
+    async def informacio(self):
+        self.emit({"agent": GREETING})
+        await self.citizen("Bon dia. On puc consultar les notificacions que m'envia la Generalitat?", 4)
+        await self.filler()
+        found = await self.tool("buscar_tramit", {"q": "consultar notificacions electròniques", "idioma": "ca"}, {
+            "resultats": [{"id": "eNOTUM", "titol": "Consultar les notificacions electròniques", "per_internet": True,
+                           "puntuacio": 0.88}], "font": FONT})
+        await self.digui("Les notificacions electròniques es consulten a la Bústia de notificacions de tramits.gencat.cat.",
+                         "Hi entres amb l'idCAT Mòbil o el certificat digital. Vols res més?", first_ms=600,
+                         tools=[found])
+        await self.bye("No, això era tot. Gràcies.", 5)
+
+
+class Demo:
+    """A new scripted call every `every` seconds (at most `most` at once), each on its own task."""
+
+    def __init__(self, speed, every, most):
+        self.speed, self.every, self.most = speed, every, most
+        self.task, self.n, self.calls = None, 0, set()
+
+    def start(self):
         self.task = asyncio.create_task(self.loop())
 
     async def loop(self):
+        i = 0
         while True:
-            self.n += 1
-            script, self.next_script = self.next_script, "tramit"
-            call = Call(f"CAdemo{self.n:04d}", self.speed)
-            consola.HUB.open_call(call.id, DemoLine(call))
-            try:
-                await getattr(call, script)()
-            except Stop:
-                await call.hand_over("boto", "L'operador de la consola agafa la trucada.")
-            finally:
-                consola.HUB.close_call(call.id)
-            await asyncio.sleep(self.pause)
+            if len(self.calls) < self.most:
+                self.spawn(ROTA[i % len(ROTA)])
+                i += 1
+            await asyncio.sleep(self.every / self.speed)
+
+    def spawn(self, script):
+        self.n += 1
+        call = Call(f"CAdemo{self.n:04d}", self.speed)
+        consola.HUB.open_call(call.id, DemoLine(call))
+        task = asyncio.create_task(self.run(call, script))
+        self.calls.add(task)
+        task.add_done_callback(self.calls.discard)
+        return call.id
+
+    async def run(self, call, script):
+        try:
+            await getattr(call, script)()
+        except Stop:
+            await call.hand_over("boto", "L'operador de la consola agafa la trucada.")
+        finally:
+            consola.HUB.close_call(call.id)
 
 
 BADGE = """
 <div id="demo-badge" style="position:fixed;left:1.2rem;bottom:1.2rem;z-index:50;display:flex;gap:.6rem;align-items:center;
   padding:.5rem .6rem .5rem .8rem;border-radius:.75rem;background:#fff;border:1px solid #ddd;
   font:400 1rem/1 var(--font);color:#333;box-shadow:0 .25rem 1.875rem rgba(51,51,51,.18)">
-  <span style="padding:.3rem .55rem;border-radius:.25rem;background:#fbe4bc;font-weight:700;letter-spacing:.04em">DEMO</span><span>Trucada guionitzada</span>
-  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia?guio=tramit',{method:'POST'})">Tràmit</button>
-  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia?guio=crisi',{method:'POST'})">Crisi</button>
+  <span style="padding:.3rem .55rem;border-radius:.25rem;background:#fbe4bc;font-weight:700;letter-spacing:.04em">DEMO</span><span>Truca ara:</span>
+  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=tramit',{method:'POST'})">Tràmit</button>
+  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=cita',{method:'POST'})">Cita</button>
+  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=crisi',{method:'POST'})">Crisi</button>
 </div>
 </body>"""
+SCRIPTS = ("tramit", "cita", "estat", "informacio", "crisi")
 
 
-def build(speed=1.0, pause=12.0):
-    demo = Demo(speed, pause)
+def build(speed=1.0, every=18.0, most=5):
+    demo = Demo(speed, every, most)
 
     @contextlib.asynccontextmanager
     async def lifespan(_):
@@ -306,14 +396,17 @@ def build(speed=1.0, pause=12.0):
 
     api = FastAPI(title="Digui · consola (demo)", lifespan=lifespan)
 
+    def page(name):
+        html = (WEB / name).read_text(encoding="utf-8")
+        if name == "trucades.html":
+            html = html.replace("</body>", BADGE, 1)
+        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
     @api.get("/")
     async def root():
         return RedirectResponse("/consola")
 
-    @api.get("/consola", response_class=HTMLResponse)
-    async def page():
-        html = (WEB / "consola.html").read_text(encoding="utf-8").replace("</body>", BADGE, 1)
-        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+    consola.mount(api, page)
 
     @api.get("/web/{name}")
     async def web_file(name: str):
@@ -323,44 +416,11 @@ def build(speed=1.0, pause=12.0):
             return PlainTextResponse("not found", status_code=404)
         return Response(path.read_bytes(), media_type=kinds[path.suffix], headers={"Cache-Control": "no-cache"})
 
-    @api.get("/consola/events")
-    async def events():
-        q = consola.HUB.subscribe()
-
-        async def stream():
-            try:
-                yield "retry: 1000\n\n"
-                while True:
-                    try:
-                        ev = await asyncio.wait_for(q.get(), timeout=15)
-                        yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
-                    except asyncio.TimeoutError:
-                        yield ": ping\n\n"
-            finally:
-                consola.HUB.unsubscribe(q)
-
-        return StreamingResponse(stream(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-
-    @api.post("/consola/operador")
-    async def operador():
-        ok = consola.HUB.take_over()
-        return JSONResponse({"ok": ok} if ok else {"ok": False, "error": "No hi ha cap trucada activa."},
-                            status_code=200 if ok else 409)
-
-    @api.websocket("/consola/audio")
-    async def audio(websocket: WebSocket):  # no audio in the demo: the console's room button just stays quiet
-        await websocket.accept()
-        with contextlib.suppress(Exception):
-            while (await websocket.receive())["type"] != "websocket.disconnect":
-                pass
-
-    @api.post("/demo/reinicia")
-    async def reinicia(guio: str = "tramit"):
-        if guio not in ("tramit", "crisi"):
+    @api.post("/demo/trucada")
+    async def trucada(guio: str = "tramit"):
+        if guio not in SCRIPTS:
             return JSONResponse({"ok": False}, status_code=400)
-        demo.start(guio)
-        return {"ok": True, "guio": guio}
+        return {"ok": True, "guio": guio, "trucada": demo.spawn(guio)}
 
     return api
 
@@ -370,9 +430,10 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", type=int, default=8078)
     ap.add_argument("--speed", type=float, default=1.0, help="2 = twice as fast")
-    ap.add_argument("--pause", type=float, default=12.0, help="seconds between calls")
+    ap.add_argument("--every", type=float, default=18.0, help="seconds between new calls")
+    ap.add_argument("--most", type=int, default=5, help="calls on the line at once")
     args = ap.parse_args(argv)
-    uvicorn.run(build(args.speed, args.pause), host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.run(build(args.speed, args.every, args.most), host="127.0.0.1", port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

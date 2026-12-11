@@ -143,6 +143,7 @@ def make_call_processor(cfg: Config, call_id: str):
             self.current, self.current_text, self.current_spoke, self.current_mark = None, "", False, None
             # the operator console took the call: None, "pendent" (the handover line is being said) or "en_linia"
             self.operator, self.handover_heard, self.live_timer = None, False, None
+            self.attended, self.handover_done = False, False  # an operator joined / the handover line is over
             # what the line has played (interrupcions.Heard), the answer in progress, and how many of its sentences
             # the citizen heard when they cut in (None: no cut)
             self.heard, self.answer_no, self.heard_n = interrupcions.Heard(), 0, None
@@ -255,7 +256,7 @@ def make_call_processor(cfg: Config, call_id: str):
                     self.events.append({"t": round(time.monotonic(), 3), "torn": {k: v for k, v in turn.items()
                                                                                   if k != "text"}})
                     if self.agent.derivat:
-                        if consola.HUB.consoles and consola.HUB.call_id == call_id:  # an operator is watching
+                        if consola.HUB.consoles:  # an operator is watching: the call waits on the dashboard
                             return await self.hand_over("agent")
                         return await self.hang_up("derivat")
                     kp = None if self.keypad_offered or self.interrupted else teclat.offer(turn["text"])
@@ -279,6 +280,7 @@ def make_call_processor(cfg: Config, call_id: str):
         # ---------------------------------------------------------------- the operator takes the call
         def request_operator(self, origen):
             """From the console's button (another task): hand over without waiting for the turn in progress."""
+            self.attended = True  # the operator asked for it: the line is theirs as soon as the handover is said
             if not self.operator and not self.ending:
                 self.create_task(self.hand_over(origen), "operator")
 
@@ -311,8 +313,21 @@ def make_call_processor(cfg: Config, call_id: str):
             await asyncio.sleep(seconds)  # the line's audio never started or stopped: go live anyway
             self.go_live()
 
+        def attend(self):
+            """The dashboard's «Atén la trucada» (another task): the operator joins a call being handed over."""
+            if not self.operator:
+                return self.request_operator("boto")
+            self.attended = True
+            if self.handover_done:
+                self.go_live()
+
         def go_live(self):
+            """The handover line is over; the console's microphone takes the line once an operator has attended the
+            call (Digui's own handovers wait in red on the dashboard until somebody presses «Atén la trucada»)."""
             if self.operator != "pendent":
+                return
+            self.handover_done = True
+            if not self.attended:
                 return
             self.operator = "en_linia"
             consola.HUB.set_live(call_id)
@@ -418,7 +433,7 @@ def make_call_processor(cfg: Config, call_id: str):
 
         def on_tool(self, entry):
             self.events.append({"t": round(time.monotonic(), 3), "eina": entry})
-            if entry.get("fase") == "fi" and consola.HUB.consoles and consola.HUB.call_id == call_id:
+            if entry.get("fase") == "fi" and consola.HUB.consoles:
                 self.create_task(self.refresh_file(), "file-state")
 
         async def refresh_file(self):
@@ -464,7 +479,7 @@ class EventLog(list):
         super().append(event)
         for q in SUBSCRIBERS.get(self.call_id, []):
             q.put_nowait(event)
-        consola.HUB.publish(self.call_id, event)  # masked there; only the active call reaches the console
+        consola.HUB.publish(self.call_id, event)  # masked there, for the dashboard and the call's page
 
 
 
@@ -530,7 +545,7 @@ async def run_call(websocket, cfg: Config, stt=None, tts=None):
                                                            more_coming=more, said=call_proc.heard.said)))
     logger.info(f"call {call_id}: llm {cfg.llm_url} ({cfg.llm_model}, {cfg.agent_mode}, prompt {cfg.agent_prompt}), "
                 f"mcp {cfg.mcp_url}")
-    line = consola.Line(raw, call["stream_id"], lambda: call_proc.request_operator("boto"))
+    line = consola.Line(raw, call["stream_id"], lambda: call_proc.request_operator("boto"), call_proc.attend)
     pipeline = Pipeline([transport.input(), stt, user, call_proc, tts, transport.output(),
                          interrupcions.heard_processor(call_proc.heard)])
     worker = PipelineWorker(pipeline, params=PipelineParams(audio_in_sample_rate=8000, audio_out_sample_rate=8000,
@@ -829,60 +844,7 @@ def app(cfg: Config | None = None):
             return PlainTextResponse("not found", status_code=404)
         return Response(path.read_bytes(), media_type=kind, headers={"Cache-Control": "no-cache"})
 
-    @api.get("/consola", response_class=HTMLResponse)
-    async def consola_page():
-        """The operator console: the active call live (also inside the pitch deck's iframe: no frame headers)."""
-        return page("consola.html")
-
-    @api.get("/consola/events")
-    async def consola_events():
-        q = consola.HUB.subscribe()
-
-        async def stream():
-            try:
-                yield "retry: 1000\n\n"
-                while True:
-                    try:
-                        ev = await asyncio.wait_for(q.get(), timeout=15)
-                        yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
-                    except asyncio.TimeoutError:
-                        yield ": ping\n\n"
-            finally:
-                consola.HUB.unsubscribe(q)
-
-        return StreamingResponse(stream(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-
-    @api.post("/consola/operador")
-    async def consola_operador():
-        """«Passa a una persona»: Digui says the handover line and the console's microphone takes the call."""
-        ok = consola.HUB.take_over()
-        return JSONResponse({"ok": ok} if ok else {"ok": False, "error": "No hi ha cap trucada activa."},
-                            status_code=200 if ok else 409)
-
-    @api.websocket("/consola/audio")
-    async def consola_audio(websocket: WebSocket):
-        """Both legs of the active call to the room (tag byte + μ-law 8 kHz); the operator's microphone back."""
-        await websocket.accept()
-        q = consola.HUB.listen()
-
-        async def pump():
-            while True:
-                await websocket.send_bytes(await q.get())
-
-        task = asyncio.create_task(pump())
-        try:
-            while True:
-                message = await websocket.receive()
-                if message["type"] == "websocket.disconnect":
-                    break
-                if message.get("bytes"):
-                    await consola.HUB.operator_audio(message["bytes"])
-        except Exception:  # noqa: BLE001 - the console closed
-            pass
-        finally:
-            consola.HUB.unlisten(q)
-            task.cancel()
+    consola.mount(api, page)  # dashboard, one call's page, their feeds, «Atén la trucada», the audio
 
     @api.websocket("/ws")
     async def ws(websocket: WebSocket):

@@ -68,7 +68,7 @@ async function key(page, k, inCall) {
   }
   try {
     // ---------------------------------------------------------------- console waiting, audio on
-    await room.goto(`${base}/consola`);
+    await room.goto(`${base}/consola?trucada=ultima`);  // the call page, following the last call that started
     await room.click("#audio");
     await room.waitForTimeout(800);
     await shot(room, "consola-0-espera");
@@ -140,11 +140,11 @@ async function key(page, k, inCall) {
 
     // ---------------------------------------------------------------- the console inside the deck's iframe
     const deck = await roomCtx.newPage();
-    await deck.setContent(`<body style="margin:0;background:#222"><iframe src="${base}/consola" style="border:0;width:1920px;height:1080px"
+    await deck.setContent(`<body style="margin:0;background:#222"><iframe src="${base}/consola?trucada=ultima" style="border:0;width:1920px;height:1080px"
                            allow="autoplay; microphone"></iframe></body>`);
     await deck.waitForTimeout(2000);
-    report.checks.iframeRendered = await deck.frames().some((f) => f.url().endsWith("/consola"));
-    const frame = deck.frames().find((f) => f.url().endsWith("/consola"));
+    report.checks.iframeRendered = await deck.frames().some((f) => f.url().endsWith("/consola?trucada=ultima"));
+    const frame = deck.frames().find((f) => f.url().endsWith("/consola?trucada=ultima"));
     report.checks.iframeTalkText = frame ? (await frame.locator("#talk").textContent()).length : 0;
     await shot(deck, "consola-5-iframe");
   } catch (e) {

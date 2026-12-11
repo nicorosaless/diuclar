@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Digui · Trucades</title>
+<link rel="icon" type="image/png" href="web/telefon-192.png">
+<link rel="stylesheet" href="web/gencat.css">
+<style>
+  /* The operator's dashboard: every call on the line as a card. Grey while Digui handles it, red (and first) when it
+     needs a person, orange once the operator has it, green when it ends well (then it goes away). docs/design.md. */
+  html, body { margin: 0; height: 100%; background: var(--surface); color: var(--ink); overflow: hidden; }
+  body { font: 400 1rem/1.5 var(--font); -webkit-font-smoothing: antialiased; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  main { overflow-y: auto; padding: 2.5rem 2.5rem 6rem; scrollbar-width: thin; }
+  .user { margin-left: auto; }
+
+  /* ---------------------------------------------------------------- greeting and totals */
+  .hello { display: flex; align-items: flex-end; gap: 2rem; flex-wrap: wrap; margin-bottom: 2rem; }
+  .hello .bars { margin-bottom: 1rem; }
+  .hello h1 { margin: 0; font: 600 2.5rem/1.25 var(--font); letter-spacing: -.04rem; }
+  .hello .col { display: flex; flex-direction: column; }
+  .totals { display: flex; gap: .6rem; margin: 0 0 .35rem auto; padding: 0; list-style: none; }
+  .totals li { display: flex; align-items: center; gap: .5rem; padding: .45rem .8rem; border-radius: .25rem; background: var(--tag-grey);
+               font: 600 1.1rem/1 var(--font); }
+  .totals li b { font: 600 1.15rem/1 var(--mono); }
+  .totals .t-atencio { background: var(--tag-red); } .totals .t-operador { background: var(--tag-orange); }
+  .totals .t-resolta { background: var(--tag-green); }
+  .totals li.zero { background: var(--page); color: var(--muted); }
+
+  /* ---------------------------------------------------------------- the cards */
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(25rem, 1fr)); gap: 1.25rem; }
+  .card { position: relative; display: flex; flex-direction: column; gap: .7rem; min-height: 16.5rem; padding: 1.25rem 1.35rem 1.2rem;
+          border-radius: .75rem; background: var(--page); border: 1px solid var(--line); animation: in .3s ease-out;
+          transition: background .3s, border-color .3s, box-shadow .2s, opacity .4s, transform .4s; }
+  @keyframes in { from { opacity: 0; transform: translateY(.6rem); } }
+  .card:hover { box-shadow: 0 0 0 2px var(--ink); }
+  .card .top { display: flex; align-items: center; gap: .75rem; }
+  .card .tag { display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .65rem; border-radius: .25rem; background: var(--tag-grey);
+               font: 600 1rem/1 var(--font); }
+  .card .tag::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--faint); }
+  .card .dur { margin-left: auto; font: 500 1.6rem/1 var(--mono); font-variant-numeric: tabular-nums; }
+  .card h3 { margin: 0; font: 600 1.35rem/1.3 var(--font); letter-spacing: -.01em; }
+  .card h3 a { text-decoration: none; }
+  .card h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }  /* the whole card opens the call */
+  .card h3.none { color: var(--muted); font-weight: 400; font-style: italic; }
+  .card .why { margin: 0; font: 600 1.15rem/1.35 var(--font); }
+  .card .last { margin: 0; font-size: 1.1rem; line-height: 1.45; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                overflow: hidden; }
+  .card .last b { font-weight: 600; margin-right: .35rem; }
+  .card .last b.d { color: var(--red); }
+  .card .foot { display: flex; align-items: center; gap: .9rem; margin-top: auto; font-size: 1rem; color: var(--muted); }
+  .card .foot code { font: 500 .95rem/1 var(--mono); }
+  .card .foot .n { margin-left: auto; white-space: nowrap; }
+  .card .res { align-self: flex-start; padding: .3rem .55rem; border-radius: .25rem; background: var(--tag-green); color: var(--ink);
+               font: 600 1rem/1.2 var(--mono); }
+  .card .btn { position: relative; z-index: 1; justify-content: center; }
+
+  .card.en_curs .tag::before { background: var(--ink); animation: pulse 1.8s infinite; --p: rgba(51,51,51,.35); }
+  .card.atencio { background: var(--err-bg); border: 2px solid var(--err); padding: calc(1.25rem - 1px) calc(1.35rem - 1px) calc(1.2rem - 1px); }
+  .card.atencio .tag { background: var(--tag-red); }
+  .card.atencio .tag::before { background: var(--err); animation: pulse 1.2s infinite; --p: rgba(221,4,4,.45); }
+  .card.atencio .why { color: var(--err); }
+  .card.atencio.ended .tag::before { animation: none; }
+  .card.operador { background: var(--warn-bg); border-color: var(--warn); box-shadow: inset .25rem 0 0 var(--warn); }
+  .card.operador .tag { background: var(--tag-orange); }
+  .card.operador .tag::before { background: var(--warn); }
+  .card.resolta { background: var(--ok-bg); border-color: var(--ok); }
+  .card.resolta .tag { background: var(--tag-green); }
+  .card.resolta .tag::before { width: .9rem; height: .9rem; border-radius: 0; background: var(--ok);
+    -webkit-mask: var(--check) center / contain no-repeat; mask: var(--check) center / contain no-repeat; }
+  .card.resolta .dur { color: var(--ok); }
+  .card.gone { opacity: 0; transform: scale(.96); }
+  :root { --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 12.5 5 5 10-11'/%3E%3C/svg%3E"); }
+
+  /* ---------------------------------------------------------------- nothing on the line */
+  .empty { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: 6rem 2rem; text-align: center; color: var(--muted);
+           border: 1px dashed var(--field); border-radius: .75rem; }
+  .empty svg { width: 3.5rem; height: 3.5rem; color: var(--ink); }
+  .empty b { font: 600 1.8rem/1.3 var(--font); color: var(--ink); }
+  .empty span { font-size: 1.2rem; max-width: 40rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>Digui</b><span class="sep"></span>
+    <span class="title">Consola de l'operador<small>Atenció ciutadana 012</small></span></div>
+  <div class="user"><i id="initial" aria-hidden="true">M</i><span id="who">Manel</span></div>
+</header>
+<main>
+  <div class="hello">
+    <div class="col"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><h1 id="hello">Bon dia</h1></div>
+    <ul class="totals" aria-label="Resum">
+      <li class="t-atencio"><b id="n-atencio">0</b>Cal atenció</li>
+      <li class="t-operador"><b id="n-operador">0</b>Amb tu</li>
+      <li class="t-en_curs"><b id="n-en_curs">0</b>En curs</li>
+      <li class="t-resolta"><b id="n-resolta">0</b>Resoltes</li>
+    </ul>
+  </div>
+  <section id="grid" aria-live="polite"></section>
+  <div class="empty" id="empty">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M17 7h-6a3 3 0 0 0-3 3c0 16.6 13.4 30 30 30a3 3 0 0 0 3-3v-6l-8-3-4 4c-5-2.4-9.6-7-12-12l4-4z"/><path d="M28 8a12 12 0 0 1 12 12M28 15a5 5 0 0 1 5 5" stroke-linecap="round"/></svg>
+    <b>Cap trucada en curs</b>
+    <span>Les trucades al 012 apareixeran aquí. Les que necessitin una persona sortiran les primeres, en vermell.</span>
+  </div>
+</main>
+
+<script type="module">
+import { base } from "./web/linia.js";
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+const GONE_AFTER_MS = 3000;  // a resolved call stays green this long, then leaves the board
+const LABEL = { en_curs: "En curs", atencio: "Cal atenció", operador: "Amb tu", resolta: "Resolta" };
+const RANK = { atencio: 0, operador: 1, en_curs: 2, resolta: 2 };
+
+// ---------------------------------------------------------------- who is on duty (the login will set it; ?nom= for now)
+let name = new URLSearchParams(location.search).get("nom");
+try { if (name) localStorage.setItem("digui-operador", name); else name = localStorage.getItem("digui-operador"); } catch (e) { /* private mode */ }
+name = name || "Manel";
+const h = new Date().getHours();
+$("hello").textContent = `${h >= 6 && h < 14 ? "Bon dia" : h >= 14 && h < 21 ? "Bona tarda" : "Bona nit"}, ${name}`;
+$("who").textContent = name; $("initial").textContent = name.trim()[0].toUpperCase();
+
+// ---------------------------------------------------------------- the board
+const calls = new Map();  // id -> { data, node, at (clock origin), since (order), flagged (when it turned red) }
+let resolved = 0, seq = 0;
+
+function card(c) {
+  const d = c.data, n = c.node || (c.node = el("article", "card"));
+  const ended = !d.en_curs;
+  n.className = `card ${d.estat}${ended ? " ended" : ""}${c.gone ? " gone" : ""}`;
+  n.dataset.id = d.id;
+  const top = el("div", "top");
+  top.append(el("span", "tag", d.estat === "atencio" && ended ? "Penjada · cal revisar" : LABEL[d.estat] || d.estat),
+             Object.assign(el("time", "dur"), { id: `dur-${d.id}` }));
+  const h3 = el("h3", d.tramit ? "" : "none");
+  const a = el("a", null, d.tramit || "Escoltant què necessita…"); a.href = `consola?trucada=${encodeURIComponent(d.id)}`;
+  h3.append(a);
+  const parts = [top, h3];
+  if (d.resultat) parts.push(el("span", "res", d.resultat));
+  if (d.estat === "atencio" && d.motiu) parts.push(el("p", "why", d.motiu));
+  if (d.ultima) {
+    const p = el("p", "last"); p.append(el("b", d.ultima.qui === "Digui" ? "d" : "", d.ultima.qui), `«${d.ultima.text}»`);
+    parts.push(p);
+  }
+  const foot = el("div", "foot"); foot.append(el("code", null, d.id));
+  if (d.avisos) foot.append(el("span", "n", `${d.avisos} avís${d.avisos === 1 ? "" : "os"}`));
+  parts.push(foot);
+  if (d.estat === "atencio") {
+    const b = el("button", `btn ${ended ? "" : "primary"}`, ended ? "Revisa la trucada" : "Atén la trucada");
+    b.onclick = (e) => { e.preventDefault(); attend(d.id); };
+    parts.push(b);
+  }
+  n.replaceChildren(...parts);
+  tick(c);
+  return n;
+}
+
+async function attend(id) {  // «Atén la trucada» / «Revisa la trucada»: tell the server, then open the call
+  await fetch(`${base()}consola/aten?trucada=${encodeURIComponent(id)}`, { method: "POST" }).catch(() => null);
+  location.href = `consola?trucada=${encodeURIComponent(id)}`;
+}
+
+function tick(c) {
+  const t = c.node && c.node.querySelector(".dur");
+  if (t) t.textContent = mmss(c.data.en_curs ? (performance.now() - c.at) / 1000 : c.data.s);
+}
+setInterval(() => calls.forEach(tick), 500);
+
+function order() {
+  return [...calls.values()].sort((a, b) =>
+    (RANK[a.data.estat] ?? 2) - (RANK[b.data.estat] ?? 2)
+    || (a.data.estat === "atencio" ? a.flagged - b.flagged : a.since - b.since));
+}
+
+function layout() {  // FLIP: cards glide to their new place instead of jumping
+  const grid = $("grid"), before = new Map();
+  for (const n of grid.children) before.set(n, n.getBoundingClientRect());
+  grid.replaceChildren(...order().map((c) => c.node));
+  for (const n of grid.children) {
+    const r0 = before.get(n); if (!r0) continue;
+    const r1 = n.getBoundingClientRect(), dx = r0.left - r1.left, dy = r0.top - r1.top;
+    if (dx || dy) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 350, easing: "ease-out" });
+  }
+  totals();
+}
+
+function totals() {
+  const n = { atencio: 0, operador: 0, en_curs: 0 };
+  for (const c of calls.values()) if (c.data.estat in n) n[c.data.estat]++;
+  for (const [k, v] of Object.entries({ ...n, resolta: resolved })) {
+    $(`n-${k}`).textContent = v; $(`n-${k}`).parentElement.classList.toggle("zero", !v);
+  }
+  $("empty").hidden = calls.size > 0;
+}
+
+function upsert(d) {
+  let c = calls.get(d.id);
+  if (d.revisada || (d.estat === "resolta" && !c)) { if (c) drop(c, 0); return; }
+  const fresh = !c;
+  if (fresh) { c = { since: seq++, flagged: 0 }; calls.set(d.id, c); }
+  const was = c.data && c.data.estat;
+  c.data = d;
+  c.at = performance.now() - d.s * 1000;
+  if (d.estat === "atencio" && was !== "atencio") c.flagged = seq++;
+  card(c);
+  if (d.estat === "resolta" && was !== "resolta") { resolved++; drop(c, GONE_AFTER_MS); }
+  if (fresh || was !== d.estat) layout(); else totals();
+}
+
+function drop(c, after) {
+  setTimeout(() => {
+    if (!calls.has(c.data.id)) return;
+    c.gone = true; c.node.classList.add("gone");
+    setTimeout(() => { calls.delete(c.data.id); c.node.remove(); layout(); }, 400);
+  }, after);
+}
+
+// ---------------------------------------------------------------- the feed
+const feed = new EventSource(`${base()}consola/trucades/events`);
+feed.onmessage = (e) => {
+  const ev = JSON.parse(e.data);
+  if (ev.trucades) {  // first message of every connection: the board as the server has it now
+    calls.clear(); $("grid").replaceChildren(); resolved = ev.resoltes || 0;
+    for (const d of ev.trucades) upsert(d);
+    layout(); return;
+  }
+  if (ev.trucada) upsert(ev.trucada);
+};
+totals();
+</script>
+</body>
+</html>

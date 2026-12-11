@@ -28,10 +28,12 @@ fijas (saludo, aviso, traspaso, teclado, silencios, crisis…) se sintetizan una
 | `itn.py` | Lo que escribe Whisper, de vuelta a cifras («cinc set tres…» → 573…, «mil nou-cents noranta» → 1990, deletreo con guiones, letra del DNI). Va entre el ASR y el agente. |
 | `teclat.py` | Teclado (DTMF) para el DNI/NIE, el código postal y el IBAN. La primera vez que el agente los pide o los enumera, la llamada invita a teclearlos y acabar con `#`; el teclado sigue abierto el resto de la llamada. La letra del DNI se calcula (mod 23). Un NIE empieza con `*` y 0/1/2 para X/Y/Z. |
 | `interrupcions.py` | El *barge-in*: con Digui hablando, solo un transcrito de `INTERRUPT_MIN_WORDS` palabras (2) corta; el VAD solo (una tos, «mm», ruido de la línea) no. Transcribe la voz que pisa a Digui mientras dura (`early_words`) y sigue lo que la línea ha sonado de verdad (`Heard`) para que el historial guarde solo lo oído. |
-| `consola.py` | Lo que la consola ve y oye de la llamada activa: eventos enmascarados (DNI/NIE como `****5678Z`, IBAN), avisos, trámite en curso, el audio de los dos lados y la toma por el operador. |
+| `consola.py` | Lo que la consola ve y oye de todas las llamadas: eventos enmascarados (DNI/NIE como `****5678Z`, IBAN), avisos, trámite en curso, el estado de cada una para el panel (en curso, necesita una persona, con el operador, resuelta), el audio de los dos lados, la toma por el operador y las rutas `/consola*` (`mount`, compartidas con la demo). |
 | `web/linia.js` | El teléfono en el navegador, compartido por `/prova`, `/telefon` y `/consola`: micro → AudioWorklet → 8 kHz → μ-law → `/ws`, reproducción, `clear`, DTMF y tonos. |
 | `web/telefon.html` | `/telefon`: la PWA de la demo, una copia de la app Teléfono de iOS 26/27 que llama a Digui. |
-| `web/consola.html` | `/consola`: la consola del operador a 1920×1080, también dentro del iframe del deck. |
+| `web/trucades.html` | `/consola`: el panel del operador, «Bon dia, Manel» y una tarjeta por llamada. |
+| `web/consola.html` | `/consola?trucada=<id>`: una llamada en directo a 1920×1080 (`?trucada=ultima`: la última que empezó). |
+| `web/gencat.css` | Lo común de las dos páginas: tokens de Eixam, cabecera, botones y etiquetas de estado ([design.md](design.md)). |
 | `web/prova.html` | Página de prueba `/prova`: un teléfono en el navegador (micro → μ-law a 8 kHz por `/ws`, el mismo protocolo que Twilio, con teclado) y un chat de texto con el mismo agente. Muestra lo que oye, dice y llama el agente. |
 
 **Por qué un bucle propio y no el `OpenAILLMService` + `MCPClient` de Pipecat (plan.md):** el ganador del test es el modelo *con* orquestador y verificador. El servicio de Pipecat no tiene herramientas por fase, ni la compuerta de confirmación, ni la regeneración del verificador. Si se hubiera usado, el teléfono correría otro sistema que el medido. Pipecat se queda con el transporte, el VAD, los turnos y el TTS.
@@ -97,19 +99,30 @@ Las dos pantallas salen del mismo servidor de voz y se publican igual que `/prov
 - iOS pinta la barra de estado en blanco (`black-translucent`): sobre el teclado blanco no se ve. Con el iPhone en modo oscuro, o con `?tema=fosc` una vez (se recuerda), el teclado sale en negro y la barra se lee. `?tema=auto` lo deshace.
 - Comprobar antes de la demo, en el iPhone: el permiso del micro en standalone, que la pantalla no se apague (Wake Lock) y por dónde sale el audio con `play-and-record`.
 
-**`/consola` (el portátil, a la megafonía).** Sigue la última llamada que empezó: transcripción de los dos lados, herramientas (en curso, ok, error, bloqueada por el orquestador), trámite y expediente (estado de la sesión del MCP), avisos (DNI no válido, teclado, verificador, crisis, fuera de ámbito, turnos fusionados, derivación) y el botón **Passa a una persona**. Los DNI/NIE e IBAN se enmascaran en el servidor, también en la transcripción y en lo tecleado; el registro en disco (`CALL_LOG_DIR`) los guarda enteros.
-- **Activa l'àudio** (un clic, lo exige el navegador) reproduce las dos voces por los altavoces de la sala (`/consola/audio`: un byte de pista y μ-law a 8 kHz) y pide el micro del portátil.
-- **Toma de la llamada:** con la consola abierta, si el agente llama a `derivar_a_huma` o se pulsa el botón, Digui dice la frase de traspaso y deja de responder; cuando acaba, el micro del portátil es lo que oye el ciudadano y la consola enseña «En línia amb l'operador». Lo que dice el ciudadano se sigue transcribiendo. Sin consola abierta, la derivación cuelga como antes. Mejor con unos auriculares con micro: con la megafonía, el micro del portátil puede devolver al ciudadano su propia voz.
-- **En el deck:** el servidor no manda cabeceras que impidan el iframe. `<iframe src="https://…/consola" allow="autoplay; microphone">`.
+**`/consola` (el portátil, a la megafonía): el panel.** Saluda al operador («Bon dia, Manel»; de momento `?nom=`, sin login) y enseña una tarjeta por llamada con su duración, el trámite o el tema, la última frase y los avisos:
+- **Gris, «En curs»:** Digui la está atendiendo.
+- **Rojo, «Cal atenció», y la primera:** necesita una persona, porque hay una crisis o Digui la deriva. Tiene el botón **Atén la trucada**. Si ya se ha colgado, sale «Penjada · cal revisar» con **Revisa la trucada**, y se queda hasta que alguien la abre.
+- **Naranja, «Amb tu»:** el operador la tiene.
+- **Verde, «Resolta»:** ha acabado bien (cuelga el ciudadano o Digui, con el resultado). Desaparece a los 3 segundos.
 
-**Sin GPU ni teléfono (ensayo del pitch o plan C):** `eval/voz/consola_demo.py` sirve la misma consola con una llamada guionizada que pasa por el `Hub` real (máscaras, avisos, trámite y expediente como en una llamada de verdad). Guion `tramit`: familia numerosa de la búsqueda a la solicitud registrada, teclado con un DNI mal tecleado, verificador, interrupción, bloqueo del orquestador, consulta fuera de ámbito y traspaso a una persona. Guion `crisi`: crisis y derivación. «Passa a una persona» funciona en cualquier momento. Las llamadas se repiten solas; la etiqueta DEMO de abajo a la izquierda las reinicia. Sin audio.
+Una tarjeta se abre en **`/consola?trucada=<id>`**, la llamada en directo: transcripción de los dos lados, trámite y expediente (estado de la sesión del MCP), avisos (DNI no válido, teclado, verificador, crisis, fuera de ámbito, turnos fusionados, derivación) y el botón **Passa a una persona**. Las **herramientas** (en curso, correcta, error, bloqueada por el orquestador) son de depuración: salen con **Mostra les eines**, y el navegador lo recuerda. Los DNI/NIE e IBAN se enmascaran en el servidor, también en la transcripción y en lo tecleado; el registro en disco (`CALL_LOG_DIR`) los guarda enteros.
+- **Activa l'àudio** (un clic, lo exige el navegador) reproduce las dos voces por los altavoces de la sala (`/consola/audio`: un byte de pista y μ-law a 8 kHz) y pide el micro del portátil.
+- **Toma de la llamada:** con la consola abierta, si el agente llama a `derivar_a_huma`, Digui dice la frase de traspaso, deja de responder y la llamada espera en rojo hasta que alguien pulsa **Atén la trucada**, en el panel o en la propia llamada. Con **Passa a una persona** la toma es inmediata. Cuando la frase acaba y alguien la ha atendido, el micro del portátil es lo que oye el ciudadano y la consola enseña «En línia amb l'operador». Lo que dice el ciudadano se sigue transcribiendo. Sin consola abierta, la derivación cuelga como antes. Mejor con unos auriculares con micro: con la megafonía, el micro del portátil puede devolver al ciudadano su propia voz.
+- **En el deck:** el servidor no manda cabeceras que impidan el iframe. `<iframe src="https://…/consola" allow="autoplay; microphone">` (el panel) o `…/consola?trucada=ultima` (directamente la última llamada).
+
+**Sin GPU ni teléfono (ensayo del pitch o plan C):** `eval/voz/consola_demo.py` sirve el mismo panel y la misma consola, con las rutas y el `Hub` reales (máscaras, avisos, trámite, expediente y estados como en llamadas de verdad), y llamadas guionizadas. Entra una nueva cada 18 s, con 5 a la vez como máximo:
+- **`tramit`:** familia numerosa de la búsqueda a la solicitud registrada, con teclado y un DNI mal tecleado, verificador, interrupción, bloqueo del orquestador y una consulta fuera de ámbito. Al final Digui la deriva y se queda en rojo hasta **Atén la trucada**; si nadie la atiende en 2 minutos, el ciudadano cuelga.
+- **`cita`, `estat` e `informacio`:** llamadas que Digui resuelve sola. Salen en verde y desaparecen.
+- **`crisi`:** respuesta de crisis y cuelgue. Queda en rojo hasta que alguien la revisa.
+
+«Passa a una persona» funciona en cualquier momento. La etiqueta DEMO del panel lanza una llamada al momento. Sin audio.
 
 ```sh
-uv run --extra voz python -m eval.voz.consola_demo --port 8078     # http://127.0.0.1:8078/consola (--speed 2: el doble de rápido)
+uv run --extra voz python -m eval.voz.consola_demo --port 8078     # http://127.0.0.1:8078/consola (--speed 2: el doble de rápido; --every, --most)
 ```
 
 ```sh
-uv run python -m unittest tests.test_voz_consola                     # máscara, avisos, audio y operador, < 1 s
+uv run python -m unittest tests.test_voz_consola                     # máscara, avisos, panel, audio y operador, < 1 s
 uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos 3 min en CPU, Node con Playwright
 ```
 

@@ -1,16 +1,19 @@
-"""The operator console's side of the voice server: what the console sees and hears of the active call.
+"""The operator console's side of the voice server: what the consoles see and hear of the calls.
 
 - `mask`: DNI/NIE and IBAN never leave the server unmasked (`12345678Z` → `****5678Z`), in values and in free text,
   including the keys typed on the keypad. The call log on disk keeps the raw values; only the console feed is masked.
-- `Hub` (one per server, `HUB`): the active call (the last one that started), its masked events with a backlog for a
-  console that opens mid-call, the alerts and the current procedure derived from them, and the call audio.
+- `Hub` (one per server, `HUB`): every call on the line, each with its masked events and a backlog for a console that
+  opens mid-call, the alerts and the procedure derived from them, its audio, and what the dashboard shows of it:
+  en curs (grey), needs a person (red: a crisis or Digui handing it over), with the operator, or resolved (green).
+- `mount`: the console's routes (dashboard, one call's page, their feeds, «Atén la trucada», the audio), shared by the
+  voice server and the scripted demo.
 - Audio: `TapWebSocket` wraps the Twilio websocket Pipecat reads and writes, and copies the citizen's frames (inbound)
   and the agent's (outbound, already paced in real time by Pipecat) to every console on `/consola/audio`. Each binary
   message is one tag byte and μ-law 8 kHz bytes: the console plays the two legs on their own timelines, which mixes
   them in the room without a server clock.
-- Operator mode: once the agent has said the handover line, the console's microphone (μ-law frames on the same
-  websocket) is sent to the citizen as Twilio media, and the outbound leg is no longer copied to the room (it would be
-  the operator's own voice through the PA, an echo loop).
+- Operator mode: once the agent has said the handover line and an operator has attended the call, the console's
+  microphone (μ-law frames on the same websocket) is sent to the citizen as Twilio media, and the outbound leg is no
+  longer copied to the room (it would be the operator's own voice through the PA, an echo loop).
 
 No Pipecat import here, so this is tested without audio.
 """
@@ -177,111 +180,257 @@ def file_summary(state):
 
 # ---------------------------------------------------------------------------------------------- the hub
 
+TOPICS = {"oficines_properes": "Cita prèvia", "disponibilitat_cita": "Cita prèvia", "reservar_cita": "Cita prèvia",
+          "estat_expedient": "Estat d'un expedient"}  # what a call is about when it is not a procedure
+KEEP_ENDED = 40  # ended calls kept for a detail page opened late; the dashboard drops the resolved ones at once
+
+
+class Call:
+    """One call as the consoles see it: its masked events and what the dashboard shows of it."""
+
+    def __init__(self, call_id, line=None):
+        self.id, self.line, self.started, self.ended = call_id, line, time.monotonic(), None
+        self.live = False          # the console's microphone is the line
+        self.attended = False      # an operator took it: «Atén la trucada» or «Passa a una persona»
+        self.reviewed = False      # ended needing attention, and an operator has looked at it
+        self.attention = None      # why it needs a person: "crisi" / "derivacio"
+        self.reason, self.result, self.last, self.topic = "", "", None, ""
+        self.alerts, self.tramit, self.backlog = 0, None, []
+
+    @property
+    def state(self):
+        """en_curs (grey) · atencio (red: needs a person) · operador (with the operator) · resolta (green)."""
+        if self.attended and not self.ended:
+            return "operador"
+        if self.attention and not self.reviewed and not (self.attended and self.ended):
+            return "atencio"
+        return "resolta" if self.ended else "en_curs"
+
+    def summary(self):
+        now = self.ended or time.monotonic()
+        return {"id": self.id, "estat": self.state, "en_curs": self.ended is None, "s": round(now - self.started, 1),
+                "motiu": self.reason, "tramit": (self.tramit or {}).get("titol") or self.topic, "ultima": self.last,
+                "avisos": self.alerts, "resultat": self.result, "revisada": self.reviewed}
+
 
 class Hub:
-    """The active call as the consoles see it. Every method runs on the server's event loop."""
+    """Every call the consoles can see. The dashboard follows all of them; a call's page follows one (or, without an
+    id, the last one that started, as the single-call console did). Every method runs on the server's event loop."""
 
     def __init__(self):
-        self.call_id, self.started, self.line, self.live = None, None, None, False
-        self.backlog, self.subscribers, self.listeners = [], set(), set()
-        self.tramit = None
+        self.calls = {}                    # call id -> Call, in order of arrival
+        self.current = None                # the last call that started
+        self.subscribers = {}              # event queue -> call id it follows (None: the current call)
+        self.listeners = {}                # audio queue -> call id it follows (None: the current call)
+        self.watchers = set()              # dashboard queues
+        self.on_air = None                 # the call the console's microphone goes to
+        self.resolved = 0                  # calls that ended without needing a person, since the server started
+
+    # ------------------------------------------------------------------ compatibility with the single-call console
+    @property
+    def call_id(self):
+        return self.current
+
+    @property
+    def live(self):
+        call = self.calls.get(self.current)
+        return bool(call and call.live)
+
+    def is_live(self, call_id):
+        call = self.calls.get(call_id)
+        return bool(call and call.live)
 
     # ------------------------------------------------------------------ calls
     def open_call(self, call_id, line=None):
-        """A call started: it becomes the active one. `line` sends media to the citizen and takes the call over."""
-        self.call_id, self.started, self.line, self.live = call_id, time.monotonic(), line, False
-        self.backlog, self.tramit = [], None
-        self._send({"tipus": "trucada", "call_id": call_id})
+        """A call started: on the dashboard at once, and the current one for a console without a call id.
+        `line` sends media to the citizen, takes the call over (`take_over`) and lets the operator in (`attend`)."""
+        self.calls.pop(call_id, None)
+        call = self.calls[call_id] = Call(call_id, line)
+        self.current = call_id
+        self._send(call, {"tipus": "trucada", "call_id": call_id})
+        self._dash(call)
+        ended = [c for c in self.calls.values() if c.ended]
+        for old in ended[:max(0, len(ended) - KEEP_ENDED)]:
+            del self.calls[old.id]
 
     def close_call(self, call_id):
-        if call_id != self.call_id or self.line is None:
+        call = self.calls.get(call_id)
+        if call is None or call.ended:
             return
-        self.line, self.live = None, False
-        self._send({"tipus": "penjada"})
+        call.line, call.live, call.ended = None, False, time.monotonic()
+        if call.state == "resolta":
+            self.resolved += 1
+        if self.on_air == call_id:
+            self.on_air = None
+        self._send(call, {"tipus": "penjada"})
+        self._dash(call)
 
     @property
     def consoles(self):
         """Somebody is watching: the agent's own handovers go to the operator instead of ending the call."""
-        return bool(self.subscribers)
+        return bool(self.subscribers or self.watchers)
 
     def publish(self, call_id, event):
-        if call_id != self.call_id:
+        call = self.calls.get(call_id)
+        if call is None or call.ended:
             return
         ev = mask({k: v for k, v in event.items() if k != "t"})
         if not ev:
             return
-        self._send(ev)
+        self._send(call, ev)
         for alert in alerts(ev):
-            self._send({"avis": alert})
+            self._send(call, {"avis": alert})
+            self._note_alert(call, alert)
         if "eina" in ev:
-            tramit = procedure(ev["eina"], self.tramit)
-            if tramit != self.tramit:
-                self.tramit = tramit
-                self._send({"tramit": tramit})
+            tramit = procedure(ev["eina"], call.tramit)
+            if tramit != call.tramit:
+                call.tramit = tramit
+                self._send(call, {"tramit": tramit})
+        self._note(call, ev)
+        self._dash(call)
 
-    def _send(self, ev):
-        ev = {"s": round(time.monotonic() - self.started, 1) if self.started else 0, **ev}
-        if ev.get("tipus") != "trucada":
-            self.backlog.append(ev)
+    def _note_alert(self, call, alert):
+        call.alerts += 1
+        if alert["tipus"] == "crisi":
+            call.attention, call.reason = "crisi", f"Crisi: {alert['detall'].split(':')[0]}"
+        elif alert["tipus"] == "derivacio" and alert["titol"].startswith("Derivació") and call.attention != "crisi":
+            call.attention = "derivacio"
+            call.reason = f"Derivada: {alert['detall']}"
+
+    def _note(self, call, ev):
+        for who, key in (("Ciutadà", "ciutada"), ("Digui", "agent")):
+            if ev.get(key):
+                call.last = {"qui": who, "text": ev[key]}
+        tool = ev.get("eina") or {}
+        if tool.get("fase") == "fi" and tool.get("ok") and tool.get("name") in TOPICS:
+            call.topic = TOPICS[tool["name"]]
+        if ev.get("operador") == "demanat":
+            if ev.get("origen") == "agent":
+                call.attention = call.attention or "derivacio"
+                call.reason = call.reason or "Digui la passa a una persona"
+            else:
+                call.attended = True
+        if "expedient" in ev:
+            f = ev["expedient"] or {}
+            if f.get("sollicituds"):
+                call.result = f"Sol·licitud {f['sollicituds'][-1].get('numero_registre') or ''}".strip()
+            elif f.get("cites"):
+                call.result = f"Cita {f['cites'][-1].get('codi_cita') or ''}".strip()
+
+    def _send(self, call, ev):
+        ev = {"s": round(time.monotonic() - call.started, 1), **ev}
+        if ev.get("tipus") == "trucada":
+            call.backlog = [ev]
         else:
-            self.backlog = [ev]
-        for q in list(self.subscribers):
+            call.backlog.append(ev)
+        for q, follows in list(self.subscribers.items()):
+            if follows == call.id or (follows is None and call.id == self.current):
+                try:
+                    q.put_nowait(ev)
+                except asyncio.QueueFull:
+                    pass
+
+    def _dash(self, call):
+        summary = call.summary()
+        for q in list(self.watchers):
             try:
-                q.put_nowait(ev)
+                q.put_nowait({"trucada": summary})
             except asyncio.QueueFull:
                 pass
 
-    def subscribe(self):
-        """A console's event queue, starting with the whole active call so far."""
+    def subscribe(self, call_id=None):
+        """A console's event queue for one call (None: the current one), starting with the call so far."""
         q = asyncio.Queue(maxsize=2000)
+        call = self.calls.get(call_id or self.current)
         # the call's clock now, so a console opened mid-call shows the right duration; then the call so far
-        q.put_nowait({"rellotge": round(time.monotonic() - self.started, 1) if self.started else None,
-                      "en_curs": self.line is not None, "operador": "en_linia" if self.live else None})
-        for ev in self.backlog[-1500:]:
+        q.put_nowait({"rellotge": round((call.ended or time.monotonic()) - call.started, 1) if call else None,
+                      "en_curs": bool(call and not call.ended), "operador": "en_linia" if call and call.live else None,
+                      "atesa": bool(call and call.attended), "call_id": call.id if call else None})
+        for ev in (call.backlog[-1500:] if call else []):
             q.put_nowait(ev)
-        self.subscribers.add(q)
+        self.subscribers[q] = call_id
         return q
 
     def unsubscribe(self, q):
-        self.subscribers.discard(q)
+        self.subscribers.pop(q, None)
+
+    def watch(self):
+        """The dashboard's queue: every call that is on, needs a person or was just resolved, then each change."""
+        q = asyncio.Queue(maxsize=2000)
+        q.put_nowait({"trucades": [c.summary() for c in self.calls.values() if not c.ended or c.state == "atencio"],
+                      "resoltes": self.resolved})
+        self.watchers.add(q)
+        return q
+
+    def unwatch(self, q):
+        self.watchers.discard(q)
 
     # ------------------------------------------------------------------ operator
-    def take_over(self):
+    def take_over(self, call_id=None):
         """The console's «Passa a una persona». False when there is no call to take."""
-        if self.line is None:
+        call = self.calls.get(call_id or self.current)
+        if call is None or call.line is None:
             return False
-        self.line.take_over()
+        call.attended = True
+        self.on_air = call.id
+        call.line.take_over()
+        self._send(call, {"operador": "atesa"})
+        self._dash(call)
+        return True
+
+    def attend(self, call_id):
+        """The dashboard's «Atén la trucada»: the operator joins a call Digui is handing over (it goes live once the
+        handover line has been said), or reviews one that needed a person and has already ended."""
+        call = self.calls.get(call_id)
+        if call is None:
+            return False
+        if call.ended:
+            call.reviewed = True
+        else:
+            call.attended = True
+            self.on_air = call.id
+            if call.line is not None:
+                (getattr(call.line, "attend", None) or call.line.take_over)()
+            self._send(call, {"operador": "atesa"})
+        self._dash(call)
         return True
 
     def set_live(self, call_id):
         """The handover line was said: from now on the console's microphone is what the citizen hears."""
-        if call_id == self.call_id and self.line is not None:
-            self.live = True
+        call = self.calls.get(call_id)
+        if call is not None and call.line is not None:
+            call.live = True
+            call.attended = True
+            self.on_air = call_id
+            self._dash(call)
 
-    async def operator_audio(self, ulaw):
-        if self.live and self.line is not None and ulaw:
-            await self.line.send_media(ulaw)
+    async def operator_audio(self, ulaw, call_id=None):
+        call = self.calls.get(call_id or self.on_air or self.current)
+        if call is not None and call.live and call.line is not None and ulaw:
+            await call.line.send_media(ulaw)
 
     # ------------------------------------------------------------------ audio
-    def listen(self):
+    def listen(self, call_id=None):
         q = asyncio.Queue(maxsize=AUDIO_QUEUE)
-        self.listeners.add(q)
+        self.listeners[q] = call_id
         return q
 
     def unlisten(self, q):
-        self.listeners.discard(q)
+        self.listeners.pop(q, None)
 
     def audio(self, call_id, leg, ulaw=b""):
-        if call_id != self.call_id or not self.listeners:
+        call = self.calls.get(call_id)
+        if call is None or not self.listeners:
             return
-        if self.live and leg in (LEG_AGENT, LEG_CLEAR):  # only the operator's own voice goes out now
+        if call.live and leg in (LEG_AGENT, LEG_CLEAR):  # only the operator's own voice goes out now
             return
         message = bytes([leg]) + ulaw
-        for q in list(self.listeners):
-            try:
-                q.put_nowait(message)
-            except asyncio.QueueFull:
-                pass
+        for q, follows in list(self.listeners.items()):
+            if follows == call_id or (follows is None and call_id == self.current):
+                try:
+                    q.put_nowait(message)
+                except asyncio.QueueFull:
+                    pass
 
 
 HUB = Hub()
@@ -317,21 +466,24 @@ class TapWebSocket:
         return message
 
     async def send_text(self, data):
-        if self._hub.live and self.call_id == self._hub.call_id and '"clear"' in data:
+        if self._hub.is_live(self.call_id) and '"clear"' in data:
             return  # the citizen spoke over the operator: nothing of the agent's is queued to clear
         self._tap(data, LEG_AGENT)
         await self._ws.send_text(data)
 
 
 class Line:
-    """What the hub can do to one call: send the operator's audio and hand the call over."""
+    """What the hub can do to one call: send the operator's audio, hand the call over and let the operator in."""
 
-    def __init__(self, websocket, stream_sid, take_over):
-        self.websocket, self.stream_sid, self._take_over = websocket, stream_sid, take_over
+    def __init__(self, websocket, stream_sid, take_over, attend=None):
+        self.websocket, self.stream_sid, self._take_over, self._attend = websocket, stream_sid, take_over, attend
         self.lock = asyncio.Lock()
 
     def take_over(self):
         self._take_over()  # schedules the handover on the call's own tasks
+
+    def attend(self):
+        (self._attend or self._take_over)()
 
     async def send_media(self, ulaw):
         message = json.dumps({"event": "media", "streamSid": self.stream_sid,
@@ -341,3 +493,85 @@ class Line:
                 await self.websocket.send_text(message)
             except Exception:  # noqa: BLE001 - the call is ending
                 pass
+
+
+# ---------------------------------------------------------------------------------------------- routes
+
+
+def _sse(q, release):
+    from fastapi.responses import StreamingResponse
+
+    async def stream():
+        try:
+            yield "retry: 1000\n\n"
+            while True:
+                try:
+                    ev = await asyncio.wait_for(q.get(), timeout=15)
+                    yield f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+        finally:
+            release(q)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def mount(api, page):
+    """The console's routes on `api`; `page(name)` serves an HTML file of gencat/voz/web. No frame headers: the pitch
+    deck shows the console in an iframe. The hub is looked up on every request (tests swap `HUB`)."""
+    from fastapi import WebSocket
+    from fastapi.responses import JSONResponse
+
+    @api.get("/consola")
+    async def consola_page(trucada: str = None):
+        """The operator's dashboard (every call, the ones that need a person first) or, with ?trucada=<id>, that call
+        live (?trucada=ultima: the last call that started). Same path, so both pages share relative URLs."""
+        return page("consola.html" if trucada else "trucades.html")
+
+    @api.get("/consola/trucades/events")
+    async def consola_calls_events():
+        return _sse(HUB.watch(), HUB.unwatch)
+
+    @api.get("/consola/events")
+    async def consola_events(trucada: str = None):
+        return _sse(HUB.subscribe(None if trucada in (None, "", "ultima") else trucada), HUB.unsubscribe)
+
+    @api.post("/consola/operador")
+    async def consola_operador(trucada: str = None):
+        """«Passa a una persona»: Digui says the handover line and the console's microphone takes the call."""
+        ok = HUB.take_over(None if trucada in (None, "", "ultima") else trucada)
+        return JSONResponse({"ok": ok} if ok else {"ok": False, "error": "No hi ha cap trucada activa."},
+                            status_code=200 if ok else 409)
+
+    @api.post("/consola/aten")
+    async def consola_aten(trucada: str):
+        """«Atén la trucada» (or «Revisa la trucada» once it has ended)."""
+        ok = HUB.attend(trucada)
+        return JSONResponse({"ok": ok} if ok else {"ok": False, "error": "Aquesta trucada ja no hi és."},
+                            status_code=200 if ok else 404)
+
+    @api.websocket("/consola/audio")
+    async def consola_audio(websocket: WebSocket, trucada: str = None):
+        """Both legs of the call to the room (tag byte + μ-law 8 kHz); the operator's microphone back."""
+        await websocket.accept()
+        trucada = None if trucada in (None, "", "ultima") else trucada
+        q = HUB.listen(trucada)
+
+        async def pump():
+            while True:
+                await websocket.send_bytes(await q.get())
+
+        task = asyncio.create_task(pump())
+        try:
+            while True:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("bytes"):
+                    await HUB.operator_audio(message["bytes"], trucada)
+        except Exception:  # noqa: BLE001 - the console closed
+            pass
+        finally:
+            HUB.unlisten(q)
+            task.cancel()
