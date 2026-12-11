@@ -18,7 +18,7 @@ Este plan sustituye al calendario de [plan.md](plan.md). La arquitectura, las sa
 - Forzando CUDA, la búsqueda acierta 5 de 6 frases coloquiales (TSI, família nombrosa en castellano, discapacidad, RGC, prestación por hijos) en unos 20 ms. El arranque en frío cuesta ~60 s.
 - Las 68 herramientas ocupan ~34k tokens de esquema, mientras que el Modelfile de Ollama usa `num_ctx 4096`.
 
-**Resultados de Salamandra** ([results.md](../results.md), commit `bd3906e` de `Latorre`):
+**Resultados de Salamandra** ([results.md](results.md), commit `bd3906e` de `Latorre`):
 
 Las 40 conversaciones y 45 turnos están anotados por Àlex. Un turno pasa si coinciden la acción y, cuando toca, la ficha, la modalidad y el paso. No es tool calling: el motor elige entre las fichas recuperadas.
 

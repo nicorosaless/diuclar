@@ -61,4 +61,4 @@ uv run uvicorn gencat.inspector:app --host 127.0.0.1 --port 8081
 
 Its trace uses the shared web router and shows the decision path, official source candidates and tool calls. Catalogue turns report planning, retrieval, answer generation and validation as separate timings. The first token measures internal generation and the first sentence is measured when the final text is ready to be sent. Some direct routes have fewer stages. The inspector has separate in-memory sessions.
 
-The [Salamandra results](../results.md) document the current HTTP regression run and earlier direct-engine evaluations.
+The [Salamandra results](results.md) document the current HTTP regression run and earlier direct-engine evaluations.

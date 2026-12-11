@@ -1,5 +1,7 @@
 # Gencat a un clic
 
+> Initial plan from 25/11/2026, kept for history. It was superseded by [plan.md](plan.md) (the phone agent) and [plan-trabajo.md](plan-trabajo.md). The early prototype from those days, `assistant.py`, was removed from the repository and remains in the git history.
+
 Build an America.gov-style assistant for Generalitat procedures. People describe what they need in everyday Catalan and get a short answer, the correct next step, and a link to the official service. Cover the whole Generalitat catalogue across departments. Renda Garantida is one demonstration of a multi-step journey.
 
 The first milestone is a text assistant that works end to end on real questions. Aranese is a second-stage priority. Voice input and output come later.
