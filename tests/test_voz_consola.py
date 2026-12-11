@@ -89,6 +89,8 @@ class AlertTests(unittest.TestCase):
         self.assertEqual(out["sollicituds"][0]["numero_registre"], "RGC-2026-000001")
         self.assertEqual([e["numero_registre"] for e in out["expedients"]], ["RGC-2026-000001"])
         self.assertNotIn("12345678", json.dumps(out))
+        # the hub masks every event again when it publishes it: a masked value stays as it is
+        self.assertEqual(mask({"expedient": out})["expedient"], out)
 
 
 class FakeLine:

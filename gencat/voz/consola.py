@@ -56,6 +56,8 @@ def mask(obj, key=None):
     if isinstance(obj, (list, tuple)):
         return [mask(v) for v in obj]
     if isinstance(obj, str):
+        if re.fullmatch(r"\*{4}\d{0,4}[A-Za-z]?|[A-Z]{2}\d{2} \*{4} [A-Z0-9]{4}", obj):
+            return obj  # already masked: the file summary is masked again when the hub publishes it
         if key in DNI_KEYS and obj.strip():
             v = re.sub(r"[\s.\-]", "", obj)
             m = re.fullmatch(r"\*?[XYZxyz0-2]?(\d*?)(\d{1,4})([A-Za-z]?)", v)
