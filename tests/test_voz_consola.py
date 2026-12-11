@@ -170,6 +170,83 @@ class HubTests(unittest.TestCase):
         asyncio.run(hub.operator_audio(b"\x00"))  # nothing to send it to: ignored
 
 
+class DashboardTests(unittest.TestCase):
+    """Every call on the board: grey while Digui handles it, red when it needs a person, green when it ends well."""
+
+    def board(self, hub, q):
+        out = {}
+        while not q.empty():
+            ev = q.get_nowait()
+            for d in ev.get("trucades", []) + ([ev["trucada"]] if "trucada" in ev else []):
+                out[d["id"]] = d
+        return out
+
+    def test_states_of_concurrent_calls(self):
+        async def go():
+            hub = Hub()
+            hub.open_call("A", FakeLine())
+            q = hub.watch()
+            hub.open_call("B", FakeLine())
+            hub.open_call("C", FakeLine())
+            hub.publish("A", {"ciutada": "Necessito cita, el meu DNI és 12345678Z."})
+            hub.publish("A", {"expedient": {"cites": [{"codi_cita": "OAC-7Q3K"}], "sollicituds": []}})
+            hub.close_call("A")                                           # ended well: green
+            hub.publish("B", {"eina": {"fase": "fi", "name": "derivar_a_huma", "ok": True,
+                                       "args": {"motiu": "peticio_usuari"}}})
+            hub.publish("B", {"operador": "demanat", "origen": "agent"})  # Digui hands it over: red
+            hub.publish("C", {"crisi": "suicidi"})
+            hub.close_call("C")                                           # crisis, hung up: red until reviewed
+            return hub, self.board(hub, q)
+        hub, board = asyncio.run(go())
+        self.assertEqual({k: v["estat"] for k, v in board.items()}, {"A": "resolta", "B": "atencio", "C": "atencio"})
+        self.assertEqual(board["A"]["resultat"], "Cita OAC-7Q3K")
+        self.assertEqual(board["A"]["ultima"], {"qui": "Ciutadà", "text": "Necessito cita, el meu DNI és ****5678Z."})
+        self.assertEqual(board["B"]["motiu"], "Derivada: ho demana el ciutadà")
+        self.assertTrue(board["B"]["en_curs"])
+        self.assertEqual(board["C"]["motiu"], "Crisi: risc de suïcidi")
+        self.assertFalse(board["C"]["en_curs"])
+        # a dashboard opened now gets what is on or needs a person, not what is already resolved
+        self.assertEqual({d["id"] for d in hub.watch().get_nowait()["trucades"]}, {"B", "C"})
+
+    def test_attend_and_review(self):
+        async def go():
+            hub, lb = Hub(), FakeLine()
+            hub.open_call("B", lb)
+            hub.publish("B", {"operador": "demanat", "origen": "agent"})
+            q = hub.subscribe("B")
+            self.assertTrue(hub.attend("B"))                              # «Atén la trucada»
+            hub.set_live("B")
+            hub.open_call("C", FakeLine())
+            hub.publish("C", {"crisi": "suicidi"})
+            hub.close_call("C")
+            self.assertTrue(hub.attend("C"))                              # «Revisa la trucada»
+            await hub.operator_audio(b"\x07")                            # to the call the operator attends
+            return hub, lb, [q.get_nowait() for _ in range(q.qsize())]
+        hub, lb, evs = asyncio.run(go())
+        self.assertEqual(lb.taken, 1)                                     # FakeLine has no attend: take_over
+        self.assertEqual(lb.sent, [b"\x07"])
+        self.assertIn({"operador": "atesa"}, [{k: v for k, v in e.items() if k != "s"} for e in evs])
+        self.assertEqual(hub.calls["B"].state, "operador")
+        self.assertEqual(hub.calls["C"].summary()["revisada"], True)
+        self.assertNotIn("C", {d["id"] for d in hub.watch().get_nowait()["trucades"]})
+        self.assertFalse(hub.attend("nobody"))
+
+    def test_a_call_page_follows_its_own_call(self):
+        async def go():
+            hub = Hub()
+            hub.open_call("A", FakeLine())
+            qa, latest = hub.subscribe("A"), hub.subscribe()
+            hub.open_call("B", FakeLine())
+            hub.publish("A", {"ciutada": "de la A"})
+            hub.publish("B", {"ciutada": "de la B"})
+            return [e.get("ciutada") for e in [qa.get_nowait() for _ in range(qa.qsize())]], \
+                [e.get("ciutada") for e in [latest.get_nowait() for _ in range(latest.qsize())]]
+        a, latest = asyncio.run(go())
+        self.assertIn("de la A", a)
+        self.assertNotIn("de la B", a)
+        self.assertIn("de la B", latest)  # without an id, the console follows the last call that started
+
+
 class OperatorModeTests(unittest.TestCase):
     def setUp(self):
         self.hub = consola.HUB = Hub()
@@ -213,7 +290,10 @@ class OperatorModeTests(unittest.TestCase):
             await proc.current
             self.assertEqual(proc.operator, "pendent")
             proc.handover_heard = True
-            proc.go_live()  # the handover line finished playing
+            proc.go_live()  # the handover line finished playing: the call waits in red for an operator
+            self.assertFalse(self.hub.live)
+            self.assertEqual(self.hub.calls["test"].state, "atencio")
+            proc.attend()  # «Atén la trucada»
             await proc.start_turn("Hola?")  # heard by the operator, not answered
             await asyncio.sleep(0.01)
             proc.live_timer.cancel()
@@ -224,6 +304,7 @@ class OperatorModeTests(unittest.TestCase):
         self.assertTrue(self.hub.live)
         self.assertEqual([e["operador"] for e in evs if e.get("operador") and e.get("operador") is not True],
                          ["demanat", "en_linia"])
+        self.assertEqual(self.hub.calls["test"].state, "operador")
         self.assertEqual(said[-1], self.line)  # nothing said after the handover
 
     def test_agent_handover_without_console_hangs_up(self):
