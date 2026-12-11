@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Digui · Consola</title>
-<link rel="icon" type="image/png" href="web/telefon-192.png">
+<title>diuclar: la trucada</title>
+<link rel="icon" type="image/svg+xml" href="web/diuclar.svg">
 <link rel="stylesheet" href="web/gencat.css">
 <style>
   /* Shared look in web/gencat.css (docs/design.md). Designed at 1920×1080 (laptop full screen and the pitch deck's
@@ -30,7 +30,8 @@
   section { background: var(--surface); border: 1px solid var(--line); border-radius: .75rem; box-shadow: var(--shadow);
             display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   section > h2 { margin: 0; padding: 1.1rem 1.5rem 1rem; display: flex; align-items: center; gap: .9rem; border-bottom: 1px solid var(--line);
-                 font: 600 1.3rem/1.2 var(--font); letter-spacing: -.01em; color: var(--ink); }
+                 font: 700 1.35rem/1.2 var(--font); letter-spacing: -.02em; color: var(--ink); }
+  section > h2 .colon { margin-left: -.8rem; }  /* the colon hugs its word; the gap is for what follows */
   section > h2 .count { margin-left: auto; min-width: 1.9rem; padding: .25rem .55rem; border-radius: .25rem; background: var(--tag-grey);
                         font: 600 .95rem/1 var(--mono); text-align: center; }
   section > h2 .count:empty { display: none; }
@@ -59,9 +60,7 @@
   .msg.c { align-self: flex-start; }
   .msg.c .text { background: var(--page); border-top-left-radius: .25rem; }
   .msg.d { align-self: flex-end; align-items: flex-end; }
-  .msg.d .tag > span:first-child { display: inline-flex; align-items: center; gap: .4rem; }
-  .msg.d .tag > span:first-child::before { content: ""; width: 1.25rem; height: 1.25rem; align-self: center; background: var(--red);
-    -webkit-mask: var(--bot) center / contain no-repeat; mask: var(--bot) center / contain no-repeat; }
+  .msg.d .tag > span:first-child { font-weight: 700; letter-spacing: -.02em; }  /* «Diuclar:», with the brand's colon */
   .msg.d .text { background: var(--surface); border: 1px solid var(--line); border-top-right-radius: .25rem; }
   .msg.filler .text { font-size: 1.3rem; color: var(--muted); font-style: italic; background: transparent; border: 1px dashed var(--field); }
   .msg.op { align-self: flex-end; align-items: flex-end; }
@@ -136,7 +135,7 @@
 </head>
 <body>
 <header>
-  <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>Digui</b><span class="sep"></span>
+  <div class="brand"><a class="wordmark" href="consola" title="Torna a les trucades">diuclar<i class="colon"></i></a><span class="sep"></span>
     <span class="title">Consola de l'operador
       <nav class="crumb" aria-label="Ruta"><a href="consola" id="back">Trucades</a><span aria-hidden="true">›</span><code id="call-id">—</code></nav></span></div>
   <div class="state" id="state"><span class="dot"></span><span id="state-text">Sense trucada</span><span class="clock" id="clock" hidden>00:00</span></div>
@@ -168,22 +167,22 @@
 </div>
 <main id="main">
   <section>
-    <h2><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Transcripció
-      <span class="who"><span class="c" id="w-c"><i></i>Ciutadà</span><span class="d" id="w-d"><i></i>Digui</span></span>
+    <h2>La conversa<i class="colon ink" aria-hidden="true"></i>
+      <span class="who"><span class="c" id="w-c"><i></i>Ciutadà</span><span class="d" id="w-d"><i></i>Diuclar</span></span>
     </h2>
     <div class="scroll" id="talk-scroll"><div id="talk"></div></div>
   </section>
   <section id="tools-panel" hidden>
-    <h2><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Eines <small class="dbg">Depuració</small><span class="count" id="tool-count"></span></h2>
+    <h2>Les eines<i class="colon ink" aria-hidden="true"></i> <small class="dbg">Depuració</small><span class="count" id="tool-count"></span></h2>
     <div class="scroll" id="tools-scroll"><ol id="tools"></ol></div>
   </section>
   <div class="right">
     <section>
-      <h2><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Tràmit i expedient</h2>
+      <h2>El tràmit<i class="colon ink" aria-hidden="true"></i></h2>
       <div id="file"></div>
     </section>
     <section>
-      <h2><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Avisos <span class="count" id="alert-count"></span></h2>
+      <h2>Els avisos<i class="colon ink" aria-hidden="true"></i> <span class="count" id="alert-count"></span></h2>
       <div class="scroll"><ul id="alerts"></ul></div>
     </section>
   </div>
@@ -204,6 +203,9 @@ const FIELD_LABELS = { nom: "Nom", cognoms: "Cognoms", dni: "DNI/NIE", dni_nie: 
   codi_postal: "Codi postal", cp: "Codi postal", iban: "IBAN", data_naixement: "Naixement", adreca: "Adreça", municipi: "Municipi" };
 const dmy = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : d || ""; };  // 13/05/2026
 const count = (n) => (n > 99 ? "99+" : String(n));  // badges: three characters at most
+const FI = { resolta: "Resolta: Diuclar s'acomiada", penjat_esperant: "El ciutadà penja abans que l'atenguin",
+  derivat: "Diuclar penja després de derivar-la", silenci: "Diuclar penja per silenci", sense_agent: "Diuclar penja: l'agent no respon",
+  error_agent: "Diuclar penja: error de l'agent" };  // how a call ended
 const label = (k) => FIELD_LABELS[k] || k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 // ---------------------------------------------------------------- state
@@ -244,8 +246,8 @@ function renderState() {
   $("banner").hidden = !(S.live && (S.op || waiting));
   $("banner").classList.toggle("alert", !!waiting);
   $("attend").hidden = !waiting; $("mic-state").hidden = !!waiting;
-  $("banner-text").textContent = S.op === "en_linia" ? "En línia amb l'operador" : waiting ? (S.op ? "Digui et passa aquesta trucada" : "Aquesta trucada necessita una persona")
-    : "Digui passa la trucada a l'operador…";
+  $("banner-text").textContent = S.op === "en_linia" ? "En línia amb l'operador" : waiting ? (S.op ? "Diuclar et passa aquesta trucada" : "Aquesta trucada necessita una persona")
+    : "Diuclar passa la trucada a l'operador…";
   $("banner-why").textContent = waiting && S.why ? `· ${S.why}` : "";
   tickClock();
 }
@@ -260,7 +262,9 @@ setInterval(tickClock, 500);
 function say(cls, who, text, s, extra) {
   const e = $("empty"); if (e) e.remove();
   const m = el("div", `msg ${cls}`);
-  const tag = el("div", "tag"); tag.append(el("span", null, who), el("time", null, mmss(s)));
+  const name = el("span", null, who);
+  if (who === "Diuclar") name.append(Object.assign(el("i", "colon"), { ariaHidden: "true" }));
+  const tag = el("div", "tag"); tag.append(name, el("time", null, mmss(s)));
   if (extra) tag.append(extra);
   m.append(tag, el("div", "text", text));
   stick($("talk-scroll"), () => $("talk").append(m));
@@ -374,7 +378,7 @@ function handle(ev) {
   if (ev.tipus === "penjada") { S.live = false; S.endedAt = S.startedAt + s * 1000; sys("Fi de la trucada"); renderState(); return; }
   if (ev.ciutada) { say(ev.operador ? "c" : "c", "Ciutadà", ev.ciutada, s); return; }
   if (ev.agent) {
-    const m = say(FILLERS.has(ev.agent) ? "d filler" : "d", "Digui", ev.agent, s);
+    const m = say(FILLERS.has(ev.agent) ? "d filler" : "d", "Diuclar", ev.agent, s);
     S.lastTurn = m; return;
   }
   if (ev.teclat !== undefined) {
@@ -396,21 +400,21 @@ function handle(ev) {
     alert(ev.avis, s); renderState(); return;
   }
   if (ev.operador === "atesa") { S.attended = true; renderState(); return; }
-  if (ev.operador === "demanat") { S.op = "pendent"; if (ev.origen === "boto") S.attended = true; sys(ev.origen === "boto" ? "L'operador agafa la trucada" : "Digui passa la trucada a una persona", "op"); renderState(); return; }
+  if (ev.operador === "demanat") { S.op = "pendent"; if (ev.origen === "boto") S.attended = true; sys(ev.origen === "boto" ? "L'operador agafa la trucada" : "Diuclar passa la trucada a una persona", "op"); renderState(); return; }
   if (ev.operador === "en_linia") {
     S.op = "en_linia"; renderState();
     const m = say("op", "Operador", "Parla pel micròfon de la consola.", s);
     startMic();
     return;
   }
-  if (ev.interrupcio) { sys("El ciutadà interromp: Digui calla"); return; }
+  if (ev.interrupcio) { sys("El ciutadà interromp: Diuclar calla"); return; }
   if (ev.curta) {
     const t = ev.curta.text, a = ev.curta.accio;
-    sys(a === "descartada" ? `Soroll sobre Digui, no talla: «${t}»` : a === "ajornada"
-      ? `Resposta curta sobre Digui: «${t}», es respon quan acabi` : `Digui respon «${t}»`);
+    sys(a === "descartada" ? `Soroll sobre Diuclar, no talla: «${t}»` : a === "ajornada"
+      ? `Resposta curta sobre Diuclar: «${t}», es respon quan acabi` : `Diuclar respon «${t}»`);
     return;
   }
-  if (ev.fi) { sys(`Fi: ${ev.fi}`); return; }
+  if (ev.fi) { sys(FI[ev.fi] || (ev.fi.startsWith("crisi:") ? "Acaba amb la resposta de crisi" : `Acaba: ${ev.fi}`)); return; }
 }
 
 reset();
@@ -423,7 +427,7 @@ $("takeover").onclick = async () => {
   const r = await fetch(`${base()}consola/operador${q}`, { method: "POST" }).catch(() => null);
   if (!r || !r.ok) $("takeover").disabled = !S.live;
 };
-$("attend").onclick = async () => {  // «Atén la trucada»: the line is the operator's once Digui's handover line ends
+$("attend").onclick = async () => {  // «Atén la trucada»: the line is the operator's once Diuclar's handover line ends
   $("attend").disabled = true;
   if (!room) await startAudio();
   const id = CALL || $("call-id").textContent;

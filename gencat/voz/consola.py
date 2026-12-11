@@ -33,6 +33,8 @@ DNI_DIGITS = re.compile(r"(?<![A-Za-z0-9*])(?<!\d[ .])(\*[012]\d{7}|[XYZxyz]\d{7
 IBAN = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2}\d{2})((?:[ ]?[A-Z0-9]){11,30})(?![A-Za-z0-9])")
 DNI_KEYS = {"dni", "nie", "dni_nie", "document"}
 IBAN_KEYS = {"iban"}
+PLAIN_KEYS = {"franja_id", "codi_cita", "numero_registre", "oficina_id", "tramit_id"}  # ids, never personal data:
+# a slot «20261215-0930» has eight digits in a row and would read as a DNI
 DROP_KEYS = {"tts"}  # the spoken form spells the DNI out in words; the console shows the written one
 
 
@@ -59,6 +61,8 @@ def mask(obj, key=None):
     if isinstance(obj, (list, tuple)):
         return [mask(v) for v in obj]
     if isinstance(obj, str):
+        if key in PLAIN_KEYS:
+            return obj
         if re.fullmatch(r"\*{4}\d{0,4}[A-Za-z]?|[A-Z]{2}\d{2} \*{4} [A-Z0-9]{4}", obj):
             return obj  # already masked: the file summary is masked again when the hub publishes it
         if key in DNI_KEYS and obj.strip():
@@ -100,7 +104,7 @@ def alerts(ev):
     if "interrupcio" in ev:
         lost = len((ev["interrupcio"] or {}).get("no_dites") or [])
         out.append({"tipus": "interrupcio", "titol": "El ciutadà interromp",
-                    "detall": "Digui calla" + (f"; no diu {lost} frase{'s' if lost != 1 else ''} de la resposta"
+                    "detall": "Diuclar calla" + (f"; no diu {lost} frase{'s' if lost != 1 else ''} de la resposta"
                                                if lost else "")})
     if "crisi" in ev:
         out.append({"tipus": "crisi", "titol": "Crisi detectada",
@@ -307,7 +311,7 @@ class Hub:
         if ev.get("operador") == "demanat":
             if ev.get("origen") == "agent":
                 call.attention = call.attention or "derivacio"
-                call.reason = call.reason or "Digui la passa a una persona"
+                call.reason = call.reason or "Diuclar la passa a una persona"
             else:
                 call.attended = True
         if "expedient" in ev:

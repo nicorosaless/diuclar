@@ -1,6 +1,6 @@
-# Sistema de diseño de Digui
+# Sistema de diseño de diuclar:
 
-Digui es un servicio de la Generalitat, así que se ve como la Generalitat. La base es el **sistema de diseño oficial «Eixam»** ([sistemadedisseny.gencat.cat](https://sistemadedisseny.gencat.cat)) tal y como lo pinta hoy **gencat.cat**. Lo de **Aina Hack** queda para el pitch y los créditos. Este documento manda sobre todo lo que ve una persona: la consola del operador primero (`gencat/voz/web/consola.html`) y, después, el teléfono de la demo y el deck.
+La consola lleva la marca **diuclar:** (antes Digui; ver «Marca»). Es un servicio de la Generalitat, así que el resto se ve como la Generalitat. La base es el **sistema de diseño oficial «Eixam»** ([sistemadedisseny.gencat.cat](https://sistemadedisseny.gencat.cat)) tal y como lo pinta hoy **gencat.cat**. Lo de **Aina Hack** queda para el pitch y los créditos. Este documento manda sobre todo lo que ve una persona: la consola del operador primero (`gencat/voz/web/consola.html`) y, después, el teléfono de la demo y el deck.
 
 Fuentes (consultadas el 11/12/2026):
 
@@ -12,7 +12,7 @@ Fuentes (consultadas el 11/12/2026):
 
 ## Principios
 
-1. **Un solo rojo, y escaso.** El `#c00000` solo va en la acción principal y en el marcador de cuatro barras. Todo lo demás es `#333` sobre blanco o sobre `#f2f2f2`. Un estado que no es un error nunca va en rojo.
+1. **Un solo rojo, y escaso.** El `#c00000` solo va en la acción principal y en el punto inferior de los dos puntos de la marca. Todo lo demás es `#333` sobre blanco o sobre `#f2f2f2`. Un estado que no es un error nunca va en rojo.
 2. **El color nunca va solo.** Cada estado lleva texto, como «En curs», «Correcta» o «Bloquejada». Cada aviso lleva icono y título. El color refuerza, no informa.
 3. **Las familias de estado de Eixam y nada más.** Informativo (azul), positivo (verde), alerta (naranja), error (rojo) y alternativo (lila). Cada familia tiene tres tonos: fondo 300, etiqueta 500 y gráfico o texto 700.
 4. **El operador lee de lejos y con prisa.** La transcripción está a 26 px a 1080p, los datos van en monoespaciada y lo nuevo aparece arriba (avisos) o abajo (conversación), siempre en el mismo sitio.
@@ -24,14 +24,14 @@ Valores de `gencat-core` v13 (tema Gencat). En la consola son variables locales 
 
 | Variable local | Valor | Token Eixam | Uso |
 |---|---|---|---|
-| `--surface` | `#fff` | `background-primary` | Paneles, cabecera, burbujas de Digui |
+| `--surface` | `#fff` | `background-primary` | Paneles, cabecera, burbujas de Diuclar |
 | `--page` | `#f2f2f2` | `background-decorative` (neutral-200) | Fondo de página, burbujas del ciudadano. Nunca es el único elemento que distingue algo |
 | `--hover` | `#f5f5f5` | `background-primary-hover` | Fila al pasar el ratón |
 | `--line` | `#ddd` | `border-tertiary` | Separadores y bordes de tarjeta |
 | `--field` | `#939393` | `border-secondary` | Líneas de campos y bordes discontinuos. **No es para texto** (3:1) |
 | `--ink` | `#333` | `content-texts-body` | Todo el texto |
 | `--muted` | `#6e6e6e` | `content-secondary-default` | Texto secundario, horas, argumentos |
-| `--red` | `#c00000` | `brand-primary-500` | Botón principal, marcador de cuatro barras, icono del asistente |
+| `--red` | `#c00000` | `brand-primary-500` | Botón principal, punto inferior de los dos puntos de la marca |
 | `--red-hover` / `--red-press` | `#900000` / `#600` | `brand-primary-600/700` | Hover del secundario / botón pulsado |
 | `--red-soft` | `#f9e5e5` | `brand-secondary-50` | Hover del botón secundario (decorativo) |
 | `--focus` | `#1e87e7` | `border-focus` | Anillo de foco, 2 px con 3 px de separación |
@@ -77,9 +77,15 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
 
 ## Marca
 
-- **Marcador de cuatro barras.** Son cuatro píldoras rojas de 4×14 px inclinadas 45° y separadas 8 px. gencat.cat lo pone encima de cada H2 y el logotipo de Aina Hack las repite. En la consola va delante del nombre «Digui» y de cada título de panel. Es la firma visual que une Generalitat y Aina sin usar ningún logotipo.
-- **Digui** es una palabra en Open Sans 700 con el «?» en rojo, que es la única licencia de marca propia.
-- **Logotipo de la Generalitat: no lo usamos.** Eixam permite el isotipo en color en la cabecera de aplicaciones internas, pero eso vale para aplicaciones de la Generalitat. Un prototipo de hackathon no lo es, y las web públicas necesitan autorización de la DGSEC. Si Digui se adopta, la cabecera pasa al `header-component` con el isotipo a 32 px de alto.
+**diuclar:** («diu» + «clar», se pronuncia diu-CLAR). Una voz que ayuda a entender qué hacer a continuación. Lema: **«Parlem clar.»** Tono: directo, tranquilo y comprensible («T'ho explico pas a pas.»).
+
+- **Logotipo:** la palabra **diuclar** en minúsculas, Open Sans 700 con −3,5 % de espaciado, seguida de **dos puntos redondos del grosor del trazo, el inferior en rojo** (`.wordmark` + `.colon` en `gencat.css`, sin imagen). Es el único gesto rojo de la marca; no se repite como adorno.
+- **Favicon:** la versión reducida, «d:» en blanco sobre un cuadrado `#333` con radio de 12/64 y el punto inferior en rojo (`web/diuclar.svg`).
+- **Los dos puntos en los titulares:** los títulos de grupo y de panel acaban en dos puntos, con los dos en gris tinta (`.colon.ink`): «Per a tu:», «Les atén Diuclar:», «La conversa:», «El tràmit:», «Els avisos:», «Les eines:». La firma de las intervenciones del agente en la transcripción es «Diuclar:» con el punto rojo.
+- **En el texto corrido** se escribe «Diuclar», con mayúscula inicial («Diuclar et passa aquesta trucada»). En minúsculas solo como logotipo.
+- **Composición:** muy limpia, con mucho blanco. Sin el marcador de cuatro barras de gencat.cat: era la firma de la versión anterior y competiría con los dos puntos.
+- **Pendiente:** comprobar que «diu-» se entiende bien oído una sola vez. La voz del 012 todavía se presenta como «l'assistent virtual» de la Generalitat, sin nombre.
+- **Logotipo de la Generalitat: no lo usamos.** Eixam permite el isotipo en color en la cabecera de aplicaciones internas, pero eso vale para aplicaciones de la Generalitat. Un prototipo de hackathon no lo es, y las web públicas necesitan autorización de la DGSEC. Si se adopta, la cabecera pasa al `header-component` con el isotipo a 32 px de alto.
 - **Logotipo de Aina Hack** (el de `docs/aina-hack-guia-models.html`): solo en el deck y en los créditos, nunca dentro de la consola.
 
 ## Componentes
@@ -87,7 +93,7 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
 ### Cabecera (adaptación de la «capçalera per aplicacions internes»)
 
 - Es blanca y fija, con una línea de 1 px `#ddd`.
-- A la izquierda están las cuatro barras, la palabra **Digui**, un separador y «Consola de l'operador» con el subtítulo «Atenció ciutadana 012».
+- A la izquierda están el logotipo **diuclar:** (a 2,4 rem; en la llamada lleva a las trucadas), un separador y «Consola de l'operador» con el subtítulo «Atenció ciutadana 012».
 - En el centro, el **estado de la llamada** como etiqueta de 4 px con punto y cronómetro en mono: gris para «Sense trucada», verde (500) para «Trucada en curs», naranja (500) para «En línia amb l'operador».
 - A la derecha, como mucho dos botones. Sin navegación.
 
@@ -102,7 +108,8 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
 ### Panel de llamadas (`/consola`)
 
 - Fondo blanco, como las páginas de gencat.cat, para que las tarjetas grises destaquen.
-- Arriba, el marcador de cuatro barras y el saludo como H1: «Bon dia», «Bona tarda» o «Bona nit» y el nombre. A la derecha, los totales como etiquetas: Cal atenció (rojo 500), Amb tu (naranja 500), En curs (gris) y Resoltes (verde 500). Un total en cero sale apagado.
+- Arriba, el saludo como H1 a 700 («Bon dia», «Bona tarda» o «Bona nit» y el nombre) y, debajo, **una sola frase** en vez de contadores: «**1 trucada et necessita.** Diuclar està atenent **6 trucades** i ja n'ha resolt **2**.» Lo que pide acción va en rojo 700.
+- **Dos grupos con título de dos puntos:** «**Per a tu:**» (las rojas y las del operador; solo aparece si hay alguna) y «**Les atén Diuclar:**» (en curso y resueltas). Cada título lleva un contador; el de «Per a tu» en rojo 500. Las tarjetas se deslizan de un grupo a otro.
 - **Una tarjeta por llamada**, todas del mismo tamaño (rejilla de al menos 22 rem, filas de 11,5 rem). Lleva poco: la etiqueta de estado con punto, la duración en mono grande y el trámite o el tema en una línea («Cita prèvia», «Estat d'un expedient»; sin ninguno, «Escoltant què necessita…» en cursiva). Las rojas añaden el motivo y el botón. Lo demás (transcripción, resultado, avisos) está en el detalle: toda la tarjeta abre la llamada.
 - **Estados:**
   - **En curs:** gris `#f2f2f2` con borde `#ddd` y punto que late.
@@ -110,17 +117,18 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
   - **Amb tu:** familia alerta con una barra izquierda de 4 px.
   - **Resolta:** familia positiva con ✓. Desaparece a los 3 s con un fundido.
 - **Orden:** primero las rojas (la más antigua primero), después las del operador y luego las demás por orden de llegada. Las tarjetas se deslizan a su sitio nuevo (FLIP de 350 ms); nunca saltan. Solo la que acaba de llegar entra con fundido.
-- **Vacío:** el pictograma del teléfono, «Cap trucada en curs» y la frase de qué pasará.
+- **Vacío:** dentro de «Les atén Diuclar:», «Cap trucada en curs.» y la frase de qué pasará, alineados a la izquierda.
+- **Demo:** la etiqueta DEMO (solo en `eval/voz/consola_demo.py`) se esconde y vuelve con **Ctrl+P** (⌘P), y el navegador lo recuerda. En el pitch no se ve.
 
 ### Paneles
 
 - Tarjeta blanca con borde `#ddd`, radio de 12 px y elevación L1.
-- La cabecera del panel tiene el marcador de cuatro barras, el título a 600 y, a la derecha, un contador opcional. El contador es una etiqueta gris en mono de 3 caracteres como máximo («99+»).
+- La cabecera del panel tiene el título a 700 acabado en dos puntos («El tràmit:») y, a la derecha, un contador opcional. El contador es una etiqueta gris en mono de 3 caracteres como máximo («99+»).
 
 ### Transcripción
 
 - **Ciudadano:** a la izquierda, fondo `#f2f2f2` y sin borde.
-- **Digui:** a la derecha, fondo blanco con borde `#ddd`. La etiqueta «Digui» lleva el **icono del asistente en rojo**, que es la norma de los componentes conversacionales de Eixam: rojo sobre blanco y de 24 a 40 px.
+- **Diuclar:** a la derecha, fondo blanco con borde `#ddd`. La etiqueta es «Diuclar:» a 700 con los dos puntos de la marca (el inferior rojo), en lugar del icono de robot.
 - **Operador:** a la derecha, en la familia alerta (fondo 300 con una barra 700 a la derecha).
 - **Frase de espera** («Un moment, ho consulto»): borde discontinuo `#939393`, cursiva y texto secundario. Es lo único en cursiva.
 - **Eventos del sistema** («Trucada entrant al 012», «Fi de la trucada»): etiqueta centrada, blanca con borde. Si tiene que ver con el operador, la etiqueta es naranja (500).
@@ -151,7 +159,7 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
 
 ### Franja del operador
 
-- **Cal atenció:** si Digui deriva la llamada o hay una crisis y nadie la ha atendido, aparece una franja de error (fondo 300, barra de 6 px 700 e icono de alerta) con «Digui et passa aquesta trucada» y el motivo, y el botón principal **Atén la trucada** a la derecha. La etiqueta de estado de la cabecera pasa a rojo, «Cal atenció».
+- **Cal atenció:** si Diuclar deriva la llamada o hay una crisis y nadie la ha atendido, aparece una franja de error (fondo 300, barra de 6 px 700 e icono de alerta) con «Diuclar et passa aquesta trucada» y el motivo, y el botón principal **Atén la trucada** a la derecha. La etiqueta de estado de la cabecera pasa a rojo, «Cal atenció».
 
 - Cuando la llamada pasa a una persona, aparece debajo de la cabecera un **aviso de alerta a todo el ancho** (fondo `#fff5e1`, barra de 6 px `#bc5000` e icono de micrófono) con «En línia amb l'operador» y el medidor del micrófono a la derecha.
 - Es lo más visible de la pantalla después del botón principal.
@@ -163,13 +171,14 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
 ## Redacción
 
 - **Catalán claro.** Frases de 20 a 30 palabras como mucho, en voz activa y en positivo.
-- La interfaz se dirige al operador de **tú**. Digui trata al ciudadano según la política de la voz (`gencat/voz/politica.py`). No se mezclan *vós* y *vostè*.
+- La interfaz se dirige al operador de **tú**. El agente trata al ciudadano según la política de la voz (`gencat/voz/politica.py`). No se mezclan *vós* y *vostè*.
 - **Mayúscula solo inicial** en títulos, botones y etiquetas. Los meses y los días, en minúscula.
 - **Botones en imperativo** («Desa», «Envia», «Passa a una persona»), nunca en infinitivo, con 4 palabras como mucho. Nada de «Més informació» ni «Clica aquí».
 - **Etiquetas de estado en adjetivo**, de categoría en sustantivo, nunca en verbo.
 - **Avisos.** El título es corto y el cuerpo dice qué hacer, sin repetir el título. Se evitan «invàlid», «il·legal» e «incorrecte» en lo que redactamos nosotros.
 - **Formatos.** En la interfaz: `13/05/2026`, `09:30` y duraciones `2 h 30 min` (nunca `2:30`). En frases: «a les 9.30 h». Números con `1.234,50`, teléfonos `612 345 678`, prefijo `+34` y `25 %` con espacio.
-- **Etiquetado de IA.** Una consola interna no lo necesita. La voz al ciudadano sí: un aviso hablado breve al empezar («Sóc l'assistent virtual»), que Digui ya dice.
+- **Etiquetado de IA.** Una consola interna no lo necesita. La voz al ciudadano sí: un aviso hablado breve al empezar («Sóc l'assistent virtual»), que ya dice.
+- **El final de una llamada** se cuenta en frase, no en código: «Resolta: Diuclar s'acomiada», «El ciutadà penja abans que l'atenguin», «Acaba amb la resposta de crisi».
 
 ## Accesibilidad
 
@@ -197,7 +206,7 @@ El deck (`web/`) tiene su propio sistema de «tinta sobre papel». Cuando enmarc
 | Evento de la consola | Componente |
 |---|---|
 | `trucada` / `penjada` | Evento del sistema + etiqueta de estado (gris o verde) |
-| `ciutada` / `agent` / `teclat` | Burbuja del ciudadano / burbuja de Digui (con icono) / burbuja del ciudadano con las teclas en mono |
+| `ciutada` / `agent` / `teclat` | Burbuja del ciudadano / burbuja de Diuclar (firma «Diuclar:») / burbuja del ciudadano con las teclas en mono |
 | Frase de espera | Burbuja discontinua en cursiva |
 | `eina` inici / fi | Fila de herramienta: «En curs», luego «Correcta», «Bloquejada» o «Error» |
 | `torn.first_sentence_ms` | Metadato en mono junto a la hora |

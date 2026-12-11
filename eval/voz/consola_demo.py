@@ -13,7 +13,7 @@ Several calls at once, a new one every few seconds:
 - `cita`, `estat`, `informacio`: short calls Digui solves on its own (green, then gone).
 - `crisi`: the crisis answer and the hang-up; it stays red until somebody reviews it.
 One call in eight goes red. «Torna a començar» (the DEMO badge) hangs up every scripted call, empties the board and
-starts the rota again.
+starts the rota again. Ctrl+P (⌘P) hides the badge for the pitch, and shows it again.
 A call's «Passa a una persona» works too: the scripted call jumps to the handover.
 
     uv run --extra voz python -m eval.voz.consola_demo --port 8078      # then http://127.0.0.1:8078/consola
@@ -389,8 +389,8 @@ class Demo:
 
 
 BADGE = """
-<div id="demo-badge" style="position:fixed;left:1.2rem;bottom:1.2rem;z-index:50;display:flex;gap:.6rem;align-items:center;
-  padding:.5rem .6rem .5rem .8rem;border-radius:.75rem;background:#fff;border:1px solid #ddd;
+<div id="demo-badge" style="position:fixed;left:1.5rem;bottom:1.5rem;z-index:50;display:flex;gap:.6rem;align-items:center;
+  padding:.55rem .6rem .55rem .7rem;border-radius:.75rem;background:#fff;border:1px solid #ddd;
   font:400 1rem/1 var(--font);color:#333;box-shadow:0 .25rem 1.875rem rgba(51,51,51,.18)">
   <span style="padding:.3rem .55rem;border-radius:.25rem;background:#fbe4bc;font-weight:700;letter-spacing:.04em">DEMO</span><span>Truca ara:</span>
   <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=tramit',{method:'POST'})">Tràmit</button>
@@ -398,7 +398,21 @@ BADGE = """
   <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/trucada?guio=crisi',{method:'POST'})">Crisi</button>
   <span style="width:1px;align-self:stretch;background:#ddd"></span>
   <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia',{method:'POST'})">Torna a començar</button>
+  <span style="padding:0 .3rem;color:#6e6e6e;font-size:.9rem">Amaga-ho: <kbd style="font:600 .85rem/1 var(--mono);padding:.2rem .35rem;border:1px solid #ddd;border-radius:.25rem">Ctrl P</kbd></span>
 </div>
+<script>
+  // Ctrl+P (⌘P) hides the badge for the pitch and shows it again; the browser remembers it. Printing is not needed here.
+  (() => {
+    const badge = document.getElementById("demo-badge"), KEY = "diuclar-demo-amagat";
+    try { badge.hidden = localStorage.getItem(KEY) === "1"; } catch (e) { /* private mode */ }
+    addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "p") return;
+      e.preventDefault();
+      badge.hidden = !badge.hidden;
+      try { localStorage.setItem(KEY, badge.hidden ? "1" : ""); } catch (err) { /* private mode */ }
+    }, true);
+  })();
+</script>
 </body>"""
 SCRIPTS = ("tramit", "cita", "estat", "informacio", "crisi")
 
