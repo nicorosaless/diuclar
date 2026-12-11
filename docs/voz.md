@@ -102,6 +102,12 @@ Las dos pantallas salen del mismo servidor de voz y se publican igual que `/prov
 - **Toma de la llamada:** con la consola abierta, si el agente llama a `derivar_a_huma` o se pulsa el botón, Digui dice la frase de traspaso y deja de responder; cuando acaba, el micro del portátil es lo que oye el ciudadano y la consola enseña «En línia amb l'operador». Lo que dice el ciudadano se sigue transcribiendo. Sin consola abierta, la derivación cuelga como antes. Mejor con unos auriculares con micro: con la megafonía, el micro del portátil puede devolver al ciudadano su propia voz.
 - **En el deck:** el servidor no manda cabeceras que impidan el iframe. `<iframe src="https://…/consola" allow="autoplay; microphone">`.
 
+**Sin GPU ni teléfono (ensayo del pitch o plan C):** `eval/voz/consola_demo.py` sirve la misma consola con una llamada guionizada que pasa por el `Hub` real (máscaras, avisos, trámite y expediente como en una llamada de verdad). Guion `tramit`: familia numerosa de la búsqueda a la solicitud registrada, teclado con un DNI mal tecleado, verificador, interrupción, bloqueo del orquestador, consulta fuera de ámbito y traspaso a una persona. Guion `crisi`: crisis y derivación. «Passa a una persona» funciona en cualquier momento. Las llamadas se repiten solas; la etiqueta DEMO de abajo a la izquierda las reinicia. Sin audio.
+
+```sh
+uv run --extra voz python -m eval.voz.consola_demo --port 8078     # http://127.0.0.1:8078/consola (--speed 2: el doble de rápido)
+```
+
 ```sh
 uv run python -m unittest tests.test_voz_consola                     # máscara, avisos, audio y operador, < 1 s
 uv run --extra voz python -m eval.voz.e2e_pantalles --out out/pantalles   # unos 3 min en CPU, Node con Playwright
