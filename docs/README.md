@@ -24,6 +24,7 @@
 | Document | Què hi ha |
 |---|---|
 | [voz.md](voz.md) | La trucada amb Pipecat: peces, com provar-la, demo (`/telefon` i `/consola`), interrupcions i configuració |
+| [design.md](design.md) | **Sistema de disseny**: Eixam (gencat) aplicat a la consola de l'operador; colors, tipus, components i redacció |
 | [tts.md](tts.md) | Comparativa de veus en català i per què OmniVoice |
 | [mcp.md](mcp.md) | Contracte del MCP del telèfon (`gencat.telefon_mcp`) |
 

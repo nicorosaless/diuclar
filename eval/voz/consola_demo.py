@@ -287,11 +287,11 @@ class Demo:
 
 BADGE = """
 <div id="demo-badge" style="position:fixed;left:1.2rem;bottom:1.2rem;z-index:50;display:flex;gap:.6rem;align-items:center;
-  padding:.55rem .7rem .55rem 1rem;border-radius:999px;background:rgba(22,30,40,.92);border:1px solid #2d3949;
-  font:500 1rem/1 var(--font);color:#c3ccd7;box-shadow:0 .4rem 1.6rem rgba(0,0,0,.4)">
-  <span style="color:#fbbf24;font-weight:700;letter-spacing:.06em">DEMO</span><span>trucada guionitzada</span>
-  <button class="btn" style="padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia?guio=tramit',{method:'POST'})">Tràmit</button>
-  <button class="btn" style="padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia?guio=crisi',{method:'POST'})">Crisi</button>
+  padding:.5rem .6rem .5rem .8rem;border-radius:.75rem;background:#fff;border:1px solid #ddd;
+  font:400 1rem/1 var(--font);color:#333;box-shadow:0 .25rem 1.875rem rgba(51,51,51,.18)">
+  <span style="padding:.3rem .55rem;border-radius:.25rem;background:#fbe4bc;font-weight:700;letter-spacing:.04em">DEMO</span><span>Trucada guionitzada</span>
+  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia?guio=tramit',{method:'POST'})">Tràmit</button>
+  <button class="btn" style="min-height:0;padding:.45rem .8rem;font-size:1rem" onclick="fetch('demo/reinicia?guio=crisi',{method:'POST'})">Crisi</button>
 </div>
 </body>"""
 
