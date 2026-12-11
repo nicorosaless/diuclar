@@ -19,6 +19,7 @@
   /* ---------------------------------------------------------------- left: a flat tray, like a mail inbox */
   #side { display: flex; flex-direction: column; overflow-y: auto; padding-top: 1.5rem; background: var(--surface);
           box-shadow: 1px 0 0 var(--line); scrollbar-width: thin; }
+  h1 { margin: 0 0 1.5rem; padding: 0 1.6rem; font: 700 1.6rem/1.2 var(--font); letter-spacing: -.03em; }
   h2 { display: flex; align-items: baseline; justify-content: space-between; margin: 0; padding: 0 1.6rem .7rem;
        font: 700 1.1rem/1.3 var(--font); }
   h2 .n { font: 400 1.1rem/1 var(--font); color: var(--muted); }
@@ -63,7 +64,6 @@
           color: var(--muted); text-align: center; padding: 2rem; }
   #pick .wordmark { font-size: 3.4rem; color: var(--ink); opacity: .9; margin-bottom: .6rem; }
   #pick b { font: 600 1.5rem/1.3 var(--font); color: var(--ink); }
-  #pick #hello { font-size: 1.2rem; color: var(--muted); }
   #pick span { font-size: 1.2rem; }
   :root { --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 12.5 5 5 10-11'/%3E%3C/svg%3E"); }
 </style>
@@ -76,6 +76,7 @@
 </header>
 <main>
   <aside id="side">
+    <h1 id="hello">Bon dia</h1>
     <h2 class="red">Et necessiten<span class="n" id="n-queue"></span></h2>
     <div class="list" id="queue" aria-live="polite"></div>
     <h2 class="on" id="h-on">Diuclar està atenent<span class="n" id="n-on"></span></h2>
@@ -87,7 +88,7 @@
     <div id="foot"><span id="s-done">Encara no n'ha resolt cap</span><button id="t-done" type="button" hidden>Veure-les ›</button></div>
   </aside>
   <section id="pane">
-    <div id="pick"><span class="wordmark">diuclar<i class="colon"></i></span><span id="hello">Bon dia</span><b id="pick-title">Tria una trucada</b>
+    <div id="pick"><span class="wordmark">diuclar<i class="colon"></i></span><b id="pick-title">Tria una trucada</b>
       <span id="pick-text">Quan en triïs una a l'esquerra, la veuràs aquí.</span></div>
     <iframe id="frame" title="La trucada" allow="microphone; autoplay" hidden></iframe>
   </section>
@@ -107,8 +108,13 @@ const PHOTOS = { manel: "web/manel.jpg" };  // StockSnap, CC0 (docs/design.md)
 let name = params.get("nom");
 try { if (name) localStorage.setItem("diuclar-operador", name); else name = localStorage.getItem("diuclar-operador") || localStorage.getItem("digui-operador"); } catch (e) { /* private mode */ }
 name = name || "Manel";
-const h = new Date().getHours();
-$("hello").textContent = `${h >= 6 && h < 14 ? "Bon dia" : h >= 14 && h < 21 ? "Bona tarda" : "Bona nit"}, ${name}`;
+// the greeting goes by the time in Catalonia, whatever the laptop's clock says, and changes while the page is open
+const hourHere = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+function greet() {
+  const h = hourHere();
+  $("hello").textContent = `${h >= 6 && h < 14 ? "Bon dia" : h >= 14 && h < 21 ? "Bona tarda" : "Bona nit"}, ${name}`;
+}
+greet(); setInterval(greet, 60000);
 $("who").textContent = name; $("initial").textContent = name.trim()[0].toUpperCase();
 const photo = PHOTOS[name.trim().toLowerCase()];
 if (photo) $("initial").replaceWith(Object.assign(el("img"), { src: photo, alt: "" }));
