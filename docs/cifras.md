@@ -49,6 +49,9 @@ Tope duro: 40 GPU-h ([benchmark.md](benchmark.md#presupuesto-de-gpu-h)). Despué
 | 28/11 | 49491412 | Prompt v2 frente a v1 en dev + dev-fora (54 tareas, k=4, verificador) | 2 | 00:14:20 | 0,48 | 26,67 |
 | 28/11 | 49501163 | LoRA v3, maestros en texto: qwen3.5-4b y mistral-small-3.2 sobre train-fora (59 × k=2, v2, orquestador). Aprueban 67 y 72 de 118 | 2 | 00:14:04 | 0,47 | 27,14 |
 | 28/11 | 49501164 | LoRA v3, maestro por voz: qwen3.5-4b en gestión de train + train-fora con ASR `ca` y teclado; cortado por tiempo a propósito (117 llamadas) | 2 | 00:30:06 | 1,00 | 28,14 |
+| 29/11 | 49507238 | LoRA v3: entrenamiento (548 conversaciones, mismos hiperparámetros que el v2) y fusión en projects | 1 | 00:29:01 | 0,48 | 28,62 |
+| 29/11 | 49507777 | `prova` para la prueba en vivo con el iPhone (interrupciones y voz M). Nadie llamó: la hora se perdió | 1 | 01:00:04 | 1,00 | 29,62 |
+| 29/11 | 49510586 | Regla del LoRA v3: lora2 y lora3, verificador, v1, k=4, dev + dev-fora | 2 | 00:15:13 | 0,51 | 30,13 |
 
 ## Resultados
 
@@ -415,3 +418,19 @@ Lo que **no** incluye el coste: el TTS (Matxa en CPU no cumple el SLO), la CPU d
 - **Dónde falla:** respuestas repetidas (8 de 40 llamadas con el v2; 10 con el v1), no deriva a una persona cuando toca (la queja de dev-f-10, 0 de 4 en los dos prompts) y no dice dónde ir en la vida laboral (dev-f-04, 0 de 4).
 - **Siguiente paso, según la regla:** LoRA v3 con trayectorias fuera de ámbito y con ruido de ASR, siempre sobre tareas de train (nunca de dev). Plan y regla en [benchmark.md](benchmark.md).
 - **Datos del v3 (29/11):** 548 conversaciones (494 de train y 54 para la pérdida de validación): las 380 del v2, 145 de train-fora y 29 por voz (de 117: por voz aprueban pocas). Todas con el prompt v1 de sistema.
+
+## LoRA v3 (jobs 49501163, 49501164, 49507238 y 49510586, 28–29/11)
+
+**Datos:** 548 conversaciones de train (494 para entrenar y 54 para la pérdida de validación): las 380 del v2, 145 fuera de ámbito (train-fora, maestros qwen3.5-4b y mistral-small-3.2 con el prompt v2) y 29 por voz (qwen3.5-4b oyendo por Whisper; aprueban 29 de 117). Todas con el prompt v1 de sistema. Nada de dev ni de test.
+
+| Mismo job, verificador, prompt v1, k=4 | LoRA v2 | LoRA v3 | Regla |
+|---|---:|---:|---|
+| dev-fora (sobre 10) | 3,5 | 4,75 | ≥ 8: **no** |
+| Resto de dev (44, pass^1 medio) | 63,1 % | 66,5 % | +3,4 (IC 95 % −5,7 a 11,9) frente a ≥ −3: sí |
+| Las 54 juntas | 57,9 % | 63,0 % | +5,1 (IC −4,2 a 14,4) |
+| pass^4 (54) | 37,0 % | 42,6 % | +5,6 (IC −5,6 a 18,5; McNemar p = 0,55) |
+
+- **Veredicto, según la regla fijada antes:** el v3 no pasa (4,75 de 10 fuera de ámbito, el umbral era 8). **Se queda el LoRA v2.** El v3 sale mejor en todo, pero ninguna diferencia es significativa.
+- **Ruido entre jobs:** el mismo LoRA v2 sacó 4,5 en dev-fora el 28/11 (job 49491412) y 3,5 aquí. Con 10 tareas y k=4, un punto de dev-fora está dentro del ruido.
+- **Para la demo:** el momento fuera de ámbito del guion (preguntar dónde comer en mitad del trámite, después del DNI) es dev-f-08. El v2 lo resolvió 4 de 4 veces aquí y el 28/11 también lo aprobó.
+- **El v3 se guarda** en `projects/out/fc-lora-v3` (adaptador y fusionado) por si hiciera falta, sin usarlo.
