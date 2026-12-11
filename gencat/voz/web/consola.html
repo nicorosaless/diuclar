@@ -13,6 +13,14 @@
   body { font: 400 1rem/1.5 var(--font); -webkit-font-smoothing: antialiased; display: grid;
          grid-template-rows: auto auto minmax(0, 1fr); }
   header { grid-row: 1; } .banner { grid-row: 2; } main { grid-row: 3; }
+  /* inside the dashboard's right pane (?incrustat=1): no logo or breadcrumb, the list is right there */
+  html.incrustat { font-size: clamp(9px, min(1.1vw, 1.4815vh), 32px); }
+  .incrustat header .brand { display: none; }
+  .incrustat header { padding: .9rem 1.5rem; gap: 1rem; } .incrustat .state { margin: 0 auto 0 0; }
+  .incrustat .banner { padding: .8rem 1.5rem; } .incrustat main { padding: 1.25rem 1.5rem 1.5rem; gap: 1.25rem; }
+  .incrustat main.solo { grid-template-columns: minmax(0, 1fr); }
+  /* the operator is on the line but the room audio is off: say so on the button */
+  .needs-audio #audio { background: var(--red); color: #fff; animation: pulse 1.6s infinite; --p: rgba(192,0,0,.4); }
 
   /* ---------------------------------------------------------------- operator banner: a warning notice, full width */
   .banner { display: flex; align-items: center; gap: 1.1rem; padding: .9rem 2.5rem; background: var(--warn-bg);
@@ -201,6 +209,15 @@
 import { Player, capture, wsUrl, base, ulawToLin } from "./web/linia.js";
 const $ = (id) => document.getElementById(id);
 const CALL = new URLSearchParams(location.search).get("trucada") || "";  // empty: the last call that started
+const EMBED = new URLSearchParams(location.search).has("incrustat");  // in the dashboard's right pane
+if (EMBED) {
+  document.documentElement.classList.add("incrustat");
+  addEventListener("keydown", (e) => {  // Ctrl+P is the dashboard's (the demo badge), also with the focus in here
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "p") return;
+    e.preventDefault();
+    try { parent.dispatchEvent(new parent.KeyboardEvent("keydown", { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey })); } catch (err) { /* not the dashboard */ }
+  });
+}
 const q = CALL ? `?trucada=${encodeURIComponent(CALL)}` : "";
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -259,6 +276,7 @@ function renderState() {
   $("banner-text").textContent = S.op === "en_linia" ? "En línia amb l'operador" : waiting ? (S.op ? "Diuclar et passa aquesta trucada" : "Aquesta trucada necessita una persona")
     : "Diuclar passa la trucada a l'operador…";
   $("banner-why").textContent = waiting && S.why ? `· ${S.why}` : "";
+  document.body.classList.toggle("needs-audio", S.live && S.attended && !room);
   tickClock();
 }
 function tickClock() {
@@ -471,20 +489,22 @@ debug(dbg);
 $("debug").onclick = () => debug($("main").classList.contains("debug") ? false : true);
 
 // ---------------------------------------------------------------- audio in the room, microphone out
-let room = null;
+var room = null;  // var: renderState reads it before this line runs
 function meter(node, peak) {
   const bars = node.children, n = bars.length;
   for (let i = 0; i < n; i++) bars[i].style.height = `${Math.max(20, Math.min(100, peak * 260 - i * 18))}%`;
 }
 function levelOf(u) { let p = 0; for (let i = 0; i < u.length; i += 4) p = Math.max(p, Math.abs(ulawToLin(u[i]))); return p / 32768; }
-async function startAudio() {
+async function startAudio(auto = false) {
   if (room) return;
   const ctx = new (window.AudioContext || window.webkitAudioContext)();  // in the click: allowed to play
+  if (auto && ctx.state !== "running") { ctx.close(); return; }  // not allowed without a click here: the button stays
   await ctx.resume();
   const out = ctx.createGain(); out.gain.value = 1; out.connect(ctx.destination);
   room = { ctx, out, citizen: new Player(ctx, { lead: 0.15, maxAhead: 0.8, dest: out }),
            agent: new Player(ctx, { lead: 0.15, maxAhead: 1.5, dest: out }), ws: null, mic: null, stream: null, lit: { c: 0, d: 0 } };
   $("audio").classList.add("on"); $("audio-text").textContent = "Àudio actiu"; $("room-meter").hidden = false;
+  document.body.classList.remove("needs-audio");
   connectAudio();
   // the microphone now, so taking the call later never waits on a permission prompt
   try {
@@ -518,6 +538,8 @@ async function startMic() {
   }, (peak) => meter($("mic-meter"), peak));
 }
 $("audio").onclick = () => startAudio();
+// opened from the dashboard's «Atén»: the operator is about to talk, so try the room and the microphone at once
+if (new URLSearchParams(location.search).has("audio")) startAudio(true);
 </script>
 </body>
 </html>

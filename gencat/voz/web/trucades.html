@@ -7,72 +7,82 @@
 <link rel="icon" type="image/svg+xml" href="web/diuclar.svg">
 <link rel="stylesheet" href="web/gencat.css">
 <style>
-  /* The operator's dashboard: every call as a row of one list. Red (it needs a person) on top, then orange (the
-     operator has it), then grey (Diuclar is on it), and the calls that ended sink to the bottom in green. Rows glide
-     to their new place. docs/design.md. */
-  html, body { margin: 0; height: 100%; background: var(--surface); color: var(--ink); overflow: hidden; }
+  /* The operator's screen: on the left, only what needs a person («Et necessiten:», first come first served, nothing
+     jumps) and, folded, what Diuclar is handling and what has ended; on the right, the selected call live, on the same
+     screen (consola.html?incrustat=1). docs/design.md. */
+  html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); overflow: hidden; }
   body { font: 400 1rem/1.5 var(--font); -webkit-font-smoothing: antialiased; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-  main { overflow-y: auto; padding: 2.5rem 2.5rem 7rem; scrollbar-width: thin; }
   .user { margin-left: auto; }
   .user img { width: 2.9rem; height: 2.9rem; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
+  main { display: grid; grid-template-columns: 32rem minmax(0, 1fr); min-height: 0; }
 
-  /* ---------------------------------------------------------------- greeting: one plain sentence instead of counters */
-  .hello { display: flex; align-items: center; gap: 1.5rem; margin-bottom: 2.25rem; }
-  .hello > img { width: 5.5rem; height: 5.5rem; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
-  .hello h1 { margin: 0; font: 700 2.75rem/1.2 var(--font); letter-spacing: -.045em; }
-  .hello p { margin: .4rem 0 0; font-size: 1.4rem; line-height: 1.4; color: var(--muted); }
-  .hello p b { color: var(--ink); font-weight: 600; }
-  .hello p b.red { color: var(--err); }
+  /* ---------------------------------------------------------------- left: the queue */
+  #side { overflow-y: auto; padding: 1.75rem 1.5rem 7rem; background: var(--surface); box-shadow: 1px 0 0 var(--line); scrollbar-width: thin; }
+  h1 { margin: 0 0 1.75rem; font: 700 1.9rem/1.2 var(--font); letter-spacing: -.04em; }
+  h2 { display: flex; align-items: center; gap: .8rem; margin: 0 0 .9rem; font: 700 1.35rem/1.2 var(--font); letter-spacing: -.02em; }
+  h2 .colon { margin-left: -.7rem; }  /* the colon hugs its word; the gap is for the count */
+  .count { min-width: 1.9rem; padding: .25rem .55rem; border-radius: .25rem; background: var(--tag-red); text-align: center;
+           font: 600 .95rem/1 var(--mono); letter-spacing: 0; }
+  .count:empty { display: none; }
 
-  /* ---------------------------------------------------------------- the list: rows of one height */
-  h2 { display: flex; align-items: center; gap: .9rem; margin: 0 0 1rem; font: 700 1.6rem/1.2 var(--font); letter-spacing: -.02em; }
-  h2 .colon { margin-left: -.8rem; }  /* the colon hugs its word; the gap is for the count */
-  h2 .count { min-width: 2rem; padding: .3rem .6rem; border-radius: .25rem; background: var(--tag-grey); text-align: center;
-              font: 600 1rem/1 var(--mono); letter-spacing: 0; }
-  h2 .count:empty { display: none; }
-  #list { border: 1px solid var(--line); border-radius: .75rem; overflow: hidden; background: var(--surface); }
-  .row { position: relative; display: grid; grid-template-columns: 14rem minmax(0, 1fr) 7rem 13rem; align-items: center; gap: 1.5rem;
-         height: 4.5rem; padding: 0 1.5rem; border-top: 1px solid var(--line); background: var(--surface);
-         transition: background .4s, opacity .3s; }
-  .row:first-child { border-top: 0; }
-  .row:hover { background: var(--hover); }
-  .row.new { animation: in .3s ease-out; }  /* only a row that just arrived: re-inserting the others must not replay it */
-  @keyframes in { from { opacity: 0; transform: translateY(-.4rem); } }
-  .row .tag { justify-self: start; display: inline-flex; align-items: center; gap: .5rem; padding: .35rem .65rem; border-radius: .25rem;
-              background: var(--tag-grey); font: 600 1rem/1 var(--font); white-space: nowrap; }
-  .row .tag::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--faint); }
-  .row .what { display: flex; align-items: baseline; gap: 1rem; min-width: 0; }
-  .row h3 { margin: 0; flex: 0 1 auto; min-width: 0; font: 600 1.3rem/1.3 var(--font); letter-spacing: -.01em;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row h3 a { text-decoration: none; }
-  .row h3 a::after { content: ""; position: absolute; inset: 0; }  /* the whole row opens the call */
-  .row h3.none { color: var(--muted); font-weight: 400; font-style: italic; }
-  .row .why, .row h3.why { color: var(--err); }
-  .row .why { flex: 0 10 auto; min-width: 0; font: 600 1.1rem/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row .dur { justify-self: end; font: 500 1.4rem/1 var(--mono); font-variant-numeric: tabular-nums; }
-  .row .act { justify-self: end; }
-  .row .btn { position: relative; z-index: 1; min-height: 2.75rem; padding: .6rem 1.2rem; }
+  #queue { display: flex; flex-direction: column; gap: .6rem; }
+  .item { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .25rem 1rem;
+          padding: .9rem 1rem .9rem 1.25rem; border-radius: .75rem; background: var(--err-bg); box-shadow: inset .3rem 0 0 var(--err);
+          cursor: pointer; transition: box-shadow .15s, background .2s; }
+  .item.new { animation: in .3s ease-out; }  /* only a call that just arrived: moving the others must not replay it */
+  @keyframes in { from { opacity: 0; transform: translateY(.4rem); } }
+  .item:hover { background: #f8e3e1; }
+  .item.sel { box-shadow: inset .3rem 0 0 var(--err), 0 0 0 2px var(--ink); }
+  .item.operador { background: var(--warn-bg); box-shadow: inset .3rem 0 0 var(--warn); }
+  .item.operador.sel { box-shadow: inset .3rem 0 0 var(--warn), 0 0 0 2px var(--ink); }
+  .item b { min-width: 0; font: 600 1.2rem/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item.atencio b { color: var(--err); }
+  .item small { grid-column: 1; font-size: 1.05rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item small time { font: 500 1rem/1 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .item .btn { grid-row: 1 / 3; grid-column: 2; min-height: 2.6rem; padding: .55rem 1rem; font-size: 1.05rem; }
+  .item.operador .btn { display: none; }
 
-  .row.en_curs .tag::before { background: var(--ink); animation: pulse 1.8s infinite; --p: rgba(51,51,51,.35); }
-  .row.atencio { background: var(--err-bg); box-shadow: inset .375rem 0 0 var(--err); }
-  .row.atencio:hover { background: #f8e3e1; }
-  .row.atencio .tag { background: var(--tag-red); }
-  .row.atencio .tag::before { background: var(--err); animation: pulse 1.2s infinite; --p: rgba(221,4,4,.45); }
-  .row.atencio.ended .tag::before { animation: none; }
-  .row.operador { background: var(--warn-bg); box-shadow: inset .375rem 0 0 var(--warn); }
-  .row.operador .tag { background: var(--tag-orange); }
-  .row.operador .tag::before { background: var(--warn); }
-  .row.resolta .tag { background: var(--tag-green); }
-  .row.resolta .tag::before { width: .9rem; height: .9rem; border-radius: 0; background: var(--ok);
+  .calm { display: flex; align-items: center; gap: .8rem; padding: 1rem 1.1rem; border-radius: .75rem; background: var(--ok-bg);
+          font: 600 1.15rem/1.35 var(--font); }
+  .calm::before { content: ""; flex: none; width: 1.3rem; height: 1.3rem; background: var(--ok);
     -webkit-mask: var(--check) center / contain no-repeat; mask: var(--check) center / contain no-repeat; }
-  .row.resolta:not(.just) h3, .row.resolta:not(.just) .dur { color: var(--muted); font-weight: 400; }
-  .row.resolta.just { background: var(--ok-bg); box-shadow: inset .375rem 0 0 var(--ok); }  /* it just ended: green, then down */
-  :root { --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 12.5 5 5 10-11'/%3E%3C/svg%3E"); }
+  .calm span { font-weight: 400; color: var(--muted); }
 
-  /* ---------------------------------------------------------------- nothing on the line */
-  .empty { display: flex; flex-direction: column; gap: .5rem; padding: 2.5rem 1.5rem; color: var(--muted); }
-  .empty b { font: 700 1.6rem/1.3 var(--font); color: var(--ink); letter-spacing: -.02em; }
-  .empty span { font-size: 1.25rem; max-width: 44rem; }
+  /* folded: what Diuclar is handling and what has ended */
+  details { margin-top: 1.5rem; border-top: 1px solid var(--line); }
+  details + details { margin-top: 0; }
+  summary { display: flex; align-items: center; gap: .6rem; padding: 1rem .25rem; cursor: pointer; list-style: none;
+            font: 400 1.2rem/1.3 var(--font); color: var(--muted); }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; margin-left: auto; width: .6rem; height: .6rem; border: solid var(--muted); border-width: 0 2px 2px 0;
+                   transform: rotate(-45deg); transition: transform .2s; }
+  details[open] summary::after { transform: rotate(45deg); }
+  summary b { color: var(--ink); font-weight: 600; }
+  summary:hover { color: var(--ink); }
+  .mini { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .55rem .6rem .55rem .9rem;
+          border-radius: .5rem; cursor: pointer; font-size: 1.1rem; }
+  .mini:hover { background: var(--hover); }
+  .mini.sel { box-shadow: 0 0 0 2px var(--ink); }
+  .mini span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini span.none { color: var(--muted); font-style: italic; }
+  .mini time { font: 500 1rem/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mini::before { content: ""; position: absolute; }
+  #on-list .mini span::before, #done-list .mini span::before { content: ""; display: inline-block; width: .55rem; height: .55rem;
+    margin-right: .7rem; border-radius: 50%; background: var(--ink); vertical-align: .12rem; }
+  #done-list .mini span::before { background: var(--ok); }
+  #done-list .mini.revisada span::before { background: var(--faint); }
+  #done-list .mini.just { background: var(--ok-bg); }
+  .mini-empty { padding: .4rem .9rem 1rem; color: var(--muted); font-size: 1.05rem; }
+
+  /* ---------------------------------------------------------------- right: the selected call */
+  #pane { position: relative; min-width: 0; }
+  #frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--page); }
+  #pick { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem;
+          color: var(--muted); text-align: center; padding: 2rem; }
+  #pick .wordmark { font-size: 3.4rem; color: var(--ink); opacity: .9; margin-bottom: .6rem; }
+  #pick b { font: 600 1.5rem/1.3 var(--font); color: var(--ink); }
+  #pick span { font-size: 1.2rem; }
+  :root { --check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 12.5 5 5 10-11'/%3E%3C/svg%3E"); }
 </style>
 </head>
 <body>
@@ -82,18 +92,18 @@
   <div class="user"><i id="initial" aria-hidden="true">M</i><span id="who">Manel</span></div>
 </header>
 <main>
-  <div class="hello">
-    <div>
-      <h1 id="hello">Bon dia</h1>
-      <p id="summary" aria-live="polite"></p>
-    </div>
-  </div>
-  <h2>Les trucades<i class="colon ink" aria-hidden="true"></i><span class="count" id="n-calls"></span></h2>
-  <section id="list" aria-live="polite">
-    <div class="empty" id="empty">
-      <b>Cap trucada en curs.</b>
-      <span>Les trucades al 012 apareixeran aquí. Les que necessitin una persona sortiran a dalt, en vermell.</span>
-    </div>
+  <aside id="side">
+    <h1 id="hello">Bon dia</h1>
+    <h2>Et necessiten<i class="colon ink" aria-hidden="true"></i><span class="count" id="n-queue"></span></h2>
+    <div id="queue" aria-live="polite"></div>
+    <div class="calm" id="calm"><div>Tot en ordre. <span>Diuclar porta totes les trucades.</span></div></div>
+    <details id="d-on"><summary id="s-on">Diuclar no té cap trucada en curs</summary><div id="on-list"></div></details>
+    <details id="d-done"><summary id="s-done">Encara no n'ha resolt cap</summary><div id="done-list"></div></details>
+  </aside>
+  <section id="pane">
+    <div id="pick"><span class="wordmark">diuclar<i class="colon"></i></span><b id="pick-title">Tria una trucada</b>
+      <span id="pick-text">Les que et necessiten són a l'esquerra. Quan en triïs una, la veuràs aquí.</span></div>
+    <iframe id="frame" title="La trucada" allow="microphone; autoplay" hidden></iframe>
   </section>
 </main>
 
@@ -102,134 +112,161 @@ import { base } from "./web/linia.js";
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
-const DONE_ON_BOARD = 6;   // the last calls that ended stay at the bottom (consola.DONE_ON_BOARD)
-const JUST_MS = 2500;      // a call that just ended stays green where it was this long, then sinks to the bottom
-const LABEL = { en_curs: "En curs", atencio: "Cal atenció", operador: "Amb tu", resolta: "Resolta" };
-const RANK = { atencio: 0, operador: 1, en_curs: 2, resolta: 3 };
+const DONE_ON_BOARD = 6;  // the last calls that ended (consola.DONE_ON_BOARD)
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const params = new URLSearchParams(location.search);
 
 // ---------------------------------------------------------------- who is on duty (the login will set it; ?nom= for now)
 const PHOTOS = { manel: "web/manel.jpg" };  // StockSnap, CC0 (docs/design.md)
-let name = new URLSearchParams(location.search).get("nom");
+let name = params.get("nom");
 try { if (name) localStorage.setItem("diuclar-operador", name); else name = localStorage.getItem("diuclar-operador") || localStorage.getItem("digui-operador"); } catch (e) { /* private mode */ }
 name = name || "Manel";
 const h = new Date().getHours();
 $("hello").textContent = `${h >= 6 && h < 14 ? "Bon dia" : h >= 14 && h < 21 ? "Bona tarda" : "Bona nit"}, ${name}`;
 $("who").textContent = name; $("initial").textContent = name.trim()[0].toUpperCase();
 const photo = PHOTOS[name.trim().toLowerCase()];
-if (photo) {
-  $("initial").replaceWith(Object.assign(el("img"), { src: photo, alt: "" }));
-  $("hello").parentElement.before(Object.assign(el("img"), { src: photo, alt: name }));
+if (photo) $("initial").replaceWith(Object.assign(el("img"), { src: photo, alt: "" }));
+
+// ---------------------------------------------------------------- the folded groups remember whether they are open
+for (const id of ["d-on", "d-done"]) {
+  try { $(id).open = localStorage.getItem(`diuclar-${id}`) === "1"; } catch (e) { /* private mode */ }
+  $(id).addEventListener("toggle", () => { try { localStorage.setItem(`diuclar-${id}`, $(id).open ? "1" : ""); } catch (e) { /* private mode */ } });
 }
 
-// ---------------------------------------------------------------- the list
-const calls = new Map();  // id -> { data, node, at (clock origin), since (arrival), flagged (turned red), done (ended) }
-let resolved = 0, seq = 0;
+// ---------------------------------------------------------------- the calls
+const calls = new Map();  // id -> { data, at (clock origin), waitAt (waiting origin), since, flagged, done, just }
+let resolved = 0, seq = 0, selected = params.get("seleccionada");
 
-function row(c) {
-  const d = c.data, n = c.node || (c.node = el("article", "row"));
-  const ended = !d.en_curs, red = d.estat === "atencio";
-  n.className = `row ${d.estat}${ended ? " ended" : ""}${c.new ? " new" : ""}${c.just ? " just" : ""}`;
+const mine = (d) => d.estat === "atencio" || d.estat === "operador";
+const title = (d) => d.tramit || (mine(d) && d.motiu) || (d.en_curs ? "Escoltant què necessita…" : "Sense tràmit");
+
+function item(c) {  // a call in «Et necessiten»: what it is, how long it has waited, the action
+  const d = c.data, red = d.estat === "atencio", ended = !d.en_curs;
+  const n = el("article", `item ${d.estat}${selected === d.id ? " sel" : ""}`);
   n.dataset.id = d.id;
-  const tag = el("span", "tag", red && ended ? "Penjada · cal revisar" : d.revisada ? "Revisada" : LABEL[d.estat] || d.estat);
-  // what the call is about; a red call with no procedure shows its reason instead
-  const title = d.tramit || (red && d.motiu) || (ended ? "Sense tràmit" : "Escoltant què necessita…");
-  const h3 = el("h3", d.tramit ? "" : red && d.motiu ? "why" : "none");
-  const a = el("a", null, title); a.href = `consola?trucada=${encodeURIComponent(d.id)}`; a.title = title;
-  h3.append(a);
-  const what = el("div", "what"); what.append(h3);
-  if (red && d.tramit && d.motiu) what.append(el("span", "why", d.motiu));
-  const act = el("div", "act");
-  if (red) {
-    const b = el("button", `btn ${ended ? "" : "primary"}`, ended ? "Revisa la trucada" : "Atén la trucada");
-    b.onclick = (e) => { e.preventDefault(); attend(d.id); };
-    act.append(b);
-  }
-  n.replaceChildren(tag, what, el("time", "dur"), act);
-  tick(c);
+  n.append(Object.assign(el("b", null, title(d)), { title: title(d) }));
+  const sub = el("small");
+  if (!red) sub.append("Amb tu · ", el("time", "dur"));
+  else if (ended) sub.append("Ha penjat · va esperar ", el("time", "wait"));
+  else sub.append(d.tramit && d.motiu ? `${d.motiu} · espera ` : "Espera ", el("time", "wait"));
+  n.append(sub);
+  const b = el("button", `btn ${ended ? "" : "primary"}`, ended ? "Revisa" : "Atén");
+  b.title = ended ? "Revisa la trucada" : "Atén la trucada";
+  b.onclick = (e) => { e.stopPropagation(); attend(d.id); };
+  n.append(b);
+  n.onclick = () => select(d.id);
   return n;
 }
 
-async function attend(id) {  // «Atén la trucada» / «Revisa la trucada»: tell the server, then open the call
+function mini(c) {  // a call in the folded lists
+  const d = c.data;
+  const n = el("div", `mini${d.revisada ? " revisada" : ""}${c.just ? " just" : ""}${selected === d.id ? " sel" : ""}`);
+  n.dataset.id = d.id;
+  const t = title(d);
+  n.append(Object.assign(el("span", d.tramit ? "" : "none", t), { title: t }), el("time", "dur"));
+  n.onclick = () => select(d.id);
+  return n;
+}
+
+// Puts the calls' nodes in `box` touching only what changed: a node rebuilt under the pointer would lose the click.
+function sync(box, list, make, sig, emptyText) {
+  if (!list.length) {
+    if (!(box.children.length === 1 && box.firstElementChild.classList.contains("mini-empty")))
+      box.replaceChildren(...(emptyText ? [el("div", "mini-empty", emptyText)] : []));
+    return;
+  }
+  const cur = [...box.children], old = new Map(cur.filter((n) => n.dataset.id).map((n) => [n.dataset.id, n]));
+  const nodes = list.map((c) => {
+    const s = sig(c), was = old.get(c.data.id);
+    if (was && was.dataset.sig === s) return was;
+    const n = make(c); n.dataset.sig = s;
+    if (!was && box.childElementCount) { n.classList.add("new"); setTimeout(() => n.classList.remove("new"), 400); }
+    return n;
+  });
+  if (cur.length === nodes.length && cur.every((n, i) => n.dataset.id === nodes[i].dataset.id))
+    nodes.forEach((n, i) => { if (cur[i] !== n) box.replaceChild(n, cur[i]); });
+  else box.replaceChildren(...nodes);
+}
+
+function tick() {
+  const now = performance.now();
+  for (const n of document.querySelectorAll("[data-id]")) {
+    const c = calls.get(n.dataset.id); if (!c) continue;
+    const d = c.data, dur = n.querySelector(".dur"), wait = n.querySelector(".wait");
+    if (dur) dur.textContent = mmss(d.en_curs ? (now - c.at) / 1000 : d.s);
+    if (wait) wait.textContent = mmss(d.en_curs ? (now - c.waitAt) / 1000 : d.espera);
+  }
+}
+setInterval(tick, 500);
+
+function render() {
+  const all = [...calls.values()];
+  // the queue: the operator's own call first, then the red ones in the order they started to wait; nothing jumps
+  const queue = all.filter((c) => mine(c.data)).sort((a, b) =>
+    (a.data.estat === "operador" ? 0 : 1) - (b.data.estat === "operador" ? 0 : 1) || a.flagged - b.flagged);
+  const on = all.filter((c) => !mine(c.data) && (c.data.en_curs || c.just)).sort((a, b) => a.since - b.since);
+  const done = all.filter((c) => !mine(c.data) && !c.data.en_curs && !c.just).sort((a, b) => b.done - a.done);
+  for (const c of done.slice(DONE_ON_BOARD)) calls.delete(c.data.id);
+
+  sync($("queue"), queue, item, (c) => `${c.data.estat}|${c.data.en_curs}|${title(c.data)}|${c.data.motiu}`, null);
+  const red = queue.filter((c) => c.data.estat === "atencio").length;
+  $("n-queue").textContent = queue.length || "";
+  $("calm").hidden = queue.length > 0;
+  const miniSig = (c) => `${c.data.estat}|${c.data.en_curs}|${title(c.data)}|${c.data.revisada}|${c.just}`;
+  sync($("on-list"), on, mini, miniSig, "Cap ara mateix.");
+  sync($("done-list"), done.slice(0, DONE_ON_BOARD), mini, miniSig, "Cap encara.");
+  const live = on.filter((c) => c.data.en_curs).length;
+  $("s-on").replaceChildren(...(live ? ["Diuclar està atenent ", el("b", null, plural(live, "trucada", "trucades"))] : ["Diuclar no té cap trucada en curs"]));
+  $("s-done").replaceChildren(...(resolved ? ["Ja n'ha resolt ", el("b", null, String(resolved))] : ["Encara no n'ha resolt cap"]));
+  $("pick-title").textContent = red ? `${plural(red, "trucada et necessita", "trucades et necessiten")}` : "Tria una trucada";
+  document.title = red ? `(${red}) diuclar: les trucades` : "diuclar: les trucades";
+  tick();
+}
+
+// ---------------------------------------------------------------- the right pane
+function select(id, audio = false) {
+  selected = id;
+  const url = new URL(location.href); url.searchParams.set("seleccionada", id); history.replaceState(null, "", url);
+  $("frame").src = `consola?trucada=${encodeURIComponent(id)}&incrustat=1${audio ? "&audio=1" : ""}`;
+  $("frame").hidden = false; $("pick").hidden = true;
+  for (const n of document.querySelectorAll("[data-id]")) n.classList.toggle("sel", n.dataset.id === id);
+}
+
+async function attend(id) {  // «Atén» / «Revisa»: tell the server, then show the call (and its audio) on the right
+  const live = calls.get(id)?.data.en_curs;
   await fetch(`${base()}consola/aten?trucada=${encodeURIComponent(id)}`, { method: "POST" }).catch(() => null);
-  location.href = `consola?trucada=${encodeURIComponent(id)}`;
+  select(id, !!live);
 }
-
-function tick(c) {
-  const t = c.node && c.node.querySelector(".dur");
-  if (t) t.textContent = mmss(c.data.en_curs ? (performance.now() - c.at) / 1000 : c.data.s);
-}
-setInterval(() => calls.forEach(tick), 500);
-
-const band = (c) => (c.just ? RANK.en_curs : RANK[c.data.estat] ?? RANK.en_curs);  // just ended: still among the grey ones
-function order() {
-  return [...calls.values()].sort((a, b) => band(a) - band(b)
-    || (band(a) === RANK.atencio ? a.flagged - b.flagged : band(a) === RANK.resolta ? b.done - a.done : a.since - b.since));
-}
-
-function layout() {  // FLIP: rows glide to their new place instead of jumping
-  const list = $("list"), before = new Map();
-  for (const n of list.querySelectorAll(".row")) before.set(n, n.getBoundingClientRect());
-  const rows = order();
-  for (const c of rows.filter((x) => band(x) === RANK.resolta).slice(DONE_ON_BOARD)) { calls.delete(c.data.id); c.node.remove(); }
-  list.replaceChildren(...rows.filter((c) => calls.has(c.data.id)).map((c) => c.node), $("empty"));
-  for (const n of list.querySelectorAll(".row")) {
-    const r0 = before.get(n); if (!r0) continue;
-    const dy = r0.top - n.getBoundingClientRect().top;
-    if (dy) n.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 650, easing: "cubic-bezier(.2,.7,.2,1)" });
-  }
-  totals();
-}
-
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-function totals() {  // the list's count and the sentence under the greeting
-  const n = { atencio: 0, operador: 0, en_curs: 0 };
-  for (const c of calls.values()) if (c.data.estat in n) n[c.data.estat]++;
-  $("empty").hidden = calls.size > 0;
-  $("n-calls").textContent = calls.size || "";
-  const b = (text, cls) => el("b", cls, text);
-  const line = [];
-  if (n.atencio) line.push(b(plural(n.atencio, "trucada et necessita", "trucades et necessiten"), "red"), ". ");
-  if (n.en_curs) line.push("Diuclar està atenent ", b(plural(n.en_curs, "trucada", "trucades")));
-  else line.push("Diuclar no té cap trucada en curs");
-  line.push(resolved ? " i ja n'ha resolt " : ".", ...(resolved ? [b(String(resolved)), "."] : []));
-  $("summary").replaceChildren(...line);
-}
-
-function upsert(d, live = true) {
-  let c = calls.get(d.id);
-  const fresh = !c;
-  if (fresh) {
-    c = { since: seq++, flagged: 0, done: 0, new: live }; calls.set(d.id, c);
-    if (live) setTimeout(() => { c.new = false; c.node && c.node.classList.remove("new"); }, 400);
-  }
-  const was = c.data && c.data.estat, wasOn = c.data ? c.data.en_curs : true;
-  c.data = d;
-  c.at = performance.now() - d.s * 1000;
-  if (d.estat === "atencio" && was !== "atencio") c.flagged = seq++;
-  if (d.estat === "resolta" && was !== "resolta") {
-    c.done = seq++;
-    if (live && was && !d.revisada) {  // green where it was for a moment, then down with the ended ones
-      resolved++;
-      c.just = true;
-      setTimeout(() => { c.just = false; if (calls.has(d.id)) { row(c); layout(); } }, JUST_MS);
-    }
-  }
-  row(c);
-  if (fresh || was !== d.estat || wasOn !== d.en_curs) layout(); else totals();
-}
+if (selected) select(selected);
 
 // ---------------------------------------------------------------- the feed
+function upsert(d, live = true) {
+  let c = calls.get(d.id);
+  if (!c) { c = { since: seq++, flagged: seq, done: 0 }; calls.set(d.id, c); }
+  const was = c.data && c.data.estat;
+  c.data = d;
+  c.at = performance.now() - d.s * 1000;
+  if (d.espera != null) c.waitAt = performance.now() - d.espera * 1000;
+  if (mine(d) && !(was === "atencio" || was === "operador")) c.flagged = seq++;
+  if (d.estat === "resolta" && was !== "resolta") {
+    c.done = seq++;
+    if (live && was && !d.revisada) {
+      resolved++;
+      c.just = true;  // a moment among the ones Diuclar is handling, in green, then down to the ended ones
+      setTimeout(() => { c.just = false; render(); }, 2500);
+    }
+  }
+}
 const feed = new EventSource(`${base()}consola/trucades/events`);
 feed.onmessage = (e) => {
   const ev = JSON.parse(e.data);
-  if (ev.trucades) {  // first message of every connection: the list as the server has it now
-    calls.clear(); $("list").replaceChildren($("empty")); resolved = ev.resoltes || 0;
+  if (ev.trucades) {  // first message of every connection: the board as the server has it now
+    calls.clear(); resolved = ev.resoltes || 0;
     for (const d of ev.trucades) upsert(d, false);
-    layout(); return;
-  }
-  if (ev.trucada) upsert(ev.trucada);
+  } else if (ev.trucada) upsert(ev.trucada);
+  render();
 };
-totals();
+render();
 </script>
 </body>
 </html>
