@@ -8,6 +8,8 @@
 |---|---|
 | [ainahack.md](ainahack.md) | Bases, dates i reptes de l'Aina Hack 2026 |
 | [ainakit.md](ainakit.md) | Guia pràctica de l'Aina Kit: models i recursos del Projecte Aina |
+| [aina-api.md](aina-api.md) | **Credencials** de l'API i del xat de la plataforma de l'Aina Hack (equipo10), models i com cridar-los |
+| [aina-hack-guia-models.html](aina-hack-guia-models.html) | Guia oficial dels models de la plataforma (s'obre al navegador) |
 
 ## Plans
 
