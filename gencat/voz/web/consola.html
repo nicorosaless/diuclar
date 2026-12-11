@@ -36,6 +36,14 @@
                         font: 600 .95rem/1 var(--mono); text-align: center; }
   section > h2 .count:empty { display: none; }
   main.debug { grid-template-columns: 1.75fr 1.1fr 1fr; }
+  /* only what the call has: no procedure and no notice yet, the conversation alone in the middle */
+  main.solo { grid-template-columns: minmax(0, 80rem); justify-content: center; }
+  main.debug.solo { grid-template-columns: 1.6fr 1fr; justify-content: stretch; }
+  .right:has(> section:first-child[hidden]):has(> section:last-child:not([hidden])) { grid-template-rows: 1fr; }
+  .right:has(> section:last-child[hidden]) { grid-template-rows: auto; align-content: start; }
+  /* for debugging only: latencies and the pipeline's own notices (verifier, barge-in, merged turns) */
+  main:not(.debug) .msg .lat, main:not(.debug) #alerts li.tech, main:not(.debug) .msg.filler, main:not(.debug) .proc small { display: none; }
+  #debug-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   section > h2 .dbg { padding: .2rem .5rem; border-radius: .25rem; background: var(--tag-purple); font: 600 .85rem/1 var(--font); }
   .btn.ghost { border-color: transparent; background: transparent; color: var(--muted); padding-inline: 1rem; }
   .btn.ghost:hover:not(:disabled), .btn.ghost[aria-pressed="true"] { background: var(--hover); color: var(--ink); border-color: var(--line); }
@@ -100,6 +108,7 @@
   .proc small { display: block; width: fit-content; margin-top: .5rem; padding: .2rem .55rem; border: 1px solid var(--line); border-radius: .25rem;
                 font: 500 .95rem/1.2 var(--mono); color: var(--ink); letter-spacing: 0; }
   .kv { display: grid; grid-template-columns: auto 1fr; gap: .55rem 1.25rem; margin: 0; font-size: 1.15rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  #file > .kv:first-child { padding-top: 0; border-top: 0; }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .kv dd.mono { font: 500 1.1rem/1.5 var(--mono); }
@@ -140,7 +149,7 @@
       <nav class="crumb" aria-label="Ruta"><a href="consola" id="back">Trucades</a><span aria-hidden="true">›</span><code id="call-id">—</code></nav></span></div>
   <div class="state" id="state"><span class="dot"></span><span id="state-text">Sense trucada</span><span class="clock" id="clock" hidden>00:00</span></div>
   <div class="actions">
-    <button class="btn ghost" id="debug" aria-pressed="false" title="Les crides a eines de l'agent, per depurar">
+    <button class="btn ghost" id="debug" aria-pressed="false" title="Mostra les eines (depuració)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></svg>
       <span id="debug-text">Mostra les eines</span><span class="count" id="tool-badge"></span>
     </button>
@@ -176,12 +185,12 @@
     <h2>Les eines<i class="colon ink" aria-hidden="true"></i> <small class="dbg">Depuració</small><span class="count" id="tool-count"></span></h2>
     <div class="scroll" id="tools-scroll"><ol id="tools"></ol></div>
   </section>
-  <div class="right">
-    <section>
+  <div class="right" id="right">
+    <section id="file-panel" hidden>
       <h2>El tràmit<i class="colon ink" aria-hidden="true"></i></h2>
       <div id="file"></div>
     </section>
-    <section>
+    <section id="alerts-panel" hidden>
       <h2>Els avisos<i class="colon ink" aria-hidden="true"></i> <span class="count" id="alert-count"></span></h2>
       <div class="scroll"><ul id="alerts"></ul></div>
     </section>
@@ -203,6 +212,7 @@ const FIELD_LABELS = { nom: "Nom", cognoms: "Cognoms", dni: "DNI/NIE", dni_nie: 
   codi_postal: "Codi postal", cp: "Codi postal", iban: "IBAN", data_naixement: "Naixement", adreca: "Adreça", municipi: "Municipi" };
 const dmy = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ""); return m ? `${m[3]}/${m[2]}/${m[1]}` : d || ""; };  // 13/05/2026
 const count = (n) => (n > 99 ? "99+" : String(n));  // badges: three characters at most
+const DERIVA = { peticio_usuari: "Ho demana el ciutadà", fora_abast: "Fora de l'àmbit", crisi: "Crisi", dades_invalides: "Dades no vàlides" };
 const FI = { resolta: "Resolta: Diuclar s'acomiada", penjat_esperant: "El ciutadà penja abans que l'atenguin",
   derivat: "Diuclar penja després de derivar-la", silenci: "Diuclar penja per silenci", sense_agent: "Diuclar penja: l'agent no respon",
   error_agent: "Diuclar penja: error de l'agent" };  // how a call ended
@@ -216,7 +226,7 @@ function reset() {
   $("talk").replaceChildren(empty());
   $("tools").replaceChildren(); $("tool-count").textContent = $("tool-badge").textContent = "";
   $("alerts").replaceChildren(el("li", "idle", "Cap avís de moment.")); $("alert-count").textContent = "";
-  renderFile(); renderState();
+  renderFile(); renderState(); panels();
 }
 function empty() {
   const d = el("div", "empty");
@@ -311,22 +321,24 @@ function toolEnd(ev, s) {
 // ---------------------------------------------------------------- procedure and file
 function renderFile() {
   const f = $("file"); f.replaceChildren();
+  if ($("alerts-panel")) panels();
   const t = S && S.tramit;
   const proc = el("div", "proc" + (t ? "" : " none"), t ? (t.titol || t.id) : "Cap tràmit identificat encara");
   if (t) proc.append(el("small", null, `${t.id}${t.candidat ? " · candidat" : ""}`));
-  f.append(proc);
+  if (t || !(S && S.file)) f.append(proc);  // with a result and no procedure (a booked appointment), no placeholder
   const file = S && S.file;
   if (!file) return;
   const v = file.validacio;
   if (v) {
-    const fields = el("div", "fields");
+    const fields = el("div", "fields");  // only what still needs doing: the fields to fill in or to fix
     const errs = new Set((v.errors || []).map((e) => e.camp));
-    for (const [k] of Object.entries(v.dades || {})) fields.append(el("span", "field " + (errs.has(k) ? "bad" : "ok"), label(k)));
+    for (const k of errs) fields.append(el("span", "field bad", label(k)));
     for (const k of v.falten || []) fields.append(el("span", "field miss", label(k)));
     const dl = el("dl", "kv");
     dl.append(el("dt", null, "Formulari"), el("dd", null, v.ok ? "complet i vàlid" : `${(v.falten || []).length} per omplir · ${(v.errors || []).length} errors`));
     for (const [k, val] of Object.entries(v.dades || {})) if (/dni|nie|iban/.test(k)) dl.append(el("dt", null, label(k)), el("dd", "mono", String(val)));
-    f.append(dl, fields);
+    f.append(dl);
+    if (fields.childElementCount) f.append(fields);
   }
   for (const s of file.sollicituds || []) {
     const dl = el("dl", "kv");
@@ -343,19 +355,29 @@ function renderFile() {
   }
   for (const d of file.derivacions || []) {
     const dl = el("dl", "kv");
-    dl.append(el("dt", null, "Derivació"), el("dd", null, d.resum ? `${d.motiu} · ${d.resum}` : d.motiu));
+    dl.append(el("dt", null, "Derivació"), el("dd", null, d.resum || DERIVA[d.motiu] || d.motiu));
     f.append(dl);
   }
 }
 
 // ---------------------------------------------------------------- alerts
+const TECH = new Set(["verificador", "interrupcio", "fusio"]);  // the pipeline's own notices: for debugging
 function alert(a, s) {
   if (!S.alerts) $("alerts").replaceChildren();
   S.alerts++;
-  const li = el("li", a.tipus);
+  const li = el("li", `${a.tipus}${TECH.has(a.tipus) ? " tech" : ""}`);
   li.append(el("b", null, a.titol), el("time", null, mmss(s)), el("span", null, a.detall || ""));
   $("alerts").prepend(li);  // newest first: what just happened is at the top
-  $("alert-count").textContent = count(S.alerts);
+  panels();
+}
+function panels() {  // a panel shows up once it has something; with neither, the conversation takes the middle
+  const dbg = $("main").classList.contains("debug");
+  const shown = [...$("alerts").children].filter((li) => !li.classList.contains("idle") && (dbg || !li.classList.contains("tech"))).length;
+  $("alert-count").textContent = shown ? count(shown) : "";
+  $("alerts-panel").hidden = !shown;
+  $("file-panel").hidden = !(S && (S.tramit || S.file));
+  $("right").hidden = $("alerts-panel").hidden && $("file-panel").hidden;
+  $("main").classList.toggle("solo", $("right").hidden);
 }
 
 // ---------------------------------------------------------------- the feed
@@ -440,9 +462,11 @@ $("attend").onclick = async () => {  // «Atén la trucada»: the line is the op
 function debug(on) {
   $("main").classList.toggle("debug", on); $("tools-panel").hidden = !on;
   $("debug").setAttribute("aria-pressed", String(on)); $("debug-text").textContent = on ? "Amaga les eines" : "Mostra les eines";
-  try { localStorage.setItem("digui-eines", on ? "1" : ""); } catch (e) { /* private mode */ }
+  $("debug").title = on ? "Amaga les eines" : "Mostra les eines (depuració)";
+  try { localStorage.setItem("diuclar-eines", on ? "1" : ""); } catch (e) { /* private mode */ }
+  panels();
 }
-let dbg = false; try { dbg = !!localStorage.getItem("digui-eines"); } catch (e) { /* private mode */ }
+let dbg = false; try { dbg = !!localStorage.getItem("diuclar-eines"); } catch (e) { /* private mode */ }
 debug(dbg);
 $("debug").onclick = () => debug($("main").classList.contains("debug") ? false : true);
 

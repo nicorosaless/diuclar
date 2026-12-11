@@ -441,7 +441,7 @@ def build(speed=1.0, every=18.0, most=5):
 
     @api.get("/web/{name}")
     async def web_file(name: str):
-        kinds = {".js": "text/javascript", ".png": "image/png", ".svg": "image/svg+xml", ".css": "text/css"}
+        kinds = {".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".css": "text/css"}
         path = WEB / name
         if path.suffix not in kinds or "/" in name or not path.is_file():
             return PlainTextResponse("not found", status_code=404)

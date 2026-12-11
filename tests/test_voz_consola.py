@@ -210,8 +210,8 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(board["B"]["en_curs"])
         self.assertEqual(board["C"]["motiu"], "Crisi: risc de suïcidi")
         self.assertFalse(board["C"]["en_curs"])
-        # a dashboard opened now gets what is on or needs a person, not what is already resolved
-        self.assertEqual({d["id"] for d in hub.watch().get_nowait()["trucades"]}, {"B", "C"})
+        # a dashboard opened now gets what is on or needs a person, and at the end the calls that already ended
+        self.assertEqual([d["id"] for d in hub.watch().get_nowait()["trucades"]], ["B", "C", "A"])
 
     def test_reset_starts_from_zero(self):
         async def go():
@@ -250,7 +250,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn({"operador": "atesa"}, [{k: v for k, v in e.items() if k != "s"} for e in evs])
         self.assertEqual(hub.calls["B"].state, "operador")
         self.assertEqual(hub.calls["C"].summary()["revisada"], True)
-        self.assertNotIn("C", {d["id"] for d in hub.watch().get_nowait()["trucades"]})
+        board = {d["id"]: d for d in hub.watch().get_nowait()["trucades"]}
+        self.assertEqual((board["C"]["estat"], board["C"]["revisada"]), ("resolta", True))  # reviewed: down with the ended
         self.assertFalse(hub.attend("nobody"))
 
     def test_a_call_page_follows_its_own_call(self):

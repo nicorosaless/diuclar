@@ -99,11 +99,11 @@ Las dos pantallas salen del mismo servidor de voz y se publican igual que `/prov
 - iOS pinta la barra de estado en blanco (`black-translucent`): sobre el teclado blanco no se ve. Con el iPhone en modo oscuro, o con `?tema=fosc` una vez (se recuerda), el teclado sale en negro y la barra se lee. `?tema=auto` lo deshace.
 - Comprobar antes de la demo, en el iPhone: el permiso del micro en standalone, que la pantalla no se apague (Wake Lock) y por dónde sale el audio con `play-and-record`.
 
-**`/consola` (el portátil, a la megafonía): el panel.** Saluda al operador («Bon dia, Manel»; de momento `?nom=`, sin login) y enseña una tarjeta por llamada, todas del mismo tamaño, con el estado, la duración y el trámite o el tema; el resto está en el detalle:
+**`/consola` (el portátil, a la megafonía): el panel.** Saluda al operador («Bon dia, Manel»; de momento `?nom=`, sin login) y enseña las llamadas en una lista, una fila por llamada, con el estado, el trámite o el tema y la duración: arriba las rojas, en medio las grises y abajo las 6 últimas acabadas. El resto está en el detalle:
 - **Gris, «En curs»:** Digui la está atendiendo.
 - **Rojo, «Cal atenció», y la primera:** necesita una persona, porque hay una crisis o Digui la deriva. Tiene el botón **Atén la trucada**. Si ya se ha colgado, sale «Penjada · cal revisar» con **Revisa la trucada**, y se queda hasta que alguien la abre.
 - **Naranja, «Amb tu»:** el operador la tiene.
-- **Verde, «Resolta»:** ha acabado bien (cuelga el ciudadano o Digui, con el resultado). Desaparece a los 3 segundos.
+- **Verde, «Resolta»:** ha acabado bien (cuelga el ciudadano o el agente, con el resultado). Se queda verde un momento y baja a las acabadas.
 
 Una tarjeta se abre en **`/consola?trucada=<id>`**, la llamada en directo: transcripción de los dos lados, trámite y expediente (estado de la sesión del MCP), avisos (DNI no válido, teclado, verificador, crisis, fuera de ámbito, turnos fusionados, derivación) y el botón **Passa a una persona**. Las **herramientas** (en curso, correcta, error, bloqueada por el orquestador) son de depuración: salen con **Mostra les eines**, y el navegador lo recuerda. Los DNI/NIE e IBAN se enmascaran en el servidor, también en la transcripción y en lo tecleado; el registro en disco (`CALL_LOG_DIR`) los guarda enteros.
 - **Activa l'àudio** (un clic, lo exige el navegador) reproduce las dos voces por los altavoces de la sala (`/consola/audio`: un byte de pista y μ-law a 8 kHz) y pide el micro del portátil.
