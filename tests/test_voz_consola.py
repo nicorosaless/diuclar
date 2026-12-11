@@ -208,6 +208,23 @@ class DashboardTests(unittest.TestCase):
         # a dashboard opened now gets what is on or needs a person, not what is already resolved
         self.assertEqual({d["id"] for d in hub.watch().get_nowait()["trucades"]}, {"B", "C"})
 
+    def test_reset_starts_from_zero(self):
+        async def go():
+            hub = Hub()
+            for call_id in "ABC":
+                hub.open_call(call_id, FakeLine())
+            hub.close_call("A")                                           # resolved
+            hub.publish("B", {"crisi": "suicidi"})
+            hub.close_call("B")                                           # red until reviewed
+            q = hub.watch()
+            q.get_nowait()
+            hub.reset()                                                   # «Torna a començar»
+            return hub, q.get_nowait()
+        hub, snapshot = asyncio.run(go())
+        self.assertEqual(([d["id"] for d in snapshot["trucades"]], snapshot["resoltes"]), (["C"], 0))
+        self.assertEqual(list(hub.calls), ["C"])                          # the call still on the line stays
+        self.assertEqual(hub.current, "C")
+
     def test_attend_and_review(self):
         async def go():
             hub, lb = Hub(), FakeLine()
