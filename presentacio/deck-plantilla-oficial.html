@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ca"><head><meta charset="utf-8">
+<title>Diuclar · Equip 10 · Aina Hack 2026</title>
+<style>
+  /* Same frame as the organisers' template (Presentacio_Equip_XX.pptx): 13,33 × 7,5 in, white, titles in red
+     E82325 bold, text 191919, Liberation Sans, left margin 0,98 in, title at 0,62 in. */
+  @page { size: 13.333in 7.5in; margin: 0; }
+  :root { --red: #E82325; --ink: #191919; --grey: #444444; --muted: #6b6b6b; --line: #e3e3e3; --soft: #f5f5f5; --rsoft: #fdecec; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #fff; }
+  body { font-family: "Liberation Sans", Arial, sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .s { width: 13.333in; height: 7.5in; position: relative; overflow: hidden; page-break-after: always; break-after: page; background: #fff; }
+  .s:last-child { page-break-after: auto; break-after: auto; }
+  .in { position: absolute; left: 0.98in; right: 0.98in; }
+  h1 { font-size: 38pt; font-weight: 700; color: var(--red); line-height: 1.1; }
+  .t { top: 0.62in; }
+  .body { top: 1.62in; bottom: 0.55in; }
+  .num { font-weight: 700; }
+  .foot { position: absolute; left: 0.98in; right: 0.98in; bottom: 0.32in; font-size: 10.5pt; color: var(--muted); display: flex; justify-content: space-between; }
+  .wm { font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+  .wm i { font-style: normal; display: inline-block; position: relative; width: .24em; height: .72em; margin-left: .02em; }
+  .wm i::before, .wm i::after { content: ""; position: absolute; left: 0; width: .2em; height: .2em; border-radius: 50%; background: currentColor; }
+  .wm i::before { top: .04em; } .wm i::after { bottom: 0; background: var(--red); }
+
+  /* 1 portada */
+  .cover h1 { font-size: 64pt; }
+  .cover .sub { font-size: 34pt; color: #191919; margin-top: 0.12in; }
+  .cover .dates { font-size: 23pt; color: var(--grey); margin-top: 0.38in; }
+
+  /* 2 projecte i equip */
+  .team .equip { font-size: 25pt; font-weight: 700; margin-top: 0.22in; }
+  .team .names { font-size: 25pt; margin-top: 0.3in; line-height: 1.6; }
+  .team .names .todo { color: var(--red); }
+  .team .lema { position: absolute; left: 0.98in; bottom: 0.9in; font-size: 20pt; color: var(--grey); }
+  .team .lema .wm { font-size: 54pt; display: block; margin-bottom: 0.08in; }
+
+  /* 3 descripció */
+  .lead { font-size: 22pt; line-height: 1.35; max-width: 10.6in; }
+  .rows { margin-top: 0.42in; display: grid; gap: 0.26in; max-width: 7.3in; }
+  .row { display: grid; grid-template-columns: 0.5in 1fr; gap: 0.2in; align-items: start; font-size: 15.5pt; line-height: 1.38; }
+  .ic { width: 0.5in; height: 0.5in; border-radius: 50%; background: var(--rsoft); color: var(--red); display: grid; place-items: center; font-weight: 700; font-size: 15pt; }
+  .row b { display: block; font-size: 16.5pt; margin-bottom: 0.03in; }
+  .stats { position: absolute; right: 0.98in; top: 3.0in; width: 3.55in; display: grid; gap: 0.3in; }
+  .stat b { display: block; font-size: 36pt; color: var(--red); line-height: 1; }
+  .stat span { display: block; font-size: 13pt; color: var(--grey); margin-top: 0.06in; line-height: 1.3; }
+
+  /* 4 reptes i models */
+  .repte { font-size: 19pt; font-weight: 700; margin-bottom: 0.18in; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.25in; }
+  .card { background: var(--soft); border-radius: 0.12in; padding: 0.2in 0.22in; font-size: 13.5pt; line-height: 1.38; }
+  .card h3 { font-size: 13.5pt; font-weight: 700; color: var(--red); margin-bottom: 0.07in; }
+  .card ul { padding-left: 0.18in; } .card li + li { margin-top: 0.04in; }
+  h2 { font-size: 22pt; font-weight: 700; color: var(--red); margin: 0.26in 0 0.1in; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5pt; }
+  td { padding: 0.07in 0.1in; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.3; }
+  tr:last-child td { border-bottom: 1px solid var(--line); }
+  td:first-child { width: 4.6in; font-weight: 700; }
+  .aina { display: inline-block; font-size: 9pt; font-weight: 700; color: #fff; background: var(--red); border-radius: 3px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+
+  /* 5 disseny funcional */
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.32in; margin-top: 0.1in; }
+  .step { position: relative; }
+  .step .n { width: 0.55in; height: 0.55in; border-radius: 50%; background: var(--red); color: #fff; font-weight: 700; font-size: 18pt; display: grid; place-items: center; }
+  .step.op .n { background: var(--ink); }
+  .step:not(:last-child)::after { content: ""; position: absolute; top: 0.27in; left: 0.7in; right: -0.22in; height: 2px; background: #cfcfcf; }
+  .step b { display: block; font-size: 16.5pt; margin: 0.16in 0 0.06in; }
+  .step p { font-size: 14pt; line-height: 1.38; color: #333; }
+  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3in; margin-top: 0.45in; }
+  .who > div { background: var(--soft); border-radius: 0.12in; padding: 0.24in 0.28in; font-size: 14.5pt; line-height: 1.4; }
+  .who h3 { font-size: 15pt; margin-bottom: 0.06in; }
+  .who .q { display: block; margin-top: 0.08in; color: var(--grey); font-style: italic; }
+
+  /* 6 disseny tècnic */
+  .pipe { display: flex; align-items: stretch; gap: 0.12in; }
+  .box { flex: 1; border: 1.5px solid #cfcfcf; border-radius: 0.1in; padding: 0.13in 0.13in; font-size: 12.5pt; line-height: 1.3; background: #fff; position: relative; }
+  .box b { display: block; font-size: 13.5pt; margin-bottom: 0.04in; }
+  .box.ai { border-color: var(--red); background: var(--rsoft); }
+  .box.wide { flex: 1.5; }
+  .arrow { align-self: center; color: #9a9a9a; font-size: 16pt; }
+  .lane { font-size: 12pt; font-weight: 700; color: var(--muted); margin: 0.26in 0 0.1in; text-transform: uppercase; letter-spacing: .05em; }
+  .lane:first-child { margin-top: 0; }
+  .stack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.28in; margin-top: 0.36in; }
+  .stack div { font-size: 13.5pt; line-height: 1.38; border-top: 2px solid var(--ink); padding-top: 0.1in; }
+  .stack b { display: block; font-size: 14.5pt; margin-bottom: 0.04in; }
+  .legend { font-size: 12pt; color: var(--muted); margin-top: 0.12in; }
+  .legend .sw { display: inline-block; width: 0.16in; height: 0.16in; border: 1.5px solid var(--red); background: var(--rsoft); border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
+
+  /* 7 demo */
+  .demo .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35in; }
+  .demo .d { background: var(--soft); border-radius: 0.14in; padding: 0.36in 0.32in; min-height: 3.5in; }
+  .demo .d .n { font-size: 15pt; font-weight: 700; color: var(--red); }
+  .demo .d q { display: block; font-size: 22pt; line-height: 1.3; margin: 0.18in 0 0.26in; quotes: "«" "»"; }
+  .demo .d p { font-size: 16.5pt; line-height: 1.4; color: #333; }
+  .demo .d p b { color: var(--ink); }
+  .demo .where { margin-top: 0.45in; font-size: 16pt; color: var(--grey); }
+
+  /* 8 tancament */
+  .end h1 { font-size: 58pt; }
+  .end .lema { font-size: 24pt; color: var(--grey); margin-top: 0.3in; }
+  /* ── On screen: one slide at a time, scaled to the window, animated. Print keeps the 8 static pages. ── */
+  .bar { display: none; }
+  @media screen {
+    html, body { height: 100%; overflow: hidden; }
+    body { cursor: default; user-select: none; -webkit-user-select: none; }
+    body.idle { cursor: none; }
+    .deck { position: fixed; left: 50%; top: 50%; width: 13.333in; height: 7.5in; --d: 1;
+            transform: translate(-50%, -50%) scale(var(--k, 1)); }
+    .s { position: absolute; inset: 0; overflow: visible; background: none; opacity: 0; visibility: hidden; pointer-events: none; }
+    .s.on { opacity: 1; visibility: visible; pointer-events: auto; animation: s-in .35s ease-out both; }
+    .s.out { visibility: visible; animation: s-out .38s cubic-bezier(.5, 0, .75, .4) both; }
+    @keyframes s-in { from { opacity: 0; } }
+    @keyframes s-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(calc(var(--d) * -1.4in)); } }
+    /* each block of the new slide sweeps in from the side we are heading to, one after another */
+    .s.on .a { animation: a-in .62s cubic-bezier(.16, .84, .3, 1) both; animation-delay: calc(.16s + var(--i) * .055s); }
+    @keyframes a-in { from { opacity: 0; transform: translateX(calc(var(--d) * .7in)); } }
+    .s.on .step:not(:last-child)::after { transform-origin: left center; animation: grow .5s ease-out both; animation-delay: calc(.4s + var(--i) * .055s); }
+    @keyframes grow { from { transform: scaleX(0); } }
+    .s.on .wm i::after { animation: dot .5s cubic-bezier(.3, 1.9, .5, 1) both; animation-delay: calc(.55s + var(--i, 0) * .055s); }
+    @keyframes dot { from { transform: scale(0); } }
+    .s.on .stat b, .s.on .step .n, .s.on .ic { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1) both; animation-delay: calc(.3s + var(--i) * .055s); }
+    .s.on .stat b { transform-origin: left center; }
+    @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+    .bar { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 4px; background: transparent; }
+    .bar i { display: block; height: 100%; width: 100%; background: var(--red); transform-origin: left center; transform: scaleX(var(--p, 0)); transition: transform .5s cubic-bezier(.16, .84, .3, 1); }
+  }
+  @media screen and (prefers-reduced-motion: reduce) {
+    .s.on, .s.out, .s.on .a, .s.on *, .s.on *::before, .s.on *::after { animation: none !important; }
+    .s.out { visibility: hidden; }
+  }
+</style></head><body>
+<main class="deck">
+
+<!-- 1 · Portada -->
+<section class="s cover">
+  <div class="in" style="top: 2.1in;">
+    <h1>Aina Hack 2026</h1>
+    <div class="sub">2a edició</div>
+    <div class="dates">11 i 12 de desembre de 2026</div>
+  </div>
+</section>
+
+<!-- 2 · Projecte i equip -->
+<section class="s team">
+  <div class="in t">
+    <h1>Diuclar</h1>
+    <div class="equip">Equip núm. 10</div>
+    <div class="names">Hugo Juanola<br>Nicolas Rosales<br><span class="todo">[nom i cognoms de LatorreSony]</span></div>
+  </div>
+  <div class="lema"><span class="wm">diuclar<i></i></span>Parlem clar.</div>
+</section>
+
+<!-- 3 · Descripció -->
+<section class="s">
+  <div class="in t"><h1>Descripció del projecte</h1></div>
+  <div class="in body">
+    <p class="lead">Un assistent de veu que atén trucades en català, consulta les dades i els tràmits oficials i passa la trucada a una persona quan cal.</p>
+    <div class="rows">
+      <div class="row"><span class="ic">1</span><div><b>Truques i parles, com al 012</b>Diuclar entén la pregunta, la pots interrompre i teclejar el DNI. Respon en veu, en català.</div></div>
+      <div class="row"><span class="ic">2</span><div><b>Cada dada porta la seva font</b>Consulta dades obertes i el catàleg de tràmits. La consola mostra el valor, l’any i l’enllaç oficial.</div></div>
+      <div class="row"><span class="ic">3</span><div><b>Una persona quan cal</b>Si hi ha una crisi o el ciutadà ho demana, la trucada passa a una operadora amb tota la conversa.</div></div>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>2,32 M</b><span>trucades al 012 el 2025, el màxim des del 2017</span></div>
+    <div class="stat"><b>≈ 6,2 €</b><span>per trucada atesa avui</span></div>
+    <div class="stat"><b>10–20 cènt.</b><span>de GPU per trucada de 3 minuts amb Diuclar</span></div>
+  </div>
+  <div class="foot"><span>Diuclar · Equip 10</span><span>Fonts: dades del 012 (2025) i mesures pròpies a MareNostrum 5</span></div>
+</section>
+
+<!-- 4 · Reptes i models -->
+<section class="s">
+  <div class="in t"><h1>Repte o reptes</h1></div>
+  <div class="in body" style="top: 1.5in;">
+    <div class="repte">Repte 4 · Anàlisi de dades amb llenguatge natural en català</div>
+    <div class="cards">
+      <div class="card"><h3>Objectiu i com l’hem resolt</h3>Partíem d’un assistent de veu per als tràmits del 012. L’hem portat al repte 4: preguntar per veu indicadors municipals, comparar municipis i veure d’on surt cada xifra.</div>
+      <div class="card"><h3>Grau d’assoliment</h3><ul><li>Trucada en directe de punta a punta: Barcelona 2024 → 42,14&nbsp;%; «I a Badalona?» → 33,2&nbsp;%, amb el mateix any i la font.</li><li>40 de 40 consultes municipals resoltes amb el nostre LoRA.</li></ul></div>
+      <div class="card"><h3>Punts forts i inconvenients</h3><ul><li><b>+</b> Tot en català, font a cada dada, traspàs a persona, cost baix.</li><li><b>−</b> Depèn d’una GPU. El soroll i les veus de fons fan fallar el reconeixement. L’enviament per missatge encara s’ha de verificar.</li></ul></div>
+    </div>
+    <h2>Models Aina o altres</h2>
+    <table>
+      <tr><td>salamandra-7b-fc <span class="aina">AINA</span> + LoRA v2 entrenat per nosaltres</td><td>L’agent: entén, crida les eines (dades i tràmits) i respon. El LoRA suma +35,5 punts al nostre test de tràmits.</td></tr>
+      <tr><td>faster-whisper-large-v3-ca-punctuated-3370h <span class="aina">AINA</span></td><td>Reconeixement de la veu del ciutadà, en català i amb puntuació.</td></tr>
+      <tr><td>Matxa-TTS <span class="aina">AINA</span> · Vermut (veu catalana oberta)</td><td>La veu: Vermut en el directe; Matxa de reserva.</td></tr>
+      <tr><td>API de l’Aina Hack: ALIA-40B, Prelude-9B i altres <span class="aina">AINA</span></td><td>Avaluats amb les mateixes consultes per triar quin model agafa el telèfon.</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- 5 · Disseny funcional -->
+<section class="s">
+  <div class="in t"><h1>Disseny funcional</h1></div>
+  <div class="in body">
+    <div class="flow">
+      <div class="step"><span class="n">1</span><b>Truca</b><p>Des del telèfon, com qualsevol trucada al 012. Sense instal·lar res.</p></div>
+      <div class="step"><span class="n">2</span><b>Pregunta en català</b><p>Parla amb naturalitat. Pot tallar Diuclar i canviar de pregunta, o teclejar el DNI.</p></div>
+      <div class="step"><span class="n">3</span><b>Diuclar consulta</b><p>Busca a les dades obertes o al catàleg de tràmits. Recorda l’any i el municipi.</p></div>
+      <div class="step"><span class="n">4</span><b>Respon amb la font</b><p>Diu la dada i d’on surt. Si cal, ofereix enviar els passos per missatge.</p></div>
+      <div class="step op"><span class="n">5</span><b>Passa a una persona</b><p>Per una crisi o si ho demana: la trucada surt en vermell a la safata de l’operadora.</p></div>
+    </div>
+    <div class="who">
+      <div><h3>El ciutadà</h3>Només parla. No ha d’escoltar adreces web ni menús: Diuclar li respon i, si cal, li deixa els passos al mòbil.<span class="q">«Quin percentatge de recollida selectiva va fer Barcelona el 2024?»</span></div>
+      <div><h3>L’operadora</h3>Una safata amb les trucades que la necessiten, per ordre d’arribada. Obre la trucada, veu la conversa i la dada, i prem <b>Atén la trucada</b>.<span class="q">«Bon dia, soc la Marta. Ja veig que preguntaves per Badalona.»</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 · Disseny tècnic -->
+<section class="s">
+  <div class="in t"><h1>Disseny tècnic</h1></div>
+  <div class="in body">
+    <div class="lane">La trucada</div>
+    <div class="pipe">
+      <div class="box"><b>Telèfon</b>PWA al mòbil · àudio de 8 kHz</div><span class="arrow">→</span>
+      <div class="box"><b>Torns</b>Silero VAD + Smart Turn · interrupcions</div><span class="arrow">→</span>
+      <div class="box ai"><b>Whisper ca 3370h</b>reconeixement de veu</div><span class="arrow">→</span>
+      <div class="box ai wide"><b>Agent: Salamandra 7B FC + LoRA</b>orquestrador, verificador i regles de crisi</div><span class="arrow">⇄</span>
+      <div class="box"><b>MCP</b>dades obertes · catàleg de tràmits</div><span class="arrow">→</span>
+      <div class="box"><b>Veu</b>normalitzador (xifres, DNI) · Vermut</div>
+    </div>
+    <div class="legend"><span class="sw"></span>components del Projecte Aina</div>
+    <div class="lane">L’operadora</div>
+    <div class="pipe">
+      <div class="box wide"><b>Consola</b>safata «Et necessiten» i trucada en directe: conversa, dada, font i avisos (FastAPI + SSE)</div><span class="arrow">⇄</span>
+      <div class="box wide"><b>Traspàs</b>«Atén la trucada»: la veu de l’operadora entra a la línia i el ciutadà la sent pel telèfon</div>
+    </div>
+    <div class="stack">
+      <div><b>Llenguatges i entorn</b>Python (FastAPI, Pipecat, vLLM) · JavaScript (PWA i consola) · Next.js (presentació)</div>
+      <div><b>Infraestructura</b>MareNostrum 5: una H100 fa el reconeixement, l’agent i la veu</div>
+      <div><b>Temps de resposta</b>La dada comença en ≈ 2,1 s des del final de la pregunta (assaig, Badalona)</div>
+      <div><b>Cost</b>0,03 cèntims de dòlar per consulta resolta (només el model) · 10–20 cèntims per trucada de 3 min</div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · Demo -->
+<section class="s demo">
+  <div class="in t"><h1>Demo en viu</h1></div>
+  <div class="in body">
+    <div class="steps">
+      <div class="d"><span class="n">1 · La pregunta</span><q>Quin percentatge de recollida selectiva va fer Barcelona el 2024?</q><p>Diuclar consulta l’Agència de Residus i respon <b>42,14&nbsp;%</b>. La consola mostra la font.</p></div>
+      <div class="d"><span class="n">2 · La interrupció</span><q>I a Badalona?</q><p>La tallem a mitja resposta. Canvia de municipi i conserva l’any: <b>33,2&nbsp;%</b>, el 2024.</p></div>
+      <div class="d"><span class="n">3 · La persona</span><q>Vull parlar amb una persona.</q><p>La trucada surt en vermell a la safata. La Marta la <b>atén</b> i parla amb la ciutadana pel telèfon.</p></div>
+    </div>
+    <p class="where">Trucada real des del mòbil · model a MareNostrum 5 · consola de l’operadora al portàtil</p>
+  </div>
+</section>
+
+<!-- 8 · Tancament -->
+<section class="s end">
+  <div class="in" style="top: 2.7in;">
+    <h1>Moltes gràcies!</h1>
+    <p class="lema"><span class="wm">diuclar<i></i></span> Parlem clar.</p>
+  </div>
+</section>
+
+</main>
+<div class="bar"><i></i></div>
+<script>
+/* → ↓ espai Enter Av Pàg: següent · ← ↑ Re Pàg Retrocés: anterior · Inici / Fi · 1–8: salta · F: pantalla completa
+   Clic a la dreta: següent; al terç esquerre: anterior. Al mòbil, llisca. L'adreça guarda la diapositiva (#3). */
+(function () {
+  var deck = document.querySelector('.deck'), slides = [].slice.call(deck.querySelectorAll('.s')), cur = -1;
+  var ITEMS = 'h1, .sub, .dates, .equip, .names, .lema, .lead, .row, .stat, .repte, .card, h2, tr, .step, .who > div, ' +
+              '.lane, .box, .arrow, .legend, .stack > div, .d, .where, .foot';
+  slides.forEach(function (s) {
+    [].forEach.call(s.querySelectorAll(ITEMS), function (el, i) { el.classList.add('a'); el.style.setProperty('--i', i); });
+    s.addEventListener('animationend', function (e) { if (e.target === s) s.classList.remove('out'); });
+  });
+  function fit() {
+    deck.style.setProperty('--k', Math.min(innerWidth / deck.offsetWidth, innerHeight / deck.offsetHeight));
+  }
+  function go(n, quiet) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === cur) return;
+    deck.style.setProperty('--d', n < cur ? -1 : 1);
+    slides.forEach(function (s, i) {
+      s.classList.toggle('out', i === cur && !quiet);
+      s.classList.toggle('on', i === n);
+    });
+    cur = n;
+    document.documentElement.style.setProperty('--p', (n + 1) / slides.length);
+    try { history.replaceState(null, '', '#' + (n + 1)); } catch (e) {}
+  }
+  function fromHash() { return (parseInt(location.hash.slice(1), 10) || 1) - 1; }
+  addEventListener('resize', fit);
+  addEventListener('hashchange', function () { go(fromHash()); });
+  addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'Enter' || k === 'PageDown') go(cur + 1);
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'Backspace' || k === 'PageUp') go(cur - 1);
+    else if (k === 'Home') go(0);
+    else if (k === 'End') go(slides.length - 1);
+    else if (/^[1-9]$/.test(k)) go(+k - 1);
+    else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+    else return;
+    e.preventDefault();
+  });
+  addEventListener('click', function (e) { go(cur + (e.clientX < innerWidth / 3 ? -1 : 1)); });
+  var x0 = null;
+  addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) { go(cur + (dx < 0 ? 1 : -1)); e.preventDefault(); }
+  });
+  var idle;
+  addEventListener('mousemove', function () {
+    document.body.classList.remove('idle'); clearTimeout(idle);
+    idle = setTimeout(function () { document.body.classList.add('idle'); }, 2500);
+  });
+  fit(); go(fromHash(), true);
+})();
+</script>
+</body></html>

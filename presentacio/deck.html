@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ca"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diuclar · Equip 10 · Aina Hack 2026</title>
+<style>
+  /* Deck of 8 slides on a 1280 × 720 stage that scales to the window. Dark by default; T switches to light.
+     Fonts: Geist and Geist Mono (SIL OFL), in fonts/ next to this file. */
+  @font-face { font-family: "Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+  @font-face { font-family: "Geist Mono"; src: url("fonts/GeistMono-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+  @page { size: 1280px 720px; margin: 0; }
+
+  :root {
+    --bg: #08080a; --bg2: #0e0e11; --panel: rgba(255, 255, 255, .035); --panel2: rgba(255, 255, 255, .06);
+    --line: rgba(255, 255, 255, .09); --line2: rgba(255, 255, 255, .16);
+    --ink: #f6f6f7; --dim: #a5a5ae; --mute: #6f6f7a;
+    --acc: #ff4b3e; --acc2: #ff8a5c; --acc-soft: rgba(255, 75, 62, .11); --acc-line: rgba(255, 75, 62, .42);
+    --ok: #3ddc97; --grid: rgba(255, 255, 255, .045); --glow: rgba(255, 75, 62, .2); --glow2: rgba(92, 110, 255, .13);
+    --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 20px 40px -24px rgba(0, 0, 0, .8);
+    --sans: "Geist", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Geist Mono", ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  :root[data-theme="light"] {
+    --bg: #fafafa; --bg2: #ffffff; --panel: #ffffff; --panel2: #f4f4f5;
+    --line: #e6e6ea; --line2: #d2d2d9;
+    --ink: #0b0b0f; --dim: #54545e; --mute: #8a8a95;
+    --acc: #e5281c; --acc2: #f2683a; --acc-soft: rgba(229, 40, 28, .07); --acc-line: rgba(229, 40, 28, .38);
+    --ok: #0e9f6e; --grid: rgba(10, 10, 20, .05); --glow: rgba(229, 40, 28, .12); --glow2: rgba(70, 90, 255, .08);
+    --shadow: 0 1px 2px rgba(10, 10, 20, .05), 0 16px 32px -24px rgba(10, 10, 20, .25);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body { font-family: var(--sans); color: var(--ink); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  b, strong { font-weight: 600; }
+
+  /* ── Stage ── */
+  .s { width: 1280px; height: 720px; position: relative; overflow: hidden; break-after: page; page-break-after: always;
+       padding: 96px 72px 56px; background: var(--bg); }
+  .s:last-child { break-after: auto; page-break-after: auto; }
+  .backdrop { position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(52% 60% at 88% -8%, var(--glow), transparent 70%),
+      radial-gradient(46% 52% at 4% 108%, var(--glow2), transparent 70%); }
+  .backdrop::after { content: ""; position: absolute; inset: 0;
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px; background-position: center;
+    -webkit-mask-image: radial-gradient(75% 75% at 50% 40%, #000 20%, transparent 100%); mask-image: radial-gradient(75% 75% at 50% 40%, #000 20%, transparent 100%); }
+  .s > .backdrop { display: none; }
+  .s { isolation: isolate; } .s > .backdrop { z-index: -1; }
+
+  /* top bar of every inner slide */
+  .chrome { position: absolute; left: 72px; right: 72px; top: 34px; display: flex; align-items: center; justify-content: space-between;
+            font-size: 13px; color: var(--mute); }
+  .chrome .wm { font-size: 17px; }
+  .chrome .right { display: flex; align-items: center; gap: 14px; font-family: var(--mono); letter-spacing: .02em; }
+  .chrome .right b { color: var(--dim); font-weight: 500; }
+  .chrome .sep { width: 1px; height: 12px; background: var(--line2); }
+
+  .wm { font-weight: 700; letter-spacing: -.045em; color: var(--ink); white-space: nowrap; }
+  .wm i { font-style: normal; display: inline-block; position: relative; width: .24em; height: .7em; margin-left: .03em; }
+  .wm i::before, .wm i::after { content: ""; position: absolute; left: 0; width: .2em; height: .2em; border-radius: 50%; background: currentColor; }
+  .wm i::before { top: .06em; }
+  .wm i::after { bottom: 0; background: var(--acc); box-shadow: 0 0 .5em var(--glow); }
+
+  h1 { font-size: 46px; font-weight: 600; letter-spacing: -.035em; line-height: 1.05; }
+  h1 em, .thanks em { font-style: normal; background: linear-gradient(92deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  h2 { font-size: 13px; font-weight: 500; font-family: var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--mute); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .pill { display: inline-flex; align-items: center; gap: 9px; height: 30px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--line2);
+          background: var(--panel); font-family: var(--mono); font-size: 13px; font-weight: 400; letter-spacing: .03em; color: var(--dim); white-space: nowrap; }
+  .pill.acc { border-color: var(--acc-line); background: var(--acc-soft); color: var(--acc); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); flex: none; }
+  .ico { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; flex: none;
+         background: var(--acc-soft); border: 1px solid var(--acc-line); color: var(--acc); }
+  .ico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .foot { position: absolute; left: 72px; right: 72px; bottom: 28px; font-family: var(--mono); font-size: 11.5px; color: var(--mute); letter-spacing: .02em; }
+
+  /* voice waveform */
+  .wave { position: absolute; left: 0; right: 0; bottom: 0; height: 210px; display: flex; align-items: flex-end; justify-content: center; gap: 7px;
+          padding: 0 40px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+  .wave span { flex: 1; max-width: 9px; height: var(--h); border-radius: 99px 99px 0 0; transform-origin: bottom;
+               background: linear-gradient(to top, transparent, var(--acc)); opacity: .55; }
+
+  /* 1 · cover and 8 · closing: the brand is the hero */
+  .cover .hero { position: absolute; left: 72px; top: 152px; }
+  .cover h1 { font-size: 208px; line-height: .86; margin-left: -10px; }
+  .cover h1 .wm { font-weight: 700; letter-spacing: -.065em; }
+  .cover .lema { margin-top: 40px; font-size: 46px; font-weight: 500; letter-spacing: -.035em; line-height: 1.1; }
+  .cover .what { margin-top: 14px; font-size: 23px; color: var(--dim); letter-spacing: -.015em; }
+  .cover .thanks { margin-top: 14px; font-size: 30px; font-weight: 500; color: var(--dim); letter-spacing: -.025em; }
+
+  /* 2 · team */
+  .head { display: flex; align-items: center; gap: 18px; }
+  .team h1 .wm { letter-spacing: -.05em; }
+  .members { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 84px; }
+  .member { position: relative; min-height: 290px; padding: 28px 28px 30px; display: flex; flex-direction: column; justify-content: space-between; }
+  .member .av { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; font-family: var(--mono); font-size: 25px; font-weight: 500;
+                color: var(--ink); background: linear-gradient(135deg, var(--panel2), transparent 80%); border: 1px solid var(--line2); }
+  .member .k { position: absolute; right: 26px; top: 26px; font-family: var(--mono); font-size: 13px; color: var(--mute); letter-spacing: .04em; }
+  .member b { font-size: 31px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; }
+  .member.todo b { font-family: var(--mono); font-size: 16px; font-weight: 400; letter-spacing: 0; line-height: 1.4; color: var(--acc); }
+  .member.todo .av { border-style: dashed; border-color: var(--acc-line); color: var(--acc); background: var(--acc-soft); }
+
+  /* 3 · description */
+  .lead { font-size: 25px; line-height: 1.34; letter-spacing: -.02em; color: var(--dim); max-width: 1020px; margin-top: 20px; }
+  .lead b { color: var(--ink); font-weight: 500; }
+  .desc { display: grid; grid-template-columns: 1fr 348px; gap: 20px; margin-top: 30px; }
+  .feats { display: grid; gap: 12px; }
+  .feat { display: flex; gap: 18px; align-items: flex-start; padding: 18px 20px; }
+  .feat b { display: block; font-size: 19px; letter-spacing: -.015em; margin-bottom: 3px; }
+  .feat p { font-size: 16px; color: var(--dim); line-height: 1.42; }
+  .stats { display: grid; gap: 12px; }
+  .stat { padding: 16px 20px; display: flex; flex-direction: column; justify-content: center; }
+  .stat b { font-size: 40px; font-weight: 600; letter-spacing: -.04em; line-height: 1.05; background: linear-gradient(92deg, var(--acc), var(--acc2));
+            -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
+  .stat span { font-size: 14.5px; color: var(--dim); margin-top: 5px; line-height: 1.35; }
+
+  /* 4 · challenge and models */
+  .repte { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-size: 21px; font-weight: 500; letter-spacing: -.02em; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 14px; }
+  .card { padding: 19px 21px 20px; font-size: 16px; line-height: 1.45; color: var(--dim); }
+  .card h3 { font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: .09em; text-transform: uppercase; color: var(--acc); margin-bottom: 9px; }
+  .card ul { list-style: none; display: grid; gap: 7px; }
+  .card b { color: var(--ink); }
+  .card li.sg { padding-left: 1.3em; position: relative; }
+  .card li.sg::before { content: "−"; position: absolute; left: 0; font-family: var(--mono); font-weight: 600; color: var(--acc); }
+  .card li.sg.plus::before { content: "+"; color: var(--ok); }
+  .models { margin-top: 16px; }
+  .models h2 { margin-bottom: 9px; }
+  .mrow { display: grid; grid-template-columns: 500px 1fr; gap: 22px; align-items: center; padding: 12px 21px; font-size: 15.5px; line-height: 1.38; color: var(--dim); }
+  .mrow + .mrow { border-top: 1px solid var(--line); }
+  .mrow .m { font-family: var(--mono); font-size: 14.5px; color: var(--ink); letter-spacing: -.01em; }
+  .aina { display: inline-block; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .08em; color: var(--acc); background: var(--acc-soft);
+          border: 1px solid var(--acc-line); border-radius: 5px; padding: 1px 5px; margin-left: 7px; vertical-align: 1.5px; }
+
+  /* 5 · functional design */
+  .flow { display: grid; grid-template-columns: repeat(5, 1fr); margin-top: 32px; padding: 28px 8px 30px; }
+  .step { position: relative; padding: 0 16px; }
+  .step .n { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-family: var(--mono); font-size: 15px; font-weight: 500;
+             color: var(--acc); background: var(--bg2); border: 1px solid var(--acc-line); box-shadow: 0 0 22px -6px var(--glow); }
+  .step.op .n { color: var(--bg); background: var(--ink); border-color: var(--ink); box-shadow: none; }
+  .step:not(:last-child)::after { content: ""; position: absolute; top: 22px; left: 68px; right: -8px; height: 1px;
+                                   background: linear-gradient(90deg, var(--acc-line), var(--line2)); }
+  .step b { display: block; font-size: 20px; letter-spacing: -.02em; margin: 20px 0 7px; }
+  .step p { font-size: 16.5px; line-height: 1.43; color: var(--dim); }
+  .people { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  .person { padding: 22px 24px 24px; font-size: 17px; line-height: 1.45; color: var(--dim); }
+  .person h3 { font-size: 20px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); margin-bottom: 6px; }
+  .person b { color: var(--ink); }
+  .bubble { display: block; width: fit-content; margin-top: 16px; padding: 10px 15px; border-radius: 14px 14px 14px 4px; background: var(--panel2); border: 1px solid var(--line);
+            font-size: 16px; color: var(--ink); }
+  .person.ops .bubble { border-radius: 14px 14px 4px 14px; margin-left: auto; background: var(--acc-soft); border-color: var(--acc-line); }
+
+  /* 6 · technical design */
+  .lane { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; }
+  .lane::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .pipe { display: flex; align-items: stretch; }
+  .box { flex: 1; padding: 16px 16px 17px; font-size: 14.5px; line-height: 1.38; color: var(--dim); border-radius: 12px; }
+  .box b { display: block; font-size: 16.5px; letter-spacing: -.015em; color: var(--ink); margin-bottom: 3px; }
+  .box.wide { flex: 1.55; }
+  .box.ai { background: var(--acc-soft); border-color: var(--acc-line); box-shadow: 0 0 34px -12px var(--glow), var(--shadow); }
+  .box.ai b::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); margin-right: 7px; vertical-align: 2.5px; }
+  .arrow { flex: none; width: 26px; align-self: center; height: 1px; position: relative; background: var(--line2); }
+  .arrow::after, .arrow.both::before { content: ""; position: absolute; top: -3px; width: 6px; height: 6px; border-top: 1px solid var(--mute); border-right: 1px solid var(--mute); }
+  .arrow::after { right: 2px; transform: rotate(45deg); }
+  .arrow.both::before { left: 2px; transform: rotate(-135deg); }
+  .legend { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--mute); }
+  .legend .sw { width: 12px; height: 12px; border-radius: 4px; background: var(--acc-soft); border: 1px solid var(--acc-line); }
+  .stack { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 24px; }
+  .stack > div { padding: 16px 18px 17px; font-size: 14.5px; line-height: 1.4; color: var(--dim); }
+  .stack h3 { font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: .09em; text-transform: uppercase; color: var(--mute); margin-bottom: 6px; }
+  .stack b { color: var(--ink); }
+
+  /* 7 · demo */
+  .demo .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 34px; }
+  .demo .d { padding: 26px 26px 28px; min-height: 392px; display: flex; flex-direction: column; }
+  .demo .d .n { font-family: var(--mono); font-size: 12.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--mute); }
+  .demo .d .n b { color: var(--acc); font-weight: 500; margin-right: 8px; }
+  .demo .d q { display: block; quotes: none; margin: 20px 0 22px; padding: 14px 17px; border-radius: 16px 16px 16px 4px; background: var(--panel2); border: 1px solid var(--line);
+               font-size: 23px; line-height: 1.3; letter-spacing: -.02em; }
+  .demo .d p { font-size: 18px; line-height: 1.45; color: var(--dim); margin-top: auto; }
+  .demo .d p b { color: var(--ink); }
+  .demo .d p .v { font-family: var(--mono); color: var(--acc); font-weight: 500; }
+  .where { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+
+  /* ── On screen: one slide at a time, scaled to the window, animated. Print keeps the 8 pages. ── */
+  .hud { display: none; }
+  @media print { body > .backdrop { display: none; } .s > .backdrop { display: block; } .wave span { transform: scaleY(var(--s, .6)); } }
+  @media screen {
+    html, body { height: 100%; overflow: hidden; }
+    body { user-select: none; -webkit-user-select: none; }
+    body.idle { cursor: none; }
+    body > .backdrop { position: fixed; }
+    .deck { position: fixed; left: 50%; top: 50%; width: 1280px; height: 720px; --d: 1; transform: translate(-50%, -50%) scale(var(--k, 1)); }
+    .s { position: absolute; inset: 0; overflow: visible; background: none; opacity: 0; visibility: hidden; pointer-events: none; }
+    .s.on { opacity: 1; visibility: visible; pointer-events: auto; }
+    .s.out { visibility: visible; animation: s-out .34s cubic-bezier(.5, 0, .8, .4) both; }
+    @keyframes s-out { from { opacity: 1; } to { opacity: 0; transform: translateX(calc(var(--d) * -56px)) scale(.985); filter: blur(10px); } }
+    /* blocks of the new slide come up into focus, one after another */
+    .s.on .a { animation: a-in .7s cubic-bezier(.16, .84, .3, 1) both; animation-delay: calc(.2s + var(--i) * .05s); }
+    @keyframes a-in { from { opacity: 0; transform: translate(calc(var(--d) * 26px), 14px); filter: blur(9px); } }
+    .s.on .step:not(:last-child)::after { transform-origin: left center; animation: grow .6s ease-out both; animation-delay: calc(.45s + var(--i) * .05s); }
+    @keyframes grow { from { transform: scaleX(0); } }
+    .s.on .arrow.a { animation-name: fade; }
+    @keyframes fade { from { opacity: 0; } }
+    .s.on .wm i::after { animation: dot .6s cubic-bezier(.3, 1.9, .5, 1) both; animation-delay: calc(.6s + var(--i, 0) * .05s); }
+    @keyframes dot { from { transform: scale(0); } }
+    .s.on .wave span { animation: wave var(--t) ease-in-out var(--w) infinite alternate; }
+    @keyframes wave { from { transform: scaleY(.12); } to { transform: scaleY(1); } }
+    .s.on .live .dot { animation: pulse 1.4s ease-out infinite; }
+    @keyframes pulse { from { box-shadow: 0 0 0 0 var(--acc-line); } to { box-shadow: 0 0 0 9px transparent; } }
+
+    .hud { display: flex; position: fixed; left: 0; right: 0; bottom: 14px; justify-content: center; gap: 6px; pointer-events: none; }
+    .hud i { width: 22px; height: 3px; border-radius: 99px; background: var(--line2); transition: background-color .4s, width .5s cubic-bezier(.16, .84, .3, 1); }
+    .hud i.on { width: 44px; background: var(--acc); }
+  }
+  @media screen and (prefers-reduced-motion: reduce) {
+    .s.on *, .s.on *::before, .s.on *::after, .s.out { animation: none !important; }
+    .s.out { visibility: hidden; }
+  }
+</style></head><body>
+<div class="backdrop"></div>
+<main class="deck">
+
+<!-- 1 · Portada -->
+<section class="s cover">
+  <header class="chrome"><span class="pill acc"><span class="dot"></span>Equip 10</span>
+    <span class="right">Aina Hack 2026<span class="sep"></span>11 i 12 de desembre de 2026</span></header>
+  <div class="hero">
+    <h1><span class="wm">diuclar<i></i></span></h1>
+    <p class="lema">Parlem clar.</p>
+    <p class="what">Un assistent de veu que atén trucades en català.</p>
+  </div>
+  <div class="wave"></div>
+</section>
+
+<!-- 2 · Equip -->
+<section class="s team" data-t="Equip">
+  <div class="head"><h1>L’equip de <span class="wm">diuclar<i></i></span></h1><span class="pill acc"><span class="dot"></span>Equip núm. 10</span></div>
+  <div class="members">
+    <div class="member panel"><span class="k">01</span><span class="av">HJ</span><b>Hugo Juanola</b></div>
+    <div class="member panel"><span class="k">02</span><span class="av">NR</span><b>Nicolas Rosales</b></div>
+    <div class="member panel todo"><span class="k">03</span><span class="av">?</span><b>[nom i cognoms de LatorreSony]</b></div>
+  </div>
+</section>
+
+<!-- 3 · Descripció -->
+<section class="s" data-t="Descripció">
+  <h1>Descripció del projecte</h1>
+  <p class="lead">Un <b>assistent de veu</b> que atén trucades en català, consulta <b>les dades i els tràmits oficials</b> i passa la trucada <b>a una persona</b> quan cal.</p>
+  <div class="desc">
+    <div class="feats">
+      <div class="feat panel"><span class="ico"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></span>
+        <div><b>Truques i parles, com al 012</b><p>Diuclar entén la pregunta, la pots interrompre i teclejar el DNI. Respon en veu, en català.</p></div></div>
+      <div class="feat panel"><span class="ico"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+        <div><b>Cada dada porta la seva font</b><p>Consulta dades obertes i el catàleg de tràmits. La consola mostra el valor, l’any i l’enllaç oficial.</p></div></div>
+      <div class="feat panel"><span class="ico"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+        <div><b>Una persona quan cal</b><p>Si hi ha una crisi o el ciutadà ho demana, la trucada passa a una operadora amb tota la conversa.</p></div></div>
+    </div>
+    <div class="stats">
+      <div class="stat panel"><b>2,32 M</b><span>trucades al 012 el 2025, el màxim des del 2017</span></div>
+      <div class="stat panel"><b>≈ 6,2 €</b><span>per trucada atesa avui</span></div>
+      <div class="stat panel"><b>10–20 cènt.</b><span>de GPU per trucada de 3 minuts amb Diuclar</span></div>
+    </div>
+  </div>
+  <div class="foot">Fonts: dades del 012 (2025) i mesures pròpies a MareNostrum 5</div>
+</section>
+
+<!-- 4 · Reptes i models -->
+<section class="s" data-t="Repte">
+  <h1>Repte o reptes</h1>
+  <div class="repte"><span class="pill acc">Repte 4</span><span>Anàlisi de dades amb llenguatge natural en català</span></div>
+  <div class="cards">
+    <div class="card panel"><h3>Objectiu i com l’hem resolt</h3>Partíem d’un assistent de veu per als tràmits del 012. L’hem portat al repte 4: preguntar per veu indicadors municipals, comparar municipis i veure d’on surt cada xifra.</div>
+    <div class="card panel"><h3>Grau d’assoliment</h3><ul><li>Trucada en directe de punta a punta: Barcelona 2024 → <b>42,14&nbsp;%</b>; «I a Badalona?» → <b>33,2&nbsp;%</b>, amb el mateix any i la font.</li><li><b>40 de 40</b> consultes municipals resoltes amb el nostre LoRA.</li></ul></div>
+    <div class="card panel"><h3>Punts forts i inconvenients</h3><ul><li class="sg plus">Tot en català, font a cada dada, traspàs a persona, cost baix.</li><li class="sg">Depèn d’una GPU. El soroll i les veus de fons fan fallar el reconeixement. L’enviament per missatge encara s’ha de verificar.</li></ul></div>
+  </div>
+  <div class="models">
+    <h2>Models Aina o altres</h2>
+    <div class="mtable panel">
+      <div class="mrow"><span class="m">salamandra-7b-fc<span class="aina">AINA</span> + LoRA v2 entrenat per nosaltres</span><span>L’agent: entén, crida les eines (dades i tràmits) i respon. El LoRA suma +35,5 punts al nostre test de tràmits.</span></div>
+      <div class="mrow"><span class="m">faster-whisper-large-v3-ca-punctuated-3370h<span class="aina">AINA</span></span><span>Reconeixement de la veu del ciutadà, en català i amb puntuació.</span></div>
+      <div class="mrow"><span class="m">Matxa-TTS<span class="aina">AINA</span> · Vermut (veu catalana oberta)</span><span>La veu: Vermut en el directe; Matxa de reserva.</span></div>
+      <div class="mrow"><span class="m">API de l’Aina Hack: ALIA-40B, Prelude-9B i altres<span class="aina">AINA</span></span><span>Avaluats amb les mateixes consultes per triar quin model agafa el telèfon.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 · Disseny funcional -->
+<section class="s" data-t="Disseny funcional">
+  <h1>Disseny funcional</h1>
+  <div class="flow panel">
+    <div class="step"><span class="n">01</span><b>Truca</b><p>Des del telèfon, com qualsevol trucada al 012. Sense instal·lar res.</p></div>
+    <div class="step"><span class="n">02</span><b>Pregunta en català</b><p>Parla amb naturalitat. Pot tallar Diuclar i canviar de pregunta, o teclejar el DNI.</p></div>
+    <div class="step"><span class="n">03</span><b>Diuclar consulta</b><p>Busca a les dades obertes o al catàleg de tràmits. Recorda l’any i el municipi.</p></div>
+    <div class="step"><span class="n">04</span><b>Respon amb la font</b><p>Diu la dada i d’on surt. Si cal, ofereix enviar els passos per missatge.</p></div>
+    <div class="step op"><span class="n">05</span><b>Passa a una persona</b><p>Per una crisi o si ho demana: la trucada surt en vermell a la safata de l’operadora.</p></div>
+  </div>
+  <div class="people">
+    <div class="person panel"><h3>El ciutadà</h3>Només parla. No ha d’escoltar adreces web ni menús: Diuclar li respon i, si cal, li deixa els passos al mòbil.<span class="bubble">«Quin percentatge de recollida selectiva va fer Barcelona el 2024?»</span></div>
+    <div class="person ops panel"><h3>L’operadora</h3>Una safata amb les trucades que la necessiten, per ordre d’arribada. Obre la trucada, veu la conversa i la dada, i prem <b>Atén la trucada</b>.<span class="bubble">«Bon dia, soc la Marta. Ja veig que preguntaves per Badalona.»</span></div>
+  </div>
+</section>
+
+<!-- 6 · Disseny tècnic -->
+<section class="s" data-t="Disseny tècnic">
+  <h1>Disseny tècnic</h1>
+  <div class="lane"><h2>La trucada</h2></div>
+  <div class="pipe">
+    <div class="box panel"><b>Telèfon</b>PWA al mòbil · àudio de 8 kHz</div><span class="arrow"></span>
+    <div class="box panel"><b>Torns</b>Silero VAD + Smart Turn · interrupcions</div><span class="arrow"></span>
+    <div class="box panel ai"><b>Whisper ca 3370h</b>reconeixement de veu</div><span class="arrow"></span>
+    <div class="box panel ai wide"><b>Agent: Salamandra 7B FC + LoRA</b>orquestrador, verificador i regles de crisi</div><span class="arrow both"></span>
+    <div class="box panel"><b>MCP</b>dades obertes · catàleg de tràmits</div><span class="arrow"></span>
+    <div class="box panel"><b>Veu</b>normalitzador (xifres, DNI) · Vermut</div>
+  </div>
+  <div class="legend"><span class="sw"></span>components del Projecte Aina</div>
+  <div class="lane"><h2>L’operadora</h2></div>
+  <div class="pipe">
+    <div class="box panel"><b>Consola</b>safata «Et necessiten» i trucada en directe: conversa, dada, font i avisos (FastAPI + SSE)</div><span class="arrow both"></span>
+    <div class="box panel"><b>Traspàs</b>«Atén la trucada»: la veu de l’operadora entra a la línia i el ciutadà la sent pel telèfon</div>
+  </div>
+  <div class="stack">
+    <div class="panel"><h3>Llenguatges i entorn</h3>Python (FastAPI, Pipecat, vLLM) · JavaScript (PWA i consola) · Next.js (presentació)</div>
+    <div class="panel"><h3>Infraestructura</h3>MareNostrum 5: <b>una H100</b> fa el reconeixement, l’agent i la veu</div>
+    <div class="panel"><h3>Temps de resposta</h3>La dada comença en <b>≈ 2,1 s</b> des del final de la pregunta (assaig, Badalona)</div>
+    <div class="panel"><h3>Cost</h3><b>0,03 cèntims</b> de dòlar per consulta resolta (només el model) · 10–20 cèntims per trucada de 3 min</div>
+  </div>
+</section>
+
+<!-- 7 · Demo -->
+<section class="s demo" data-t="Demo">
+  <div class="head"><h1>Demo en viu</h1><span class="pill acc live"><span class="dot"></span>En directe</span></div>
+  <div class="steps">
+    <div class="d panel"><span class="n"><b>01</b>La pregunta</span><q>«Quin percentatge de recollida selectiva va fer Barcelona el 2024?»</q><p>Diuclar consulta l’Agència de Residus i respon <span class="v">42,14&nbsp;%</span>. La consola mostra la font.</p></div>
+    <div class="d panel"><span class="n"><b>02</b>La interrupció</span><q>«I a Badalona?»</q><p>La tallem a mitja resposta. Canvia de municipi i conserva l’any: <span class="v">33,2&nbsp;%</span>, el 2024.</p></div>
+    <div class="d panel"><span class="n"><b>03</b>La persona</span><q>«Vull parlar amb una persona.»</q><p>La trucada surt en vermell a la safata. La Marta la <b>atén</b> i parla amb la ciutadana pel telèfon.</p></div>
+  </div>
+  <div class="where"><span class="pill">Trucada real des del mòbil</span><span class="pill">Model a MareNostrum 5</span><span class="pill">Consola de l’operadora al portàtil</span></div>
+</section>
+
+<!-- 8 · Tancament -->
+<section class="s cover end">
+  <div class="hero">
+    <h1><span class="wm">diuclar<i></i></span></h1>
+    <p class="lema">Parlem clar.</p>
+    <p class="thanks">Moltes <em>gràcies!</em></p>
+  </div>
+  <div class="wave"></div>
+</section>
+
+</main>
+<div class="hud"></div>
+<script>
+/* → ↓ espai Enter Av Pàg: següent · ← ↑ Re Pàg Retrocés: anterior · Inici / Fi · 1–8: salta · F: pantalla completa
+   T: tema clar / fosc (també ?tema=clar). Clic a la dreta: següent; al terç esquerre: anterior. Al mòbil, llisca.
+   L'adreça guarda la diapositiva (#3). */
+(function () {
+  var root = document.documentElement, deck = document.querySelector('.deck');
+  var slides = [].slice.call(deck.querySelectorAll('.s')), hud = document.querySelector('.hud'), cur = -1;
+  var two = function (n) { return (n < 10 ? '0' : '') + n; };
+  try { if (localStorage.getItem('diuclar-deck-tema') === 'light') root.dataset.theme = 'light'; } catch (e) {}
+  if (/[?&]tema=clar/.test(location.search)) root.dataset.theme = 'light';
+  if (/[?&]tema=fosc/.test(location.search)) delete root.dataset.theme;
+
+  var ITEMS = '.pill, h1, .lema, .what, .thanks, .member, .lead, .feat, .stat, .repte > :not(.pill), .card, .models h2, .mtable, .step, ' +
+              '.person, .lane, .box, .arrow, .legend, .stack > div, .d, .foot, .wave';
+  slides.forEach(function (s, n) {
+    var bg = document.createElement('div'); bg.className = 'backdrop'; s.insertBefore(bg, s.firstChild);   // print only
+    if (s.dataset.t) {
+      var c = document.createElement('header'); c.className = 'chrome';
+      c.innerHTML = '<span class="wm">diuclar<i></i></span><span class="right"><b>' + s.dataset.t + '</b><span class="sep"></span>' +
+                    two(n + 1) + ' / ' + two(slides.length) + '</span>';
+      s.insertBefore(c, bg.nextSibling);
+    }
+    [].forEach.call(s.querySelectorAll('.wave'), function (w) {
+      for (var i = 0, N = 84, h = ''; i < N; i++) {
+        var x = i / (N - 1), env = Math.pow(Math.sin(Math.PI * x), 1.4);
+        var r = Math.abs(Math.sin(i * 12.9898 + n * 3.1) * 43758.5453) % 1;                // repeatable noise per bar
+        h += '<span style="--h:' + Math.round(18 + env * (60 + r * 130)) + 'px;--t:' + (0.55 + r * 0.9).toFixed(2) +
+             's;--w:-' + (r * 2).toFixed(2) + 's;--s:' + (0.35 + r * 0.65).toFixed(2) + '"></span>';
+      }
+      w.innerHTML = h;
+    });
+    [].forEach.call(s.querySelectorAll(ITEMS), function (el, i) { el.classList.add('a'); el.style.setProperty('--i', i); });
+    s.addEventListener('animationend', function (e) { if (e.target === s) s.classList.remove('out'); });
+    hud.appendChild(document.createElement('i'));
+  });
+
+  function fit() { deck.style.setProperty('--k', Math.min(innerWidth / 1280, innerHeight / 720)); }
+  function go(n, quiet) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === cur) return;
+    deck.style.setProperty('--d', n < cur ? -1 : 1);
+    slides.forEach(function (s, i) {
+      s.classList.toggle('out', i === cur && !quiet);
+      s.classList.toggle('on', i === n);
+      hud.children[i].classList.toggle('on', i === n);
+    });
+    cur = n;
+    try { history.replaceState(null, '', '#' + (n + 1)); } catch (e) {}
+  }
+  function fromHash() { return (parseInt(location.hash.slice(1), 10) || 1) - 1; }
+  addEventListener('resize', fit);
+  addEventListener('hashchange', function () { go(fromHash()); });
+  addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'Enter' || k === 'PageDown') go(cur + 1);
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'Backspace' || k === 'PageUp') go(cur - 1);
+    else if (k === 'Home') go(0);
+    else if (k === 'End') go(slides.length - 1);
+    else if (/^[1-9]$/.test(k)) go(+k - 1);
+    else if (k === 'f' || k === 'F') { document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen(); }
+    else if (k === 't' || k === 'T') {
+      if (root.dataset.theme === 'light') delete root.dataset.theme; else root.dataset.theme = 'light';
+      try { localStorage.setItem('diuclar-deck-tema', root.dataset.theme || 'dark'); } catch (e2) {}
+    }
+    else return;
+    e.preventDefault();
+  });
+  addEventListener('click', function (e) { go(cur + (e.clientX < innerWidth / 3 ? -1 : 1)); });
+  var x0 = null;
+  addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) { go(cur + (dx < 0 ? 1 : -1)); e.preventDefault(); }
+  });
+  var idle;
+  addEventListener('mousemove', function () {
+    document.body.classList.remove('idle'); clearTimeout(idle);
+    idle = setTimeout(function () { document.body.classList.add('idle'); }, 2500);
+  });
+  fit(); go(fromHash(), true);
+})();
+</script>
+</body></html>
