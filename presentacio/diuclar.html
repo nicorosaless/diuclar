@@ -59,15 +59,16 @@ svg text{font-family:"Open Sans",sans-serif}
 .func h1{top:96px}
 .func .sub{left:98px;top:212px;font-size:38px;color:var(--g)}
 .func .sub b{color:var(--ink)}
-.func svg{left:96px;top:306px;width:1728px;height:520px}
-.tl text{font-size:27px;font-weight:600;letter-spacing:-.6px;fill:var(--ink)}
-.tl .ln{font-size:32px;font-weight:750;letter-spacing:-1px}
-.tl .c{fill:var(--g)}.tl .r{fill:var(--red)}.tl .t{font-size:20px;font-weight:550;fill:var(--g);letter-spacing:0}
-.tl .lat{font-size:30px;font-weight:800}
-.chips{left:96px;right:96px;top:858px;display:flex;justify-content:center;gap:76px;font-size:37px;font-weight:650;letter-spacing:-.03em}
-.chips span{display:flex;align-items:center;gap:18px}
-.chips span::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--ink)}
-.chips span:last-child::before{background:#fff;border:4px dashed var(--red)}
+.beats{left:96px;right:96px;top:310px;display:grid;grid-template-columns:repeat(3,1fr);gap:36px}
+.beat{background:var(--soft);border:2px solid var(--line);border-radius:40px;padding:30px 40px 34px;height:500px}
+.beat .k{font-size:26px;font-weight:700;color:var(--g)}
+.beat svg{width:100%;height:190px;margin-top:10px}
+.beat svg text{font-size:30px;font-weight:800;fill:var(--ink)}
+.beat h2{font-size:54px;font-weight:780;letter-spacing:-.045em;line-height:1.1;margin-top:22px;white-space:nowrap}
+.beat p{font-size:34px;color:var(--g);margin-top:12px;line-height:1.3}
+.func .who{left:96px;right:96px;top:846px;display:flex;justify-content:center;gap:56px;font-size:28px;font-weight:600;color:var(--g)}
+.func .who span{display:flex;align-items:center;gap:12px}
+.func .who i{width:22px;height:22px;border-radius:50%;background:var(--c);border:3px solid var(--b,var(--c))}
 
 /* 3 · tècnic */
 .arch h1{top:96px;font-size:78px}.arch svg.dg{left:0;top:226px;width:1920px;height:760px}
@@ -78,45 +79,44 @@ svg text{font-family:"Open Sans",sans-serif}
 .dg .pk{fill:#fff}.dg .po{fill:var(--ink)}
 
 /* 4 · per què funciona */
-.why h1{top:104px;font-size:104px}
-.why .rail{left:120px;top:356px;width:1680px;height:40px}
-.steps{left:120px;top:420px;width:1680px;display:grid;grid-template-columns:340px 400px 510px 430px;gap:0}
-.step{padding-right:44px}
-.step .k{font-size:28px;font-weight:700;color:var(--g);letter-spacing:.02em}
-.step .f{display:flex;align-items:baseline;gap:16px;margin-top:2px}
-.step .f strong{font-size:176px;font-weight:800;letter-spacing:-.065em;line-height:1.1;font-variant-numeric:tabular-nums}
-.step .f span{font-size:40px;font-weight:650;letter-spacing:-.03em;color:var(--g)}
-.step h2{font-size:54px;font-weight:760;letter-spacing:-.04em;line-height:1.15;margin-top:2px}
-.step p{font-size:32px;color:var(--g);margin-top:14px;line-height:1.3}
-.step.me .f strong,.step.me h2{color:var(--red)}
+.why h1{top:92px;font-size:84px}
+.cards{left:96px;right:96px;top:226px;display:grid;grid-template-columns:repeat(4,1fr);gap:30px}
+.cardw{position:relative;background:#fff;border:2px solid var(--line);border-radius:36px;padding:26px 30px 28px;height:432px;box-shadow:0 14px 34px #182b4314}
+.cardw .k{font-size:24px;font-weight:700;color:var(--g);letter-spacing:.02em}
+.cardw h2{font-size:54px;font-weight:780;letter-spacing:-.045em;line-height:1.1;margin-top:4px}
+.cardw h3{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.2;margin-top:14px}
+.cardw p{font-size:28px;color:var(--g);margin-top:10px;line-height:1.32}
+.cardw code{display:block;margin-top:16px;font:600 20px ui-monospace,Menlo,Consolas,monospace;background:var(--k);color:#fff;border-radius:14px;padding:11px 14px;white-space:nowrap}
+.cardw code.res{background:var(--red);font-family:inherit;font-size:25px;font-weight:750;letter-spacing:-.02em}
+.cardw.me{border:3px solid var(--red)}.cardw.me h2{color:var(--red)}
+.cardw:not(:last-child)::after{content:"";position:absolute;right:-23px;top:60px;width:14px;height:14px;border-top:5px solid var(--ink);border-right:5px solid var(--ink);transform:rotate(45deg);z-index:2}
+.rules{left:96px;right:96px;top:690px;background:var(--soft);border:2px solid var(--line);border-radius:36px;padding:24px 36px 28px}
+.rules h3{font-size:25px;font-weight:700;color:var(--g);letter-spacing:.02em}
+.rules ul{list-style:none;padding:0;margin-top:10px;display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:44px}
+.rules li{font-size:28px;line-height:1.3;letter-spacing:-.02em;color:var(--g)}
+.rules li b{display:block;font-size:34px;letter-spacing:-.035em;margin-bottom:4px;color:var(--ink)}
 
 /* 5 · benchmark */
-.bench h1{top:92px;font-size:80px}
-.bench .key{left:100px;top:206px;display:flex;gap:46px;font-size:27px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
+.bench h1{top:92px;font-size:76px}
+.bench .key{left:100px;top:200px;display:flex;gap:46px;font-size:27px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
 .bench .key span{display:flex;align-items:center;gap:12px}
 .bench .key i{width:24px;height:24px;border-radius:50%;background:var(--c);border:4px solid var(--b,var(--c))}
 .bench svg{left:96px;top:262px;width:1728px;height:650px}
 .pl text{font-size:27px;font-weight:600;letter-spacing:-.5px;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:8px;stroke-linejoin:round}
 .pl .ax{font-size:22px;font-weight:550;fill:var(--g);letter-spacing:0;stroke:none}
 .pl .at{font-size:23px;font-weight:650;fill:var(--g);letter-spacing:0;stroke:none}
-.pl .me{font-size:38px;font-weight:800;fill:var(--red);letter-spacing:-1.2px}
-.pl .up{font-size:30px;font-weight:800;fill:var(--red)}
+.pl .me{font-size:30px;font-weight:800;fill:var(--red)}
 .pl .sm{font-size:23px;font-weight:550;fill:var(--g)}
-.pl circle{cursor:default}
-.stat{top:520px;width:380px;height:250px;background:#fff;border:2px solid var(--line);border-radius:36px;padding:22px 34px;box-shadow:0 18px 44px #182b431f}
-.stat strong{display:block;font-size:112px;font-weight:800;letter-spacing:-.06em;line-height:1.08;white-space:nowrap}
-.stat strong sup{font-size:.42em;vertical-align:.95em;letter-spacing:0;margin-left:.12em}
-.stat p{font-size:28px;line-height:1.25;color:var(--g);margin-top:4px}
-.stat p b{color:var(--ink)}
 .bench .src{font-size:19px;left:300px;right:150px;bottom:18px;text-align:left;text-wrap:pretty}
 
 /* 6 · demo · 7 · gràcies */
-.live .ph{left:210px;top:122px;width:500px;height:830px}
-.live .ring{left:460px;top:537px;width:0;height:0}
-.live .ring i{position:absolute;left:-330px;top:-330px;width:660px;height:660px;border-radius:50%;border:3px solid var(--line)}
-.live h1{left:820px;right:60px;top:310px;font-size:206px;font-weight:800;line-height:1}
-.live .sub{left:832px;top:580px;right:120px;font-size:52px;letter-spacing:-.035em}
+.live .ph{left:196px;top:86px;width:454px;height:908px;filter:drop-shadow(0 34px 44px #182b4338)}
+.live .ring{left:423px;top:540px;width:0;height:0}
+.live .ring i{position:absolute;left:-350px;top:-350px;width:700px;height:700px;border-radius:50%;border:3px solid var(--line)}
+.live h1{left:800px;right:40px;top:306px;font-size:206px;font-weight:800;line-height:1}
+.live .sub{left:812px;top:574px;right:100px;font-size:52px;letter-spacing:-.035em}
 .live .sub b{font-weight:750}
+.ph text{font-family:-apple-system,"SF Pro Display","Helvetica Neue","Open Sans",sans-serif}
 .thanks .wm{left:104px;top:200px;font-size:300px;line-height:1.2}
 .thanks h1{top:590px;left:120px;font-size:96px}
 .thanks .lead{left:122px;top:740px;font-size:46px;color:var(--g)}
@@ -142,8 +142,8 @@ svg text{font-family:"Open Sans",sans-serif}
  @keyframes draw{to{stroke-dashoffset:0}}
  .live.on .ring i{animation:ring 2.4s ease-out infinite;animation-delay:calc(var(--d,0)*1ms);opacity:0}
  @keyframes ring{from{transform:scale(.45);opacity:.9}to{transform:scale(1.25);opacity:0}}
- .live.on .ph{animation:buzz 2.4s ease-in-out infinite;transform-origin:50% 60%}
- @keyframes buzz{0%,14%,100%{transform:rotate(0)}2%,10%{transform:rotate(-1.6deg)}6%{transform:rotate(1.6deg)}}
+ .live.on .dots circle{animation:dot 1.2s ease-in-out infinite;animation-delay:calc(var(--d,0)*1ms)}
+ @keyframes dot{0%,100%{opacity:.25}40%{opacity:1}}
 }
 @media print{@page{size:1920px 1080px;margin:0}html,body{height:auto;overflow:visible}#stage{position:static;transform:none!important;height:auto;overflow:visible}.s,.s[hidden]{display:block!important;position:relative;inset:auto;width:1920px;height:1080px;overflow:hidden;break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}#ctl,#notes,#clock{display:none!important}}
 </style>
@@ -181,20 +181,24 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="src">2.322.402 trucades el 2025, entre 365 dies · Feiners de 8 a 22 h; dissabtes i diumenges de 9 a 20 h (<a href="https://web.gencat.cat/ca/inici/actualitat/noticies/2026/11/el-012-allarga-l-horari-i-ara-tambe-aten-els-caps-de-setmana">gencat, novembre del 2026</a>) · Contracte del 2026: 16,78 M€ per uns 2,7 M de trucades</div>
 </section>
 
-<section class="s func" data-p data-t="18" data-n="És el repte 4: preguntar dades públiques en català. Nosaltres ho fem per telèfon. Truques, parles, i Diuclar respon en un segon. Si el talles, calla. I si vols una persona, li passa la trucada amb tot el context.">
+<section class="s func" data-p data-t="15" data-n="És el repte 4: preguntar dades públiques en català, i nosaltres ho fem per telèfon. Preguntes, i respon en un segon. Si el talles, calla. I si vols una persona, hi entra amb tot el context.">
 <div class="tag">Repte 4 · Disseny funcional</div>
 <h1 class="rise"><span class="l">Truques i parles.</span> Respon en un segon.</h1>
 <p class="sub rise" style="--d:120"><b>Repte 4:</b> preguntar dades públiques en català. Nosaltres ho fem per telèfon.</p>
-<svg class="tl" id="tl" viewBox="0 0 1728 520" role="img" aria-label="Una trucada d’un minut i deu segons en dues línies: a dalt qui truca, a baix Diuclar. Entre el final d’una pregunta i la resposta passa un segon. Quan qui truca interromp, Diuclar calla. Al final, si es demana, entra la Marta."></svg>
-<div class="chips"><span class="rise" style="--d:900">Un segon fins a la primera paraula</span><span class="rise" style="--d:1050">Si el talles, calla</span><span class="rise" style="--d:1200">Una persona, si la demanes</span></div>
-<div class="src">Temps de l’assaig real d’1:10 (targeta sanitària). Latència en una H100: primera frase del model, 674 ms (p50); fins al primer àudio amb la veu a la mateixa GPU, p95 d’1,43 s.</div>
+<div class="beats">
+<div class="beat rise" style="--d:250"><div class="k">01</div><svg id="b1" viewBox="0 0 472 190" role="img" aria-label="Acabes la pregunta i, un segon després, Diuclar comença a respondre."></svg><h2>Preguntes.</h2><p>En un segon ja et respon.</p></div>
+<div class="beat rise" style="--d:450"><div class="k">02</div><svg id="b2" viewBox="0 0 472 190" role="img" aria-label="Diuclar està parlant; quan l’interromps, calla."></svg><h2>El talles.</h2><p>Calla i t’escolta.</p></div>
+<div class="beat rise" style="--d:650"><div class="k">03</div><svg id="b3" viewBox="0 0 472 190" role="img" aria-label="Demanes una persona i la Marta entra a la mateixa trucada."></svg><h2>Vols una persona.</h2><p>Hi entra amb tot el context.</p></div>
+</div>
+<div class="who"><span style="--c:#a3abb3"><i></i>Tu</span><span style="--c:#333"><i></i>Diuclar</span><span style="--c:#fff;--b:#c00000"><i></i>Una persona, si la demanes</span></div>
+<div class="src">Latència en una H100: primera frase del model, 674 ms (p50); fins al primer àudio amb la veu a la mateixa GPU, p95 d’1,43 s.</div>
 </section>
 
-<section class="s arch" data-p data-t="18" data-n="Per dins, tot passa a la mateixa trucada. Whisper escolta i Salamandra decideix: dos models del Projecte Aina. Abans de parlar, un verificador revisa la resposta: Diuclar orienta, no tramita. I la veu, Vermut, està entrenada amb dades d’Aina.">
+<section class="s arch" data-p data-t="15" data-n="Per dins, Pipecat porta la trucada. Whisper escolta i Salamandra decideix: dos models del Projecte Aina. Un verificador revisa la resposta abans de dir-la. I la veu, Vermut, està entrenada amb dades d’Aina.">
 <div class="tag">Disseny tècnic · Models Aina</div><h1><span class="l">Tot passa dins de</span> la mateixa trucada.</h1>
-<svg class="dg" viewBox="0 0 1920 760" role="img" aria-label="La trucada és una línia contínua gestionada per Pipecat. Diuclar rep la veu: Whisper i Salamandra, del Projecte Aina, amb fonts oficials per MCP; un verificador; i Vermut, entrenat amb dades d’Aina, que torna la veu a la línia. La Marta rep la transcripció i entra a la mateixa línia.">
-<rect x="96" y="150" width="1304" height="590" rx="44" fill="#f5f7fa"/>
-<rect x="96" y="10" width="1728" height="76" rx="38" fill="#333"/><text class="w" x="140" y="61">Qui truca</text><text class="w m" x="748" y="61">La trucada · Pipecat porta els torns</text><circle cx="1647" cy="48" r="17" fill="#c00000" stroke="#fff" stroke-width="5"/>
+<svg class="dg" viewBox="0 0 1920 760" role="img" aria-label="La trucada és una línia contínua. Pipecat engloba els cinc components: Whisper i Salamandra, del Projecte Aina, amb fonts oficials per MCP; un verificador; i Vermut, entrenat amb dades d’Aina, que torna la veu a la línia. La Marta rep la transcripció i entra a la mateixa línia.">
+<rect x="96" y="150" width="1304" height="590" rx="44" fill="#f5f7fa" stroke="#cfd5dc" stroke-width="2.5"/><text class="n" x="132" y="650">Pipecat</text><text x="132" y="690">Porta els torns</text>
+<rect x="96" y="10" width="1728" height="76" rx="38" fill="#333"/><text class="w" x="140" y="61">La trucada</text><circle cx="1647" cy="48" r="17" fill="#c00000" stroke="#fff" stroke-width="5"/>
 <rect class="pp" x="120" y="190" width="280" height="290" rx="32"/><use href="#m1" x="180" y="214" width="160" height="112"/><text class="n m" x="260" y="378">Whisper</text><text class="m" x="260" y="418">Passa la veu</text><text class="m" x="260" y="454">a text</text><rect class="pp" x="446" y="190" width="280" height="290" rx="32"/><use href="#m2" x="506" y="214" width="160" height="112"/><text class="n m" x="586" y="378">Salamandra</text><text class="m" x="586" y="418">Decideix què cal</text><text class="m" x="586" y="454">consultar</text><rect class="pp" x="772" y="190" width="280" height="290" rx="32"/><circle cx="912" cy="270" r="42" fill="#222427"/><path d="M894 271l13 13 24-28" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><text class="n m" x="912" y="378">Verifica</text><text class="m" x="912" y="418">Revisa abans</text><text class="m" x="912" y="454">de parlar</text><rect class="pp" x="1098" y="190" width="280" height="290" rx="32"/><use href="#m3" x="1158" y="214" width="160" height="112"/><text class="n m" x="1238" y="378">Vermut</text><text class="m" x="1238" y="418">Diu la resposta</text>
 <g class="pop" style="--d:300"><rect x="170" y="172" width="180" height="38" rx="19" fill="#333"/><text class="pill pk" x="260" y="198">Projecte Aina</text></g>
 <g class="pop" style="--d:450"><rect x="458" y="172" width="256" height="38" rx="19" fill="#333"/><text class="pill pk" x="586" y="198">Projecte Aina + LoRA</text></g>
@@ -211,34 +215,59 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="src">Salamandra 7B FC + LoRA v2 · Whisper català 3.370 h · Vermut (CC BY-NC-SA) · Pipecat, FastAPI i vLLM a MareNostrum 5</div>
 </section>
 
-<section class="s why" data-p data-t="25" data-n="Per què funciona? Primer, un MCP sobre l’API de la Generalitat: l’agent no recorda, consulta. Després, un sistema d’avaluació: trucades senceres amb un ciutadà simulat. Les converses que aproven es converteixen en dataset: 380. I amb elles entrenem un LoRA, un ajust petit sobre Salamandra, en vint minuts.">
+<section class="s why" data-p data-t="30" data-n="Per què funciona? Salamandra no respon de memòria: crida eines, un MCP, que llegeixen el catàleg de tràmits a l’API de dades obertes de la Generalitat. Per mesurar-ho, un ciutadà simulat fa trucades senceres, i una trucada només aprova si tot és correcte. Dos models més grans fan les trucades d’entrenament; ens quedem les 380 que aproven, i amb elles ajustem Salamandra: un LoRA, vint minuts de GPU.">
 <div class="tag">Disseny tècnic · Per què funciona</div>
 <h1 class="rise">Per què funciona?</h1>
-<svg class="rail" viewBox="0 0 1680 40" aria-hidden="true"><path class="draw" pathLength="1" d="M14 20H1672" stroke="#333" stroke-width="5" stroke-linecap="round" fill="none" marker-end="url(#a)" style="--d:200"/>
-<circle class="pop" style="--d:250" cx="14" cy="20" r="14" fill="#333"/><circle class="pop" style="--d:500" cx="354" cy="20" r="14" fill="#333"/><circle class="pop" style="--d:750" cx="754" cy="20" r="14" fill="#333"/><circle class="pop" style="--d:1000" cx="1264" cy="20" r="14" fill="#c00000" stroke="#fff" stroke-width="5"/></svg>
-<div class="steps">
-<div class="step rise" style="--d:250"><div class="k">01</div><div class="f"><strong>9</strong><span>eines</span></div><h2>MCP</h2><p>Sobre l’API de dades de la Generalitat. L’agent no recorda: consulta.</p></div>
-<div class="step rise" style="--d:500"><div class="k">02</div><div class="f"><strong data-count="76">76</strong><span>trucades</span></div><h2>Avaluació</h2><p>Un ciutadà simulat truca. Test segellat, obert un sol cop.</p></div>
-<div class="step rise" style="--d:750"><div class="k">03</div><div class="f"><strong data-count="380">380</strong><span>converses</span></div><h2>Dataset</h2><p>De Qwen i Mistral. Només hi entren les que aproven l’avaluació.</p></div>
-<div class="step me rise" style="--d:1000"><div class="k">04</div><div class="f"><strong data-count="22">22</strong><span>minuts</span></div><h2>LoRA</h2><p>Un ajust petit sobre Salamandra, entrenat en una H100.</p></div>
+<div class="cards">
+<div class="cardw rise" style="--d:200"><div class="k">01</div><h2>MCP</h2><h3>Les eines del model</h3><p>Funcions que llegeixen el catàleg de tràmits a l’API de dades obertes de la Generalitat.</p><code>buscar_tramit("targeta")</code></div>
+<div class="cardw rise" style="--d:400"><div class="k">02</div><h2>Avaluació</h2><h3>76 trucades senceres</h3><p>Un ciutadà simulat truca: 36 consultes, 30 gestions i 10 d’un tràmit que el model no ha vist mai.</p></div>
+<div class="cardw rise" style="--d:600"><div class="k">03</div><h2>Dataset</h2><h3>380 converses bones</h3><p>Qwen i Mistral fan 720 trucades d’entrenament. Només guardem les que aproven l’avaluació.</p></div>
+<div class="cardw me rise" style="--d:800"><div class="k">04</div><h2>LoRA</h2><h3>Salamandra n’aprèn</h3><p>Un ajust petit del model amb aquestes converses: 22 minuts en una H100.</p><code class="res">32,6 % → 67,4 % al test</code></div>
 </div>
-<div class="src">MCP telefònic sobre dades obertes i el catàleg de tràmits · Test: 66 tasques i 10 més d’un tràmit que el model no havia vist · LoRA de rang 32, 22 min de GPU a MareNostrum 5</div>
+<div class="rules rise" style="--d:1000"><h3>Com avaluem</h3><ul>
+<li><b>Aprovar vol dir fer-ho tot bé</b>El tràmit correcte, els fets clau, cap xifra inventada i res enviat sense confirmar. Per això el millor model tancat es queda en un 71 %.</li>
+<li><b>El test, segellat</b>Es xifra abans de començar i s’obre una sola vegada.</li>
+<li><b>La regla, per endavant</b>Decidim com triarem el model abans de veure cap resultat.</li>
+</ul></div>
+<div class="src">Dades: Tràmits de la Generalitat de Catalunya, a analisi.transparenciacatalunya.cat · Puntuació determinista sobre el que el model ha fet a la trucada · LoRA de rang 32 a MareNostrum 5</div>
 </section>
 
-<section class="s bench" data-p data-t="22" data-n="El resultat: Salamandra passa del 33 al 67 per cent en un test segellat, obert una sola vegada. Amb set mil milions de paràmetres iguala o supera models fins a cinc vegades més grans, i queda a quatre punts del millor model tancat. Zero enviaments sense confirmar. I costa dos cèntims per trucada.">
+<section class="s bench" data-p data-t="23" data-n="El resultat. A l’eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent, i el test és dur: el millor model tancat fa 71. Nosaltres ens hi quedem a quatre punts, amb un model molt més petit i per un terç del cost.">
 <div class="tag">Disseny tècnic · Benchmark</div>
-<h1 class="rise"><span class="l">Set mil milions de paràmetres.</span> 67 %.</h1>
-<div class="key"><span style="--c:#333"><i></i>Projecte Aina</span><span style="--c:#c00000"><i></i>Aina + el nostre LoRA</span><span style="--c:#6f7a85"><i></i>Altres oberts</span><span style="--c:#fff;--b:#333"><i></i>Tancat</span></div>
-<svg class="pl" id="pl" viewBox="0 0 1728 650" role="img" aria-label="Encert al test segons la mida del model. Salamandra 7B amb el nostre LoRA, 67,4 %; Salamandra 7B base, 32,6 %; Qwen 4B, 53,0 %; Mistral Small 24B, 62,1 %; Qwen 35B, 45,5 %; ALIA 40B, 43,9 %; Claude Haiku 5.5, tancat i amb mida estimada de 150 mil milions, 71,2 %."></svg>
-<div class="stat rise" style="left:852px;--d:1100"><strong>0</strong><p><b>enviaments sense confirmar</b></p></div>
-<div class="stat rise" style="left:1252px;--d:1250"><strong>0,02 €<sup>*</sup></strong><p><b>per trucada</b><br>El 012 d’avui: 6,2 €</p></div>
-<div class="src">Test segellat de 66 trucades simulades, 4 execucions per model; la diferència amb Mistral no és concloent. Haiku es va provar amb un altre protocol i 1 execució; GPT-6.2 Sol, també tancat, 62,1 %.<br>* H100 llogada: 8 trucades alhora, unes 3.700 al dia, 0,007 € per minut. Model i reconeixement de veu, sense telefonia. Amb la veu a la mateixa GPU, 0,09 € (mesurat amb OmniVoice; assumim el mateix per a Vermut).<br>** Mida no publicada: estimació nostra. Les estimacions externes van de 50 a 500 mil milions.</div>
+<h1 class="rise"><span class="l">67 % d’encert</span> per 0,1 cèntims la trucada.</h1>
+<div class="key"><span style="--c:#c00000"><i></i>Salamandra + el nostre LoRA</span><span style="--c:#333"><i></i>Projecte Aina</span><span style="--c:#6f7a85"><i></i>Altres oberts</span><span style="--c:#fff;--b:#333"><i></i>Tancat</span></div>
+<svg class="pl" id="pl" viewBox="0 0 1728 650" role="img" aria-label="Encert al test segons el cost d’una trucada; la mida de cada bola és la mida del model. Salamandra 7B amb el nostre LoRA: 67,4 % per 0,11 cèntims. Qwen 4B: 53,0 % per 0,10. Qwen 35B: 45,5 % per 0,16. Salamandra 7B base: 32,6 % per 0,20. Mistral Small 24B: 62,1 % per 0,31. ALIA 40B: 43,9 % per 0,50. Claude Haiku 5.5, tancat: 71,2 % per uns 0,30 cèntims estimats."></svg>
+<div class="src">Cost: temps real de GPU de cada model al test, en una H100 llogada a 3,79 $/h amb unes 21 trucades alhora. En producció, amb el reconeixement de veu a la mateixa GPU, 0,02 € per trucada; el 012 d’avui, 6,2 €.<br>* Haiku: uns 30.000 tokens per trucada a preu de llista, sense raonament ni memòria cau; provat amb un altre protocol i 1 execució. ** Mida no publicada: estimació nostra (les externes van de 50 a 500 mil milions).<br>Test segellat de 66 trucades simulades, 4 execucions (1 per a Qwen 35B i ALIA). La diferència amb Mistral no és concloent.</div>
 </section>
 
 <section class="s live" id="live" data-p data-t="10" data-n="Prou diapositives. Truquem.">
 <div class="tag" id="ltag">Demo en viu</div>
 <div class="ring" aria-hidden="true"><i></i><i style="--d:800"></i><i style="--d:1600"></i></div>
-<svg class="ph" viewBox="-236 -392 472 784" aria-hidden="true"><use href="#phone" x="-236" y="-392" width="472" height="784"/></svg>
+<svg class="ph" viewBox="0 0 460 920" role="img" aria-label="Un iPhone amb una trucada al 012 a punt de començar.">
+<defs><linearGradient id="ti" x1="0" x2="1"><stop offset="0" stop-color="#7b7e84"/><stop offset=".06" stop-color="#dadce0"/><stop offset=".5" stop-color="#b4b7bc"/><stop offset=".94" stop-color="#e4e6e9"/><stop offset="1" stop-color="#74777c"/></linearGradient>
+<linearGradient id="scr" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#4a4f58"/><stop offset=".5" stop-color="#25282d"/><stop offset="1" stop-color="#121315"/></linearGradient>
+<radialGradient id="glow" cx=".5" cy=".28" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+<g fill="#8f9297"><rect x="3" y="176" width="9" height="34" rx="3"/><rect x="3" y="240" width="9" height="64" rx="3"/><rect x="3" y="318" width="9" height="64" rx="3"/><rect x="448" y="270" width="9" height="104" rx="3"/></g>
+<rect x="8" y="8" width="444" height="904" rx="76" fill="url(#ti)"/><rect x="13" y="13" width="434" height="894" rx="71" fill="#060607"/>
+<rect x="24" y="24" width="412" height="872" rx="60" fill="url(#scr)"/><rect x="24" y="24" width="412" height="872" rx="60" fill="url(#glow)"/>
+<rect x="169" y="40" width="122" height="36" rx="18" fill="#000"/><circle cx="268" cy="58" r="6" fill="#15171c"/>
+<text x="76" y="68" text-anchor="middle" font-size="19" font-weight="600" fill="#fff">16:30</text>
+<g fill="#fff"><rect x="340" y="62" width="4" height="6" rx="1"/><rect x="347" y="59" width="4" height="9" rx="1"/><rect x="354" y="56" width="4" height="12" rx="1"/><rect x="361" y="53" width="4" height="15" rx="1"/><rect x="375" y="55" width="27" height="13" rx="4" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.3"/><rect x="377" y="57" width="19" height="9" rx="2.4"/><rect x="403.5" y="59.5" width="2" height="4.5" rx="1" fill-opacity=".5"/></g>
+<text x="230" y="186" text-anchor="middle" font-size="25" font-weight="400" fill="#fff" fill-opacity=".62">trucant<tspan class="dots"> </tspan></text>
+<g class="dots" fill="#fff"><circle cx="279" cy="184" r="2.4"/><circle cx="287" cy="184" r="2.4" style="--d:200"/><circle cx="295" cy="184" r="2.4" style="--d:400"/></g>
+<text x="230" y="254" text-anchor="middle" font-size="64" font-weight="500" fill="#fff" letter-spacing="-1">012</text>
+<text x="230" y="290" text-anchor="middle" font-size="19" font-weight="400" fill="#fff" fill-opacity=".5">Generalitat de Catalunya</text>
+<g fill="#fff" fill-opacity=".17"><circle cx="106" cy="608" r="41"/><circle cx="230" cy="608" r="41"/><circle cx="354" cy="608" r="41"/><circle cx="106" cy="748" r="41"/><circle cx="354" cy="748" r="41"/></g>
+<circle cx="230" cy="748" r="41" fill="#ea3b30"/>
+<g font-size="16" font-weight="400" fill="#fff" text-anchor="middle"><text x="106" y="676">Altaveu</text><text x="230" y="676">FaceTime</text><text x="354" y="676">Silencia</text><text x="106" y="816">Més</text><text x="230" y="816">Finalitza</text><text x="354" y="816">Teclat</text></g>
+<g transform="translate(106 608)"><path d="M-17 -7h8l11 -10v34l-11 -10h-8z" fill="#fff"/><path d="M8 -8a11 11 0 0 1 0 16M13.5 -15a20 20 0 0 1 0 30" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/></g>
+<g transform="translate(230 608)" fill="#fff"><rect x="-20" y="-12" width="27" height="24" rx="6"/><path d="M9 -3.5l11 -7.5v22l-11 -7.5z"/></g>
+<g transform="translate(354 608)"><rect x="-6.5" y="-19" width="13" height="25" rx="6.5" fill="#fff"/><path d="M-12.5 -1a12.5 12.5 0 0 0 25 0M0 12v8" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M-17 -17L17 19" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/><path d="M-15 -19L19 17" stroke="#3b3f46" stroke-width="2.4" stroke-linecap="round"/></g>
+<g transform="translate(106 748)" fill="#fff"><circle cx="-12" r="3.8"/><circle r="3.8"/><circle cx="12" r="3.8"/></g>
+<g transform="translate(230 750)"><path d="M-23 5c-2-7 5-14 23-14s25 7 23 14c-1 3-4 4.500-8 3.500l-5-1.800c-2.200-.800-2.600-2.800-2.400-5.800c-4.600-1.300-10.600-1.300-15.200 0c.2 3-.2 5-2.400 5.800l-5 1.800c-4 1-7-.500-8-3.500z" fill="#fff"/></g>
+<g transform="translate(354 746)" fill="#fff"><circle cx="-11" cy="-13" r="3.4"/><circle cy="-13" r="3.4"/><circle cx="11" cy="-13" r="3.4"/><circle cx="-11" cy="-2" r="3.4"/><circle cy="-2" r="3.4"/><circle cx="11" cy="-2" r="3.4"/><circle cx="-11" cy="9" r="3.4"/><circle cy="9" r="3.4"/><circle cx="11" cy="9" r="3.4"/><circle cy="20" r="3.4"/></g>
+<rect x="160" y="876" width="140" height="5" rx="2.5" fill="#fff" fill-opacity=".85"/>
+</svg>
 <h1 id="lh" class="rise">Truquem.</h1>
 <p class="sub rise" id="ls" style="--d:200">Un telèfon i una trucada, <b>en directe</b>.</p>
 </section>
@@ -264,47 +293,39 @@ function rng(seed){let s=seed;return()=>(s=(s*1664525+1013904223)>>>0)/429496729
 (function(){const g=$("#cw"),r=rng(7);for(let k=0;k<96;k++){const u=k/95,env=Math.max(0,(u-.18)/.82),h=12+env*(30+r()*128)*(.55+.45*Math.sin(u*9+1)**2);
  el(g,"rect",{x:k*18,y:85-h/2,width:12,height:h,rx:6,fill:"#333",class:env>0?"live-bar":"",style:`--d:${Math.round(r()*1100)}`})}})();
 
-// Disseny funcional: temps reals de l'assaig (inicis de cada torn); c = qui truca, d = Diuclar, m = la Marta.
-(function(){const g=$("#tl"),r=rng(11),X=t=>200+t*21.8,yc=118,yd=332;
- const seg=[["d",0,6.3],["c",6.9,10.5],["d",11.5,24.2],["c",24.6,25.4],["d",25.9,35.5,"cut"],["c",35.07,36.9],["d",37.5,45],["c",45.3,46.6],["d",47.2,52],["c",52.3,54.1],["d",54.7,59.5],["m",59.9,70]];
- el(g,"path",{d:"M200 225H1728",stroke:"#c9ced4","stroke-width":2});
- el(g,"text",{x:0,y:yc+11,class:"ln c"},"Qui truca");el(g,"text",{x:0,y:yd+11,class:"ln"},"Diuclar");
- let n=0;for(const[w,a,b,cut]of seg){const y=w==="c"?yc:yd,x0=X(a),x1=X(b),N=Math.max(2,Math.round((x1-x0)/11));
-  for(let k=0;k<N;k++){const u=N>1?k/(N-1):0,h=14+(28+r()*96)*(.35+.65*Math.sin(Math.PI*(.08+.84*u))),o={x:x0+k*11,y:y-h/2,width:6,height:h,rx:3,class:"bar",style:`--d:${200+Math.round((x0+k*11)*.45)}`};
-   if(w==="m")Object.assign(o,{fill:"#fff",stroke:"#c00000","stroke-width":2});else o.fill=w==="c"?"#a3abb3":"#333";
-   if(cut&&u>.9)o.opacity=.3;el(g,"rect",o)}}
- // un segon entre el final de la pregunta i la primera paraula
- const a=X(10.5)+3,b=X(11.5)-3;el(g,"path",{d:`M${a} 160V292M${b} 160V292`,stroke:"#333","stroke-width":2,"stroke-dasharray":"4 5"});
- el(g,"path",{d:`M${a} 225H${b}`,stroke:"#333","stroke-width":6});el(g,"text",{x:b+12,y:258,class:"lat"},"1 s");
- // la interrupció
- const c=X(35.07)-4;el(g,"path",{d:`M${c} 44V400`,stroke:"#333","stroke-width":3,"stroke-dasharray":"3 7","stroke-linecap":"round"});
- el(g,"text",{x:X(6.9),y:30,class:"c"},"«He perdut la targeta sanitària.»");el(g,"text",{x:X(35.07)+8,y:30,class:"c"},"«Envia’m els passos.»");el(g,"text",{x:X(52.3),y:30,class:"c"},"«Vull una persona.»");
- el(g,"text",{x:c-10,y:446,"text-anchor":"end"},"«…ves al teu CAP per»");el(g,"text",{x:c+12,y:446,style:"font-weight:800"},"Calla");
- el(g,"text",{x:1728,y:446,"text-anchor":"end",class:"r"},"«Veig que has perdut la targeta.»");el(g,"text",{x:1728,y:258,"text-anchor":"end",class:"r",style:"font-size:23px"},"La Marta, si la demanes");
- for(const t of[0,10,20,30,40,50,60,70]){el(g,"path",{d:`M${X(t)} 480v10`,stroke:"#c9ced4","stroke-width":2});el(g,"text",{x:X(t),y:514,"text-anchor":"middle",class:"t"},Math.floor(t/60)+":"+String(t%60).padStart(2,"0"))}
+// Disseny funcional: tres moments de la trucada. Gris = tu, grafit = Diuclar, vermell buit = la persona.
+(function(){const r=rng(11);
+ function burst(g,x0,x1,kind,d0,fade){const N=Math.round((x1-x0)/13);for(let k=0;k<N;k++){const u=N>1?k/(N-1):0,h=16+(30+r()*104)*(.3+.7*Math.sin(Math.PI*(.06+.88*u))),o={x:x0+k*13,y:95-h/2,width:7,height:h,rx:3.5,class:"bar",style:`--d:${d0+k*22}`};
+  if(kind==="m")Object.assign(o,{fill:"#fff",stroke:"#c00000","stroke-width":2.5});else o.fill=kind==="c"?"#a3abb3":"#333";
+  if(fade&&u>.72)o.opacity=1.15-u;el(g,"rect",o)}}
+ let g=$("#b1");burst(g,0,140,"c",350);burst(g,226,472,"d",900);
+ el(g,"path",{d:"M150 60V130M214 60V130",stroke:"#333","stroke-width":2,"stroke-dasharray":"4 5"});el(g,"path",{d:"M150 95H214",stroke:"#333","stroke-width":5});el(g,"text",{x:182,y:44,"text-anchor":"middle"},"1 s");
+ g=$("#b2");burst(g,0,262,"d",550,true);el(g,"path",{d:"M276 14V176",stroke:"#333","stroke-width":3,"stroke-dasharray":"3 8","stroke-linecap":"round"});burst(g,292,472,"c",1050);
+ g=$("#b3");burst(g,0,196,"d",750);burst(g,222,472,"m",1250);
 })();
 
-// Benchmark: x = mida (milers de milions de paràmetres, lineal), y = encert al test (%). docs/cifras.md, § Test.
-(function(){const g=$("#pl"),X=p=>110+p*9.9375,Y=v=>570-(v-20)*9;
- for(const v of[20,40,60,80]){el(g,"path",{d:`M110 ${Y(v)}H1710`,stroke:v===20?"#939ba3":"#e2e6eb","stroke-width":2});el(g,"text",{x:94,y:Y(v)+8,"text-anchor":"end",class:"ax"},v+" %")}
- for(const p of[0,25,50,75,100,125,150]){el(g,"path",{d:`M${X(p)} 570v9`,stroke:"#939ba3","stroke-width":2});el(g,"text",{x:X(p),y:606,"text-anchor":"middle",class:"ax"},p)}
- el(g,"text",{x:110,y:10,class:"at"},"Encert al test");el(g,"text",{x:1710,y:644,"text-anchor":"end",class:"at"},"Mida del model · milers de milions de paràmetres");
- el(g,"path",{d:`M110 ${Y(71.2)}H${X(150)-22}`,stroke:"#939ba3","stroke-width":2,"stroke-dasharray":"3 9","stroke-linecap":"round"});
- el(g,"path",{class:"draw",pathLength:1,style:"--d:900",d:`M${X(7)} ${Y(32.6)-22}V${Y(67.4)+36}`,stroke:"#c00000","stroke-width":6,"stroke-linecap":"round",fill:"none","marker-end":"url(#ar)"});
- const P=[["Qwen 4B",4,53.0,"o"],["Mistral Small 24B",24,62.1,"o"],["Qwen 35B",35,45.5,"o"],["ALIA 40B",40,43.9,"a"],["Salamandra 7B base",7,32.6,"a"],["Claude Haiku 5.5",150,71.2,"t"],["Salamandra 7B + el nostre LoRA",7,67.4,"me"]];
- P.forEach(([n,p,v,k],i)=>{const o={cx:X(p),cy:Y(v),r:k==="me"?24:15,class:"pop",style:`--d:${300+i*110}`,stroke:"#fff","stroke-width":3};
-  if(k==="t")Object.assign(o,{fill:"#fff",stroke:"#333","stroke-width":5});else o.fill={o:"#6f7a85",a:"#333",me:"#c00000"}[k];
-  el(el(g,"circle",o),"title",{},`${n}: ${String(v).replace(".",",")} %`)});
- const f=v=>v.toFixed(1).replace(".",",")+" %";
- el(g,"text",{x:X(7)+40,y:Y(67.4)+2,class:"me"},"Salamandra 7B + el nostre LoRA · "+f(67.4));
- el(g,"text",{x:X(7)+26,y:Y(32.6)+9},"Salamandra 7B base · "+f(32.6));
- el(g,"text",{x:X(7)+22,y:Y(53)+9},"Qwen 4B · "+f(53));
- el(g,"text",{x:X(7)+22,y:Y(43)+4,class:"up"},"+35 punts");
- el(g,"text",{x:X(24)+26,y:Y(62.1)+9},"Mistral Small 24B · "+f(62.1));
- el(g,"text",{x:X(35)-14,y:Y(45.5)-28},"Qwen 35B · "+f(45.5));
- el(g,"text",{x:X(40)+26,y:Y(43.9)+16},"ALIA 40B · "+f(43.9));
- el(g,"text",{x:X(150)-28,y:Y(71.2)-18,"text-anchor":"end"},"Claude Haiku 5.5 · "+f(71.2));
- el(g,"text",{x:X(150)-28,y:Y(71.2)+40,"text-anchor":"end",class:"sm"},"uns 150 mil milions**");
+// Benchmark: x = cost d'una trucada del test (cèntims d'euro), y = encert (%), radi = 5·√(milers de milions de paràmetres).
+// Cost dels oberts: temps de paret de cada execució del test × GPU × 3,79 $/h ÷ trucades (docs/cifras.md, jobs 49465462–49466881).
+(function(){const g=$("#pl"),X=c=>110+c*2560,Y=v=>570-(v-25)*10,R=b=>5*Math.sqrt(b),f=v=>v.toFixed(1).replace(".",",")+" %";
+ for(const v of[30,40,50,60,70,80]){el(g,"path",{d:`M110 ${Y(v)}H1660`,stroke:"#e2e6eb","stroke-width":2});el(g,"text",{x:94,y:Y(v)+8,"text-anchor":"end",class:"ax"},v+" %")}
+ el(g,"path",{d:"M110 570H1660",stroke:"#939ba3","stroke-width":2});
+ for(const c of[0,.1,.2,.3,.4,.5,.6]){el(g,"path",{d:`M${X(c)} 570v9`,stroke:"#939ba3","stroke-width":2});el(g,"text",{x:X(c),y:606,"text-anchor":"middle",class:"ax"},String(c).replace(".",","))}
+ el(g,"text",{x:110,y:6,class:"at"},"Encert al test");el(g,"text",{x:1660,y:644,"text-anchor":"end",class:"at"},"Cost d’una trucada del test · cèntims d’euro");
+ el(g,"text",{x:128,y:52,class:"sm"},"↖ Més encert, menys cost");
+ el(g,"path",{class:"draw",pathLength:1,style:"--d:1000",d:`M${X(.199)-18} ${Y(32.6)}Q${X(.111)} ${Y(32.6)} ${X(.111)} ${Y(67.4)+30}`,stroke:"#c00000","stroke-width":5,"stroke-linecap":"round",fill:"none","marker-end":"url(#ar)"});
+ const P=[["Claude Haiku 5.5",.30,71.2,150,"t"],["ALIA 40B",.495,43.9,40,"a"],["Qwen 35B",.161,45.5,35,"o"],["Mistral Small 24B",.307,62.1,24,"o"],["Salamandra 7B base",.199,32.6,7,"a"],["Qwen 4B",.098,53.0,4,"o"],["Salamandra 7B + el nostre LoRA",.111,67.4,7,"me"]];
+ P.forEach(([n,c,v,b,k],i)=>{const o={cx:X(c),cy:Y(v),r:R(b),class:"pop",style:`--d:${250+i*110}`,stroke:"#fff","stroke-width":3};
+  if(k==="t")Object.assign(o,{fill:"#ffffffcc",stroke:"#333","stroke-width":4});else o.fill={o:"#6f7a85",a:"#333",me:"#c00000"}[k];
+  el(el(g,"circle",o),"title",{},`${n}: ${f(v)} · ${String(c).replace(".",",")} cèntims · ${b} mil milions de paràmetres`)});
+ const L=(n,c,v,b,dy=9)=>el(g,"text",{x:X(c)+R(b)+12,y:Y(v)+dy},n+" · "+f(v));
+ el(g,"text",{x:X(.111)+26,y:Y(67.4)-6,class:"me"},"Salamandra 7B + LoRA");el(g,"text",{x:X(.111)+26,y:Y(67.4)+30,class:"me"},f(67.4));
+ el(g,"text",{x:X(.098)-R(4)-12,y:Y(53)+9,"text-anchor":"end"},"Qwen 4B · "+f(53));
+ el(g,"text",{x:X(.111)-18,y:Y(42),"text-anchor":"end",class:"me",style:"font-size:27px"},"+35 punts");
+ L("Qwen 35B",.161,45.5,35);L("Salamandra 7B base",.199,32.6,7);L("Mistral Small 24B",.307,62.1,24);L("ALIA 40B",.495,43.9,40);
+ el(g,"text",{x:X(.30)+R(150)+14,y:Y(71.2)-4},"Claude Haiku 5.5 · "+f(71.2));el(g,"text",{x:X(.30)+R(150)+14,y:Y(71.2)+28,class:"sm"},"cost estimat*");
+ // clau de mides
+ const kx=1050,ky=436;[[7,0],[40,62],[150,178]].forEach(([b,dx])=>{el(g,"circle",{cx:kx+dx,cy:ky+61-R(b),r:R(b),fill:"none",stroke:"#939ba3","stroke-width":2});el(g,"text",{x:kx+dx,y:ky+61+26,"text-anchor":"middle",class:"ax"},b===150?"150**":b)});
+ el(g,"text",{x:kx+262,y:ky+18,class:"at"},"Mida de la bola: milers de");el(g,"text",{x:kx+262,y:ky+48,class:"at"},"milions de paràmetres");
 })();
 
 document.querySelectorAll("[data-p]").forEach((s,k,all)=>{const d=document.createElement("div");d.className="ft";d.innerHTML=`<span class="wm" aria-hidden="true"><span>diuclar</span><i></i></span><b>${k+1} / ${all.length}</b>`;s.appendChild(d)});
