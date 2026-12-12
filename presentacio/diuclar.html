@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Diuclar · Equip 10</title>
-<!-- Pitch d'1:45 després del vídeo (1:16) i abans de la demo. Identitat del vídeo: blanc, grafit #333, un sol vermell #c00000 i Open Sans (OFL).
+<!-- Pitch de 2:20 després del vídeo (1:16) i abans de la demo (5:20 en total). Identitat del vídeo: blanc, grafit #333, un sol vermell #c00000 i Open Sans (OFL).
 El vermell només marca la marca, la Marta i el model ajustat. Tecles: fletxes, N notes amb el guió, T cronòmetre, F pantalla completa.
 ?demo=video canvia l'última pàgina per anunciar la demo gravada. Xifres: docs/cifras.md i docs/carga.md. -->
 <style>
@@ -78,28 +78,35 @@ svg text{font-family:"Open Sans",sans-serif}
 .dg .pill{font-size:21px;font-weight:700;letter-spacing:.2px;text-anchor:middle}
 .dg .pk{fill:#fff}.dg .po{fill:var(--ink)}
 
-/* 4 · per què funciona */
+/* 4 · per què funciona: quatre peces, cadascuna amb el seu dibuix i una frase */
 .why h1{top:92px;font-size:84px}
-.flow{left:96px;right:96px;top:240px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:52px}
-.node{position:relative;background:#fff;border:2px solid var(--line);border-radius:36px;padding:26px 30px 30px;height:184px;box-shadow:0 14px 34px #182b4314}
-.node h2{font-size:60px;font-weight:800;letter-spacing:-.05em;line-height:1.1}
-.node p{font-size:30px;color:var(--g);margin-top:6px;white-space:nowrap}
-.node:not(:last-child)::after{content:"";position:absolute;right:-36px;top:80px;width:18px;height:18px;border-top:6px solid var(--ink);border-right:6px solid var(--ink);transform:rotate(45deg)}
-.node.me{border:3px solid var(--red)}.node.me h2{color:var(--red)}
-.node.zoom{border-color:var(--ink);border-width:3px}
-.node.zoom::before{content:"";position:absolute;left:50%;bottom:-62px;width:3px;height:60px;background:var(--ink)}
-.inside{left:96px;right:96px;top:484px;height:440px;background:var(--soft);border:3px solid var(--ink);border-radius:40px;padding:26px 44px}
-.inside .k{font-size:26px;font-weight:700;color:var(--g);letter-spacing:.01em}
-.roles{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:20px}
-.role{position:relative;padding-right:56px}
-.role svg{width:76px;height:76px}
-.role h3{font-size:44px;font-weight:780;letter-spacing:-.04em;line-height:1.15;margin-top:10px}
-.role p{font-size:31px;color:var(--g);margin-top:4px;line-height:1.25}
-.role p b{color:var(--ink)}
-.role:not(:last-child)::after{content:"→";position:absolute;right:16px;top:8px;font-size:52px;font-weight:600;color:var(--ink);line-height:1}
-.role.call::after{content:"⇄"}
-.inside .rule{position:absolute;left:44px;right:44px;bottom:26px;font-size:35px;font-weight:700;letter-spacing:-.03em}
-.inside .rule span{font-weight:450;color:var(--g)}
+.parts{left:96px;right:96px;top:232px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:48px}
+.part{position:relative;background:#fff;border:2px solid var(--line);border-radius:36px;padding:24px 30px 30px;height:690px;box-shadow:0 14px 34px #182b4314}
+.part .k{font-size:24px;font-weight:700;color:var(--g);letter-spacing:.02em}
+.part h2{font-size:58px;font-weight:800;letter-spacing:-.05em;line-height:1.1;margin-top:2px}
+.part .viz{height:316px;margin-top:22px;display:flex;flex-direction:column;justify-content:center;gap:12px;border-top:2px solid var(--line);border-bottom:2px solid var(--line)}
+.part p{font-size:31px;color:var(--g);line-height:1.3;margin-top:22px;letter-spacing:-.02em}
+.part p b{color:var(--ink)}
+.part:not(:last-child)::after{content:"";position:absolute;right:-34px;top:64px;width:18px;height:18px;border-top:6px solid var(--ink);border-right:6px solid var(--ink);transform:rotate(45deg)}
+.part.me{border:3px solid var(--red)}.part.me h2{color:var(--red)}
+.api{background:var(--k);color:#fff;border-radius:18px;padding:14px 20px 16px;font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.api small{display:block;font-size:22px;font-weight:450;color:#c9ced4;letter-spacing:0;margin-top:2px}
+.down{font-size:40px;font-weight:600;line-height:.9;text-align:center;color:var(--ink)}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tools code{font:600 19px ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border:2px solid var(--line);border-radius:12px;padding:7px 9px}
+.tools span{font-size:23px;font-weight:700;color:var(--g);align-self:center;margin-left:4px}
+.who3{display:grid;gap:20px}
+.who3 div{display:flex;align-items:center;gap:16px;font-size:29px;letter-spacing:-.02em;line-height:1.2;color:var(--g)}
+.who3 b{color:var(--ink)}
+.who3 svg{width:60px;height:60px;flex:none}
+.bars{display:grid;gap:8px}
+.bars span{font-size:27px;font-weight:650;letter-spacing:-.02em}
+.bars span+i{margin-bottom:18px}
+.bars i{display:block;height:38px;border-radius:19px;background:#c9ced4;width:100%}
+.bars i.ok{background:var(--ink);width:52.8%;margin-bottom:0}
+.jump{line-height:1;white-space:nowrap}
+.jump span{display:block;font-size:46px;font-weight:700;color:var(--g);letter-spacing:-.04em}
+.jump strong{display:block;font-size:136px;font-weight:800;color:var(--red);letter-spacing:-.065em;margin-top:6px}
 
 /* 5 · benchmark */
 .bench h1{top:88px;font-size:72px}
@@ -174,7 +181,7 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="team"><span>Hugo Juanola · Nicolas Rosales · Alex Latorre · Robert Ostrozhinskiy</span><span>12 de desembre de 2026</span></div>
 </section>
 
-<section class="s prob" data-p data-t="12" data-n="Avui, sis mil persones trucaran al 012. Les atenen 350 agents, a sis euros la trucada. I a les deu de la nit, o en festiu, no contesta ningú.">
+<section class="s prob" data-p data-t="15" data-n="Avui, sis mil persones trucaran al 012. Les atenen 350 agents, a sis euros la trucada. I a les deu de la nit, o en festiu, no contesta ningú.">
 <div class="tag">Descripció del projecte</div>
 <p class="lead rise">Cada dia, el 012 rep</p>
 <div class="hero rise" style="--d:100"><strong data-count="6363">6.363</strong><span>trucades.</span></div>
@@ -186,7 +193,7 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="src">2.322.402 trucades el 2025, entre 365 dies · Feiners de 8 a 22 h; dissabtes i diumenges de 9 a 20 h (<a href="https://web.gencat.cat/ca/inici/actualitat/noticies/2026/11/el-012-allarga-l-horari-i-ara-tambe-aten-els-caps-de-setmana">gencat, novembre del 2026</a>) · Contracte del 2026: 16,78 M€ per uns 2,7 M de trucades</div>
 </section>
 
-<section class="s func" data-p data-t="15" data-n="És el repte 4: preguntar dades públiques en català, i nosaltres ho fem per telèfon. Preguntes, i respon en un segon. Si el talles, calla. I si vols una persona, hi entra amb tot el context.">
+<section class="s func" data-p data-t="20" data-n="És el repte 4: preguntar dades públiques en català, i nosaltres ho fem per telèfon. Preguntes, i respon en un segon. Si el talles, calla. I si vols una persona, hi entra amb tot el context.">
 <div class="tag">Repte 4 · Disseny funcional</div>
 <h1 class="rise"><span class="l">Truques i parles.</span> Respon en un segon.</h1>
 <p class="sub rise" style="--d:120"><b>Repte 4:</b> preguntar dades públiques en català. Nosaltres ho fem per telèfon.</p>
@@ -199,7 +206,7 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="src">Latència en una H100: primera frase del model, 674 ms (p50); fins al primer àudio amb la veu a la mateixa GPU, p95 d’1,43 s.</div>
 </section>
 
-<section class="s arch" data-p data-t="15" data-n="Per dins, Pipecat porta la trucada. Whisper escolta i Salamandra decideix: dos models del Projecte Aina. Un verificador revisa la resposta abans de dir-la. I la veu, Vermut, està entrenada amb dades d’Aina.">
+<section class="s arch" data-p data-t="20" data-n="Per dins, Pipecat porta la trucada. Whisper escolta i Salamandra decideix: dos models del Projecte Aina. Un verificador revisa la resposta abans de dir-la. I la veu, Vermut, està entrenada amb dades d’Aina.">
 <div class="tag">Disseny tècnic · Models Aina</div><h1><span class="l">Tot passa dins de</span> la mateixa trucada.</h1>
 <svg class="dg" viewBox="0 0 1920 760" role="img" aria-label="La trucada és una línia contínua. Pipecat engloba els cinc components: Whisper i Salamandra, del Projecte Aina, amb fonts oficials per MCP; un verificador; i Vermut, entrenat amb dades d’Aina, que torna la veu a la línia. La Marta rep la transcripció i entra a la mateixa línia.">
 <rect x="96" y="150" width="1304" height="590" rx="44" fill="#f5f7fa" stroke="#cfd5dc" stroke-width="2.5"/><text class="n" x="132" y="650">Pipecat</text><text x="132" y="690">Porta els torns</text>
@@ -220,27 +227,27 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="src">Salamandra 7B FC + LoRA v2 · Whisper català 3.370 h · Vermut (CC BY-NC-SA) · Pipecat, FastAPI i vLLM a MareNostrum 5</div>
 </section>
 
-<section class="s why" data-p data-t="30" data-n="Per què funciona? Salamandra no respon de memòria: crida eines, un MCP sobre les dades obertes de la Generalitat. Per mesurar-ho hem fet DiuBench: Claude escriu les tasques des de fitxes reals, un altre model fa de ciutadà i truca, i la nota la posa codi, no un model. Les converses que aproven, 380, són el dataset. I amb elles ajustem Salamandra: un LoRA, vint minuts de GPU.">
+<section class="s why" data-p data-t="45" data-n="Per què funciona? Quatre peces. U, el MCP: connectem Salamandra a l’API de dades obertes de la Generalitat, on hi ha la fitxa de cada tràmit. En vam fer nou eines, poques i petites, perquè un model de set mil milions les triï bé. Dos, l’avaluació: Claude escriu les trucades de prova a partir de fitxes reals, un altre model fa de ciutadà, i la nota la posa codi: o ho fa tot bé, o suspèn. Tres, el dataset: dos models més grans fan set-centes trucades i ens quedem les 380 que aproven. I quatre, el LoRA: amb aquestes converses ajustem Salamandra en vint minuts.">
 <div class="tag">Disseny tècnic · Per què funciona</div>
 <h1 class="rise">Per què funciona?</h1>
-<div class="flow">
-<div class="node rise" style="--d:200"><h2>MCP</h2><p>Eines i dades obertes</p></div>
-<div class="node zoom rise" style="--d:400"><h2>DiuBench</h2><p>76 trucades de test</p></div>
-<div class="node rise" style="--d:600"><h2>Dataset</h2><p>380 converses bones</p></div>
-<div class="node me rise" style="--d:800"><h2>LoRA</h2><p>22 min · 33 % → 67 %</p></div>
+<div class="parts">
+<div class="part rise" style="--d:200"><div class="k">01</div><h2>MCP</h2>
+<div class="viz"><div class="api">API de dades obertes<small>Tràmits de la Generalitat</small></div><div class="down">↓</div><div class="tools"><code>buscar_tramit</code><code>ver_tramit</code><code>reservar_cita</code><span>+6 eines</span></div></div>
+<p>Vam passar de 68 eines a <b>9</b>: prou poques perquè un model petit les triï bé.</p></div>
+<div class="part rise" style="--d:450"><div class="k">02</div><h2>Avaluació</h2>
+<div class="viz"><div class="who3"><div><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><path d="M26 20h17l8 8v28H26z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M32 36h13M32 44h13" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg><span><b>Claude</b> escriu les trucades</span></div><div><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><circle cx="38" cy="30" r="9" fill="#fff"/><path d="M21 58a17 17 0 0 1 34 0z" fill="#fff"/></svg><span><b>Nemotron</b> fa de ciutadà</span></div><div><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><path d="M23 39l11 11 20-23" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Codi</b> posa la nota</span></div></div></div>
+<p><b>76 trucades</b> de test. O ho fa tot bé, o suspèn.</p></div>
+<div class="part rise" style="--d:700"><div class="k">03</div><h2>Dataset</h2>
+<div class="viz"><div class="bars"><span>720 de Qwen i Mistral</span><i></i><span>380 aproven</span><i class="ok"></i></div></div>
+<p>Salamandra només aprèn de les trucades que <b>aproven</b> l’avaluació.</p></div>
+<div class="part me rise" style="--d:950"><div class="k">04</div><h2>LoRA</h2>
+<div class="viz"><div class="jump"><span>33 % →</span><strong>67 %</strong></div></div>
+<p>Ajustem Salamandra amb el dataset: <b>22 minuts</b> en una H100.</p></div>
 </div>
-<div class="inside rise" style="--d:1000"><div class="k">DiuBench, per dins</div>
-<div class="roles">
-<div class="role"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><path d="M26 20h17l8 8v28H26z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M32 36h13M32 44h13" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg><h3>Tasques</h3><p>Les escriu <b>Claude</b> des de fitxes reals</p></div>
-<div class="role call"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><circle cx="38" cy="30" r="9" fill="#fff"/><path d="M21 58a17 17 0 0 1 34 0z" fill="#fff"/></svg><h3>Ciutadà</h3><p>El simula <b>Nemotron 49B</b></p></div>
-<div class="role"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><g fill="#fff"><rect x="19" y="33" width="5" height="10" rx="2.5"/><rect x="28" y="26" width="5" height="24" rx="2.5"/><rect x="37" y="19" width="5" height="38" rx="2.5"/><rect x="46" y="27" width="5" height="22" rx="2.5"/><rect x="55" y="33" width="5" height="10" rx="2.5"/></g></svg><h3>Agent</h3><p>El model que provem, amb el MCP</p></div>
-<div class="role"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><path d="M23 39l11 11 20-23" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Nota</h3><p>La posa <b>codi</b>, no un altre model</p></div>
-</div>
-<p class="rule">Aprova només si ho fa tot bé. <span>Test xifrat, obert un sol cop.</span></p></div>
-<div class="src">MCP sobre «Tràmits de la Generalitat de Catalunya» (analisi.transparenciacatalunya.cat) · 36 consultes, 30 gestions i 10 d’un tràmit no vist · Dataset: 720 trucades de Qwen i Mistral, 380 aprovades</div>
+<div class="src">API: «Tràmits de la Generalitat de Catalunya», a analisi.transparenciacatalunya.cat · Test xifrat, obert un sol cop: 36 consultes, 30 gestions i 10 d’un tràmit no vist · Nemotron: Llama 3.3 Nemotron Super 49B</div>
 </section>
 
-<section class="s bench" data-p data-t="23" data-n="El resultat, a DiuBench. A l’eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, per un terç del seu cost. I GPT, amb menys encert, costa cinquanta vegades més.">
+<section class="s bench" data-p data-t="30" data-n="El resultat. A l’eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, per un terç del seu cost. I GPT, amb menys encert, costa cinquanta vegades més.">
 <div class="tag">Disseny tècnic · DiuBench</div>
 <h1 class="rise"><span class="l">67 % d’encert</span> per 0,1 cèntims la trucada.</h1>
 <div class="key"><span style="--c:#c00000"><i></i>Salamandra + el nostre LoRA</span><span style="--c:#333"><i></i>Projecte Aina</span><span style="--c:#6f7a85"><i></i>Altres oberts</span><span style="--c:#fff;--b:#333"><i></i>Tancat</span></div>
@@ -293,7 +300,7 @@ svg text{font-family:"Open Sans",sans-serif}
 </main>
 <script>
 const $=q=>document.querySelector(q),stage=$("#stage"),S=[...document.querySelectorAll(".s")];
-const NS="http://www.w3.org/2000/svg",TOTAL=105;
+const NS="http://www.w3.org/2000/svg",TOTAL=140;
 const el=(p,n,a={},t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p.appendChild(e);return e};
 function rng(seed){let s=seed;return()=>(s=(s*1664525+1013904223)>>>0)/4294967296}
 

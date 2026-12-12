@@ -1,28 +1,28 @@
-# Guió del pitch · 1:45
+# Guió del pitch · 2:20
 
-Va després del vídeo (1:16) i abans de la demo. Parla una sola persona. La presentació és
+Va després del vídeo (1:16) i abans de la demo. Amb una demo d'1:40 com a màxim, tot plegat fa 5:16; el límit és 5:40. Parla una sola persona. La presentació és
 [diuclar.html](diuclar.html).
 
 ## Com es fa servir
 
 - **Fletxes o espai:** canvien de pàgina.
 - **N:** mostra el guió de la pàgina i quan ha d'acabar.
-- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar d'1:45.
+- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar de 2:20.
 - **F:** pantalla completa. **Inici:** torna a la portada i posa el cronòmetre a zero.
 - **Demo gravada:** obre `diuclar.html?demo=video`. L'última pàgina anuncia el vídeo de la demo en lloc de la trucada en directe.
 
-La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins l'1:45.
+La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins els 2:20.
 
 ## El guió
 
 | Pàgina | Temps | Acaba a |
 |---|---:|---:|
-| 1 · El problema | 12 s | 0:12 |
-| 2 · Repte 4 i disseny funcional | 15 s | 0:27 |
-| 3 · Disseny tècnic | 15 s | 0:42 |
-| 4 · Per què funciona | 30 s | 1:12 |
-| 5 · DiuBench | 23 s | 1:35 |
-| 6 · Demo | 10 s | 1:45 |
+| 1 · El problema | 15 s | 0:15 |
+| 2 · Repte 4 i disseny funcional | 20 s | 0:35 |
+| 3 · Disseny tècnic | 20 s | 0:55 |
+| 4 · Per què funciona | 45 s | 1:40 |
+| 5 · Benchmark | 30 s | 2:10 |
+| 6 · Demo | 10 s | 2:20 |
 
 **1 · El problema**
 
@@ -38,11 +38,19 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 
 **4 · Per què funciona**
 
-> Per què funciona? Salamandra no respon de memòria: crida eines, un MCP sobre les dades obertes de la Generalitat. Per mesurar-ho hem fet DiuBench: Claude escriu les tasques des de fitxes reals, un altre model fa de ciutadà i truca, i la nota la posa codi, no un model. Les converses que aproven, 380, són el dataset. I amb elles ajustem Salamandra: un LoRA, vint minuts de GPU.
+> Per què funciona? Quatre peces.
+>
+> U, el MCP: connectem Salamandra a l'API de dades obertes de la Generalitat, on hi ha la fitxa de cada tràmit. En vam fer nou eines, poques i petites, perquè un model de set mil milions les triï bé.
+>
+> Dos, l'avaluació: Claude escriu les trucades de prova a partir de fitxes reals, un altre model fa de ciutadà, i la nota la posa codi: o ho fa tot bé, o suspèn.
+>
+> Tres, el dataset: dos models més grans fan set-centes trucades i ens quedem les 380 que aproven.
+>
+> I quatre, el LoRA: amb aquestes converses ajustem Salamandra en vint minuts.
 
-**5 · DiuBench**
+**5 · Benchmark**
 
-> El resultat, a DiuBench. A l'eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, per un terç del seu cost. I GPT, amb menys encert, costa cinquanta vegades més.
+> El resultat. A l'eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, per un terç del seu cost. I GPT, amb menys encert, costa cinquanta vegades més.
 
 **6 · Demo**
 
@@ -59,6 +67,7 @@ Amb la demo gravada: «Prou diapositives. Mireu la trucada: és la demo, gravada
 | 22:00 i festius | Feiners de 8 a 22 h; dissabtes i diumenges de 9 a 20 h; festius tancat ([gencat](https://web.gencat.cat/ca/inici/actualitat/noticies/2026/11/el-012-allarga-l-horari-i-ara-tambe-aten-els-caps-de-setmana)) |
 | 6,2 € per trucada | Contracte del 2026, 16,78 M€, per uns 2,7 M de trucades ([carga.md](../docs/carga.md)) |
 | 674 ms i p95 d'1,43 s | Primera frase del model al test; primer àudio amb OmniVoice a la mateixa H100 ([cifras.md](../docs/cifras.md)) |
+| De 68 eines a 9 | El MCP general té 68 eines i uns 34.000 tokens d'esquema; el del telèfon, 9 eines i uns 3.000 ([mcp.md](../docs/mcp.md)) |
 | API de dades obertes | Dataset «Tràmits de la Generalitat de Catalunya» (`mpt8-vn6c`) a analisi.transparenciacatalunya.cat, més equipaments i catàleg de procediments ([mcp.md](../docs/mcp.md)) |
 | 76 trucades de test | 36 de consulta, 30 de gestió i 10 d'un tràmit que el LoRA no va veure ([cifras.md](../docs/cifras.md)) |
 | 720 i 380 converses | Qwen 3.5 4B i Mistral Small 3.2 fan les 180 tasques d'entrenament dues vegades cadascun; se'n queden 380 d'aprovades i segures ([cifras.md](../docs/cifras.md)) |
@@ -86,7 +95,7 @@ L'eix X és el que costa executar una trucada del test amb cada model, en cènti
 
 ## El que cal saber si pregunten
 
-- **Qui fa què a DiuBench.** Les tasques les escriu Claude a partir de plantilles i de fitxes reals; el codi comprova que cada fet clau surt de la fitxa i en revisem 30 a mà. El ciutadà el simula Llama 3.3 Nemotron Super 49B, que no és candidat. La nota la calcula codi sobre el que el model ha fet a la trucada; no hi ha cap jutge LLM.
+- **Qui fa què a l'avaluació.** Les tasques les escriu Claude a partir de plantilles i de fitxes reals; el codi comprova que cada fet clau surt de la fitxa i en revisem 30 a mà. El ciutadà el simula Llama 3.3 Nemotron Super 49B, que no és candidat. La nota la calcula codi sobre el que el model ha fet a la trucada; no hi ha cap jutge LLM.
 - **Per què només un 67 %.** Una trucada aprova si ho fa tot bé: el tràmit correcte, els fets clau, cap xifra inventada i res enviat sense confirmar. El millor model tancat fa un 71 %.
 - **Vermut no és un model d'Aina.** És un ajust de Fun-CosyVoice3 fet per Fabrício Carraro amb dades d'Aina (ParlamentParla v3 i LaFresCat) i Glissando-ca. La llicència és CC BY-NC-SA.
 - **La mida de Claude Haiku 5.5 no és pública.** Els 150 mil milions són una estimació nostra. Les externes van de 50 a 500 mil milions.
