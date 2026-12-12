@@ -26,7 +26,7 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 
 **1 · El problema**
 
-> Avui, sis mil persones trucaran al 012. Les atenen 350 agents, a sis euros la trucada. I a les deu de la nit, o en festiu, no contesta ningú.
+> L'any passat, el 012 va atendre més de dos milions de trucades. Les atenen 350 agents, a sis euros la trucada. I a les deu de la nit, o en festiu, no contesta ningú.
 
 **2 · Repte 4 i disseny funcional**
 
@@ -62,7 +62,7 @@ Amb la demo gravada: «Prou diapositives. Mireu la trucada: és la demo, gravada
 
 | Xifra | Font |
 |---|---|
-| 6.363 trucades al dia | 2.322.402 trucades el 2025, entre 365 dies ([plan.md](../docs/plan.md)) |
+| 2,32 milions de trucades | 2.322.402 trucades el 2025, el màxim des del 2017 ([plan.md](../docs/plan.md)) |
 | 350 agents | Nota del Govern, novembre del 2026 ([plan.md](../docs/plan.md)) |
 | 22:00 i festius | Feiners de 8 a 22 h; dissabtes i diumenges de 9 a 20 h; festius tancat ([gencat](https://web.gencat.cat/ca/inici/actualitat/noticies/2026/11/el-012-allarga-l-horari-i-ara-tambe-aten-els-caps-de-setmana)) |
 | 6,2 € per trucada | Contracte del 2026, 16,78 M€, per uns 2,7 M de trucades ([carga.md](../docs/carga.md)) |
