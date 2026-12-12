@@ -115,7 +115,7 @@ Colores de identidad del PIV, que no se usan en la interfaz: rojo Pantone 485 `#
   - **«Les últimes resoltes»**: las 6 últimas (`DONE_ON_BOARD`), en gris y con punto apagado; solo si se piden.
 - Debajo, una línea: «17 resoltes per Diuclar» y **Veure-les ›** / **Amaga-les**; el navegador lo recuerda.
 - **No hay botones en la bandeja:** una fila en línia se abre a la derecha, que tiene **Atén la trucada** en el aviso (el clic está dentro de la llamada, así que el audio arranca a la primera). Abrir una que ha colgado es revisarla.
-- **Arriba a la izquierda, el saludo** a 700 («Bon dia» de 6 a 14 h, «Bona tarda» hasta las 21 h, «Bona nit» después, con la hora de Madrid sea cual sea la del portátil, y el nombre). Cambia solo con la página abierta.
+- **Arriba a la izquierda, el saludo** a 700 («Bon dia» de 6 a 14 h, «Bona tarda» hasta las 21 h, «Bona nit» después, con la hora de Madrid sea cual sea la del portátil, y el nombre). Cambia solo con la página abierta. Debajo, en gris: «Totes les trucades, en un sol lloc.»
 - **A la derecha:** sin elegir, la marca y «Tria una trucada» (o «N trucades et necessiten»). Al elegir, `consola?trucada=<id>&incrustat=1`: sin cabecera propia, más compacta. La URL guarda la elegida (`?seleccionada=`).
 - El título de la pestaña lleva el número de llamadas en rojo («(1) diuclar: les trucades»).
 - **Demo:** la etiqueta DEMO (solo en `eval/voz/consola_demo.py`) se esconde y vuelve con **Ctrl+P** (⌘P), también con el foco dentro de la llamada, y el navegador lo recuerda. En el pitch no se ve.
