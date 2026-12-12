@@ -1,17 +1,17 @@
-# Guió del pitch · 2:20
+# Guió del pitch · 2:25
 
-Va després del vídeo (1:16) i abans de la demo. Amb una demo d'1:40 com a màxim, tot plegat fa 5:16; el límit és 5:40. Parla una sola persona. La presentació és
+Va després del vídeo (1:16) i abans de la demo. Amb una demo d'1:35 com a màxim, tot plegat fa 5:16; el límit és 5:40. Parla una sola persona. La presentació és
 [diuclar.html](diuclar.html).
 
 ## Com es fa servir
 
 - **Fletxes o espai:** canvien de pàgina.
 - **N:** mostra el guió de la pàgina i quan ha d'acabar.
-- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar de 2:20.
+- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar de 2:25.
 - **F:** pantalla completa. **Inici:** torna a la portada i posa el cronòmetre a zero.
 - **Demo gravada:** obre `diuclar.html?demo=video`. L'última pàgina anuncia el vídeo de la demo en lloc de la trucada en directe.
 
-La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins els 2:20.
+La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins els 2:25.
 
 ## El guió
 
@@ -20,9 +20,9 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 | 1 · El problema | 15 s | 0:15 |
 | 2 · Repte 4 i disseny funcional | 20 s | 0:35 |
 | 3 · Disseny tècnic | 20 s | 0:55 |
-| 4 · Per què funciona | 45 s | 1:40 |
-| 5 · Benchmark | 30 s | 2:10 |
-| 6 · Demo | 10 s | 2:20 |
+| 4 · Per què funciona | 50 s | 1:45 |
+| 5 · Benchmark | 30 s | 2:15 |
+| 6 · Demo | 10 s | 2:25 |
 
 **1 · El problema**
 
@@ -40,17 +40,17 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 
 > Per què funciona? Quatre peces.
 >
-> U, el MCP: connectem Salamandra a l'API de dades obertes de la Generalitat, on hi ha la fitxa de cada tràmit. En vam fer nou eines, poques i petites, perquè un model de set mil milions les triï bé.
+> U, el MCP: nou eines connectades a l'API de dades obertes de la Generalitat. Amb unes, Salamandra busca el tràmit i en llegeix la fitxa; amb les altres fa la gestió.
 >
-> Dos, l'avaluació: Claude escriu les trucades de prova a partir de fitxes reals, un altre model fa de ciutadà, i la nota la posa codi: o ho fa tot bé, o suspèn.
+> Dos, l'avaluació: 76 trucades de prova. Cada una aprova només si obre la fitxa correcta, diu els passos clau, no s'inventa cap xifra i confirma abans d'enviar res. La nota és quantes n'aprova.
 >
-> Tres, el dataset: dos models més grans fan set-centes trucades i ens quedem les 380 que aproven.
+> Tres, el dataset: dos altres models atenen 720 trucades d'entrenament, passen la mateixa avaluació, i les 380 aprovades són l'exemple que Salamandra imita.
 >
-> I quatre, el LoRA: amb aquestes converses ajustem Salamandra en vint minuts.
+> I quatre, el LoRA: amb aquests exemples ajustem Salamandra en vint minuts.
 
 **5 · Benchmark**
 
-> El resultat. A l'eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, per un terç del seu cost. I GPT, amb menys encert, costa cinquanta vegades més.
+> El resultat. A l'eix, el que costa cada trucada; la bola és la mida del model. Salamandra, amb el nostre LoRA, passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, amb un model vint vegades més petit i per un terç del preu. I GPT, amb menys encert, costa cinquanta vegades més.
 
 **6 · Demo**
 
@@ -67,7 +67,7 @@ Amb la demo gravada: «Prou diapositives. Mireu la trucada: és la demo, gravada
 | 22:00 i festius | Feiners de 8 a 22 h; dissabtes i diumenges de 9 a 20 h; festius tancat ([gencat](https://web.gencat.cat/ca/inici/actualitat/noticies/2026/11/el-012-allarga-l-horari-i-ara-tambe-aten-els-caps-de-setmana)) |
 | 6,2 € per trucada | Contracte del 2026, 16,78 M€, per uns 2,7 M de trucades ([carga.md](../docs/carga.md)) |
 | 674 ms i p95 d'1,43 s | Primera frase del model al test; primer àudio amb OmniVoice a la mateixa H100 ([cifras.md](../docs/cifras.md)) |
-| De 68 eines a 9 | El MCP general té 68 eines i uns 34.000 tokens d'esquema; el del telèfon, 9 eines i uns 3.000 ([mcp.md](../docs/mcp.md)) |
+| 9 eines | 3 de consulta (`buscar_tramit`, `ver_tramit`, `oficines_properes`) i 6 de gestió simulada (formulari, sol·licitud, dues de cita, expedient i traspàs) ([mcp.md](../docs/mcp.md)) |
 | API de dades obertes | Dataset «Tràmits de la Generalitat de Catalunya» (`mpt8-vn6c`) a analisi.transparenciacatalunya.cat, més equipaments i catàleg de procediments ([mcp.md](../docs/mcp.md)) |
 | 76 trucades de test | 36 de consulta, 30 de gestió i 10 d'un tràmit que el LoRA no va veure ([cifras.md](../docs/cifras.md)) |
 | 720 i 380 converses | Qwen 3.5 4B i Mistral Small 3.2 fan les 180 tasques d'entrenament dues vegades cadascun; se'n queden 380 d'aprovades i segures ([cifras.md](../docs/cifras.md)) |
@@ -80,7 +80,7 @@ Amb la demo gravada: «Prou diapositives. Mireu la trucada: és la demo, gravada
 L'eix X és el que costa executar una trucada del test amb cada model, en cèntims d'euro.
 
 - **Models oberts:** temps de paret de l'execució del test, per les GPU que ocupa el model, a 3,79 $ l'hora (H100 de Lambda), entre les trucades fetes. El test corre amb unes 21 trucades alhora. El canvi és 1 € = 1,0957 $.
-- **Claude Haiku 5.5 i GPT-6.2 Sol:** uns 30.000 tokens d'entrada i 650 de sortida per trucada (la mitjana dels oberts), a preu de llista: 0,10 $ i 0,50 $ per milió per a Haiku; 2 $ i 10 $ per a GPT. No compta el raonament ni la memòria cau de prompts. És una estimació: no vam desar-ne els tokens.
+- **Claude Haiku 5.5 i GPT-6.2 Sol:** uns 30.000 tokens d'entrada i 650 de sortida per trucada (la mitjana dels oberts), a preu de llista: 0,10 $ i 0,50 $ per milió per a Haiku; 2 $ i 10 $ per a GPT. No compta el raonament ni la memòria cau de prompts. El preu és el de l'API; el nombre de tokens és la mitjana de les nostres execucions, perquè no vam desar els seus.
 
 | Model | Temps | Trucades | GPU | Cèntims per trucada | Encert |
 |---|---:|---:|---:|---:|---:|
@@ -90,8 +90,8 @@ L'eix X és el que costa executar una trucada del test amb cada model, en cènti
 | Salamandra 7B base | 629 s | 304 | 1 | 0,20 | 32,6 % |
 | Mistral Small 3.2 24B | 972 s | 304 | 1 | 0,31 | 62,1 % |
 | ALIA 40B | 196 s | 76 | 2 | 0,50 | 43,9 % |
-| Claude Haiku 5.5 | — | 76 | — | 0,30 (estimat) | 71,2 % |
-| GPT-6.2 Sol | — | 76 | — | 6,1 (estimat, fora de l'eix) | 62,1 % |
+| Claude Haiku 5.5 | — | 76 | — | 0,30 (preu d'API) | 71,2 % |
+| GPT-6.2 Sol | — | 76 | — | 6,1 (preu d'API, fora de l'eix) | 62,1 % |
 
 ## El que cal saber si pregunten
 
