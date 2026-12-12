@@ -1,17 +1,17 @@
-# Guió del pitch · 2:30
+# Guió del pitch · 2:25
 
-Va després del vídeo (1:16) i abans de la demo. Amb una demo d'1:30 com a màxim, tot plegat fa 5:16; el límit és 5:40. Parla una sola persona. La presentació és
+Va després del vídeo (1:16) i abans de la demo. Amb una demo d'1:35 com a màxim, tot plegat fa 5:16; el límit és 5:40. Parla una sola persona. La presentació és
 [diuclar.html](diuclar.html).
 
 ## Com es fa servir
 
 - **Fletxes o espai:** canvien de pàgina.
 - **N:** mostra el guió de la pàgina i quan ha d'acabar.
-- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar de 2:30.
+- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar de 2:25.
 - **F:** pantalla completa. **Inici:** torna a la portada i posa el cronòmetre a zero.
 - **Demo gravada:** obre `diuclar.html?demo=video`. L'última pàgina anuncia el vídeo de la demo en lloc de la trucada en directe.
 
-La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins els 2:30.
+La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins els 2:25.
 
 ## El guió
 
@@ -20,9 +20,9 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 | 1 · El problema | 15 s | 0:15 |
 | 2 · Repte 4 i disseny funcional | 20 s | 0:35 |
 | 3 · Disseny tècnic | 20 s | 0:55 |
-| 4 · Per què funciona | 55 s | 1:50 |
-| 5 · Benchmark | 30 s | 2:20 |
-| 6 · Demo | 10 s | 2:30 |
+| 4 · Per què funciona | 50 s | 1:45 |
+| 5 · Benchmark | 30 s | 2:15 |
+| 6 · Demo | 10 s | 2:25 |
 
 **1 · El problema**
 
@@ -40,11 +40,11 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 
 > Per què funciona? Quatre peces.
 >
-> U, el MCP. Quan algú demana el carnet de família nombrosa, Salamandra no respon de memòria: crida una eina, l'API de dades obertes de la Generalitat li torna la fitxa oficial, i això és el que diu.
+> U, el MCP: Salamandra crida una eina, l'API de dades obertes de la Generalitat li torna la fitxa oficial, i respon amb això.
 >
-> Dos, l'avaluació: 76 trucades senceres, d'uns sis torns, amb un ciutadà simulat que té nom, ciutat i un objectiu. Corregim el que el model fa, no el que diu: la fitxa correcta, els passos clau, cap xifra inventada, i confirmar abans d'enviar.
+> Dos, l'avaluació: 76 trucades de prova, d'uns sis torns. Una trucada aprova si obre la fitxa correcta, diu els passos clau, no s'inventa cap xifra i confirma abans d'enviar.
 >
-> Tres, el dataset: dos altres models atenen 720 trucades d'entrenament, passen la mateixa avaluació, i les 380 aprovades són l'exemple que Salamandra imita.
+> Tres, el dataset: dos altres models atenen 720 trucades d'entrenament, i ens quedem les 380 que aproven.
 >
 > I quatre, el LoRA: amb aquests exemples ajustem Salamandra en vint minuts.
 
