@@ -21,7 +21,7 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 | 2 · Repte 4 i disseny funcional | 15 s | 0:27 |
 | 3 · Disseny tècnic | 15 s | 0:42 |
 | 4 · Per què funciona | 30 s | 1:12 |
-| 5 · Benchmark | 23 s | 1:35 |
+| 5 · DiuBench | 23 s | 1:35 |
 | 6 · Demo | 10 s | 1:45 |
 
 **1 · El problema**
@@ -38,11 +38,11 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 
 **4 · Per què funciona**
 
-> Per què funciona? Salamandra no respon de memòria: crida eines, un MCP, que llegeixen el catàleg de tràmits a l'API de dades obertes de la Generalitat. Per mesurar-ho, un ciutadà simulat fa trucades senceres, i una trucada només aprova si tot és correcte. Dos models més grans fan les trucades d'entrenament; ens quedem les 380 que aproven, i amb elles ajustem Salamandra: un LoRA, vint minuts de GPU.
+> Per què funciona? Salamandra no respon de memòria: crida eines, un MCP sobre les dades obertes de la Generalitat. Per mesurar-ho hem fet DiuBench: Claude escriu les tasques des de fitxes reals, un altre model fa de ciutadà i truca, i la nota la posa codi, no un model. Les converses que aproven, 380, són el dataset. I amb elles ajustem Salamandra: un LoRA, vint minuts de GPU.
 
-**5 · Benchmark**
+**5 · DiuBench**
 
-> El resultat. A l'eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent, i el test és dur: el millor model tancat fa 71. Nosaltres ens hi quedem a quatre punts, amb un model molt més petit i per un terç del cost.
+> El resultat, a DiuBench. A l'eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, per un terç del seu cost. I GPT, amb menys encert, costa cinquanta vegades més.
 
 **6 · Demo**
 
@@ -71,7 +71,7 @@ Amb la demo gravada: «Prou diapositives. Mireu la trucada: és la demo, gravada
 L'eix X és el que costa executar una trucada del test amb cada model, en cèntims d'euro.
 
 - **Models oberts:** temps de paret de l'execució del test, per les GPU que ocupa el model, a 3,79 $ l'hora (H100 de Lambda), entre les trucades fetes. El test corre amb unes 21 trucades alhora. El canvi és 1 € = 1,0957 $.
-- **Claude Haiku 5.5:** uns 30.000 tokens d'entrada i 650 de sortida per trucada (la mitjana dels oberts), a preu de llista (0,10 $ i 0,50 $ per milió). No compta el raonament ni la memòria cau de prompts. És una estimació: no vam desar-ne els tokens.
+- **Claude Haiku 5.5 i GPT-6.2 Sol:** uns 30.000 tokens d'entrada i 650 de sortida per trucada (la mitjana dels oberts), a preu de llista: 0,10 $ i 0,50 $ per milió per a Haiku; 2 $ i 10 $ per a GPT. No compta el raonament ni la memòria cau de prompts. És una estimació: no vam desar-ne els tokens.
 
 | Model | Temps | Trucades | GPU | Cèntims per trucada | Encert |
 |---|---:|---:|---:|---:|---:|
@@ -82,12 +82,15 @@ L'eix X és el que costa executar una trucada del test amb cada model, en cènti
 | Mistral Small 3.2 24B | 972 s | 304 | 1 | 0,31 | 62,1 % |
 | ALIA 40B | 196 s | 76 | 2 | 0,50 | 43,9 % |
 | Claude Haiku 5.5 | — | 76 | — | 0,30 (estimat) | 71,2 % |
+| GPT-6.2 Sol | — | 76 | — | 6,1 (estimat, fora de l'eix) | 62,1 % |
 
 ## El que cal saber si pregunten
 
+- **Qui fa què a DiuBench.** Les tasques les escriu Claude a partir de plantilles i de fitxes reals; el codi comprova que cada fet clau surt de la fitxa i en revisem 30 a mà. El ciutadà el simula Llama 3.3 Nemotron Super 49B, que no és candidat. La nota la calcula codi sobre el que el model ha fet a la trucada; no hi ha cap jutge LLM.
 - **Per què només un 67 %.** Una trucada aprova si ho fa tot bé: el tràmit correcte, els fets clau, cap xifra inventada i res enviat sense confirmar. El millor model tancat fa un 71 %.
 - **Vermut no és un model d'Aina.** És un ajust de Fun-CosyVoice3 fet per Fabrício Carraro amb dades d'Aina (ParlamentParla v3 i LaFresCat) i Glissando-ca. La llicència és CC BY-NC-SA.
 - **La mida de Claude Haiku 5.5 no és pública.** Els 150 mil milions són una estimació nostra. Les externes van de 50 a 500 mil milions.
+- **La mida de GPT-6.2 Sol tampoc és pública.** A la gràfica surt amb vora discontínua i sense mida, després del tall de l'eix.
 - **«Un terç del cost» de Haiku** compara la nostra GPU al test amb el seu preu de llista. Amb memòria cau de prompts, Haiku sortiria més barat que aquesta estimació.
 - **El cost del test no és el de producció.** Al test, la GPU atén unes 21 trucades de text alhora. En una trucada real, amb el reconeixement de veu a la mateixa GPU, són 0,02 €.
 - **La diferència amb Mistral Small no és concloent** (+4,9 punts, IC del 95 % de −3,3 a 12,8).

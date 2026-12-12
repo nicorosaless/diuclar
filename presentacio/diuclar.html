@@ -80,34 +80,39 @@ svg text{font-family:"Open Sans",sans-serif}
 
 /* 4 · per què funciona */
 .why h1{top:92px;font-size:84px}
-.cards{left:96px;right:96px;top:226px;display:grid;grid-template-columns:repeat(4,1fr);gap:30px}
-.cardw{position:relative;background:#fff;border:2px solid var(--line);border-radius:36px;padding:26px 30px 28px;height:432px;box-shadow:0 14px 34px #182b4314}
-.cardw .k{font-size:24px;font-weight:700;color:var(--g);letter-spacing:.02em}
-.cardw h2{font-size:54px;font-weight:780;letter-spacing:-.045em;line-height:1.1;margin-top:4px}
-.cardw h3{font-size:30px;font-weight:700;letter-spacing:-.03em;line-height:1.2;margin-top:14px}
-.cardw p{font-size:28px;color:var(--g);margin-top:10px;line-height:1.32}
-.cardw code{display:block;margin-top:16px;font:600 20px ui-monospace,Menlo,Consolas,monospace;background:var(--k);color:#fff;border-radius:14px;padding:11px 14px;white-space:nowrap}
-.cardw code.res{background:var(--red);font-family:inherit;font-size:25px;font-weight:750;letter-spacing:-.02em}
-.cardw.me{border:3px solid var(--red)}.cardw.me h2{color:var(--red)}
-.cardw:not(:last-child)::after{content:"";position:absolute;right:-23px;top:60px;width:14px;height:14px;border-top:5px solid var(--ink);border-right:5px solid var(--ink);transform:rotate(45deg);z-index:2}
-.rules{left:96px;right:96px;top:690px;background:var(--soft);border:2px solid var(--line);border-radius:36px;padding:24px 36px 28px}
-.rules h3{font-size:25px;font-weight:700;color:var(--g);letter-spacing:.02em}
-.rules ul{list-style:none;padding:0;margin-top:10px;display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:44px}
-.rules li{font-size:28px;line-height:1.3;letter-spacing:-.02em;color:var(--g)}
-.rules li b{display:block;font-size:34px;letter-spacing:-.035em;margin-bottom:4px;color:var(--ink)}
+.flow{left:96px;right:96px;top:240px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:52px}
+.node{position:relative;background:#fff;border:2px solid var(--line);border-radius:36px;padding:26px 30px 30px;height:184px;box-shadow:0 14px 34px #182b4314}
+.node h2{font-size:60px;font-weight:800;letter-spacing:-.05em;line-height:1.1}
+.node p{font-size:30px;color:var(--g);margin-top:6px;white-space:nowrap}
+.node:not(:last-child)::after{content:"";position:absolute;right:-36px;top:80px;width:18px;height:18px;border-top:6px solid var(--ink);border-right:6px solid var(--ink);transform:rotate(45deg)}
+.node.me{border:3px solid var(--red)}.node.me h2{color:var(--red)}
+.node.zoom{border-color:var(--ink);border-width:3px}
+.node.zoom::before{content:"";position:absolute;left:50%;bottom:-62px;width:3px;height:60px;background:var(--ink)}
+.inside{left:96px;right:96px;top:484px;height:440px;background:var(--soft);border:3px solid var(--ink);border-radius:40px;padding:26px 44px}
+.inside .k{font-size:26px;font-weight:700;color:var(--g);letter-spacing:.01em}
+.roles{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:20px}
+.role{position:relative;padding-right:56px}
+.role svg{width:76px;height:76px}
+.role h3{font-size:44px;font-weight:780;letter-spacing:-.04em;line-height:1.15;margin-top:10px}
+.role p{font-size:31px;color:var(--g);margin-top:4px;line-height:1.25}
+.role p b{color:var(--ink)}
+.role:not(:last-child)::after{content:"→";position:absolute;right:16px;top:8px;font-size:52px;font-weight:600;color:var(--ink);line-height:1}
+.role.call::after{content:"⇄"}
+.inside .rule{position:absolute;left:44px;right:44px;bottom:26px;font-size:35px;font-weight:700;letter-spacing:-.03em}
+.inside .rule span{font-weight:450;color:var(--g)}
 
 /* 5 · benchmark */
-.bench h1{top:92px;font-size:76px}
-.bench .key{left:100px;top:200px;display:flex;gap:46px;font-size:27px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
+.bench h1{top:88px;font-size:72px}
+.bench .key{left:100px;top:208px;display:flex;gap:50px;font-size:27px;font-weight:600;letter-spacing:-.015em;color:var(--ink)}
 .bench .key span{display:flex;align-items:center;gap:12px}
 .bench .key i{width:24px;height:24px;border-radius:50%;background:var(--c);border:4px solid var(--b,var(--c))}
-.bench svg{left:96px;top:262px;width:1728px;height:650px}
+.bench svg{left:96px;top:300px;width:1728px;height:600px}
 .pl text{font-size:27px;font-weight:600;letter-spacing:-.5px;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:8px;stroke-linejoin:round}
 .pl .ax{font-size:22px;font-weight:550;fill:var(--g);letter-spacing:0;stroke:none}
 .pl .at{font-size:23px;font-weight:650;fill:var(--g);letter-spacing:0;stroke:none}
 .pl .me{font-size:30px;font-weight:800;fill:var(--red)}
 .pl .sm{font-size:23px;font-weight:550;fill:var(--g)}
-.bench .src{font-size:19px;left:300px;right:150px;bottom:18px;text-align:left;text-wrap:pretty}
+.bench .src{font-size:18px;left:300px;right:150px;bottom:16px;text-align:left;text-wrap:pretty}
 
 /* 6 · demo · 7 · gràcies */
 .live .ph{left:196px;top:86px;width:454px;height:908px;filter:drop-shadow(0 34px 44px #182b4338)}
@@ -215,29 +220,32 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="src">Salamandra 7B FC + LoRA v2 · Whisper català 3.370 h · Vermut (CC BY-NC-SA) · Pipecat, FastAPI i vLLM a MareNostrum 5</div>
 </section>
 
-<section class="s why" data-p data-t="30" data-n="Per què funciona? Salamandra no respon de memòria: crida eines, un MCP, que llegeixen el catàleg de tràmits a l’API de dades obertes de la Generalitat. Per mesurar-ho, un ciutadà simulat fa trucades senceres, i una trucada només aprova si tot és correcte. Dos models més grans fan les trucades d’entrenament; ens quedem les 380 que aproven, i amb elles ajustem Salamandra: un LoRA, vint minuts de GPU.">
+<section class="s why" data-p data-t="30" data-n="Per què funciona? Salamandra no respon de memòria: crida eines, un MCP sobre les dades obertes de la Generalitat. Per mesurar-ho hem fet DiuBench: Claude escriu les tasques des de fitxes reals, un altre model fa de ciutadà i truca, i la nota la posa codi, no un model. Les converses que aproven, 380, són el dataset. I amb elles ajustem Salamandra: un LoRA, vint minuts de GPU.">
 <div class="tag">Disseny tècnic · Per què funciona</div>
 <h1 class="rise">Per què funciona?</h1>
-<div class="cards">
-<div class="cardw rise" style="--d:200"><div class="k">01</div><h2>MCP</h2><h3>Les eines del model</h3><p>Funcions que llegeixen el catàleg de tràmits a l’API de dades obertes de la Generalitat.</p><code>buscar_tramit("targeta")</code></div>
-<div class="cardw rise" style="--d:400"><div class="k">02</div><h2>Avaluació</h2><h3>76 trucades senceres</h3><p>Un ciutadà simulat truca: 36 consultes, 30 gestions i 10 d’un tràmit que el model no ha vist mai.</p></div>
-<div class="cardw rise" style="--d:600"><div class="k">03</div><h2>Dataset</h2><h3>380 converses bones</h3><p>Qwen i Mistral fan 720 trucades d’entrenament. Només guardem les que aproven l’avaluació.</p></div>
-<div class="cardw me rise" style="--d:800"><div class="k">04</div><h2>LoRA</h2><h3>Salamandra n’aprèn</h3><p>Un ajust petit del model amb aquestes converses: 22 minuts en una H100.</p><code class="res">32,6 % → 67,4 % al test</code></div>
+<div class="flow">
+<div class="node rise" style="--d:200"><h2>MCP</h2><p>Eines i dades obertes</p></div>
+<div class="node zoom rise" style="--d:400"><h2>DiuBench</h2><p>76 trucades de test</p></div>
+<div class="node rise" style="--d:600"><h2>Dataset</h2><p>380 converses bones</p></div>
+<div class="node me rise" style="--d:800"><h2>LoRA</h2><p>22 min · 33 % → 67 %</p></div>
 </div>
-<div class="rules rise" style="--d:1000"><h3>Com avaluem</h3><ul>
-<li><b>Aprovar vol dir fer-ho tot bé</b>El tràmit correcte, els fets clau, cap xifra inventada i res enviat sense confirmar. Per això el millor model tancat es queda en un 71 %.</li>
-<li><b>El test, segellat</b>Es xifra abans de començar i s’obre una sola vegada.</li>
-<li><b>La regla, per endavant</b>Decidim com triarem el model abans de veure cap resultat.</li>
-</ul></div>
-<div class="src">Dades: Tràmits de la Generalitat de Catalunya, a analisi.transparenciacatalunya.cat · Puntuació determinista sobre el que el model ha fet a la trucada · LoRA de rang 32 a MareNostrum 5</div>
+<div class="inside rise" style="--d:1000"><div class="k">DiuBench, per dins</div>
+<div class="roles">
+<div class="role"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><path d="M26 20h17l8 8v28H26z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><path d="M32 36h13M32 44h13" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg><h3>Tasques</h3><p>Les escriu <b>Claude</b> des de fitxes reals</p></div>
+<div class="role call"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><circle cx="38" cy="30" r="9" fill="#fff"/><path d="M21 58a17 17 0 0 1 34 0z" fill="#fff"/></svg><h3>Ciutadà</h3><p>El simula <b>Nemotron 49B</b></p></div>
+<div class="role"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><g fill="#fff"><rect x="19" y="33" width="5" height="10" rx="2.5"/><rect x="28" y="26" width="5" height="24" rx="2.5"/><rect x="37" y="19" width="5" height="38" rx="2.5"/><rect x="46" y="27" width="5" height="22" rx="2.5"/><rect x="55" y="33" width="5" height="10" rx="2.5"/></g></svg><h3>Agent</h3><p>El model que provem, amb el MCP</p></div>
+<div class="role"><svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="38" fill="#222427"/><path d="M23 39l11 11 20-23" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>Nota</h3><p>La posa <b>codi</b>, no un altre model</p></div>
+</div>
+<p class="rule">Aprova només si ho fa tot bé. <span>Test xifrat, obert un sol cop.</span></p></div>
+<div class="src">MCP sobre «Tràmits de la Generalitat de Catalunya» (analisi.transparenciacatalunya.cat) · 36 consultes, 30 gestions i 10 d’un tràmit no vist · Dataset: 720 trucades de Qwen i Mistral, 380 aprovades</div>
 </section>
 
-<section class="s bench" data-p data-t="23" data-n="El resultat. A l’eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent, i el test és dur: el millor model tancat fa 71. Nosaltres ens hi quedem a quatre punts, amb un model molt més petit i per un terç del cost.">
-<div class="tag">Disseny tècnic · Benchmark</div>
+<section class="s bench" data-p data-t="23" data-n="El resultat, a DiuBench. A l’eix, el que costa cada trucada; la bola és la mida del model. Salamandra passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, per un terç del seu cost. I GPT, amb menys encert, costa cinquanta vegades més.">
+<div class="tag">Disseny tècnic · DiuBench</div>
 <h1 class="rise"><span class="l">67 % d’encert</span> per 0,1 cèntims la trucada.</h1>
 <div class="key"><span style="--c:#c00000"><i></i>Salamandra + el nostre LoRA</span><span style="--c:#333"><i></i>Projecte Aina</span><span style="--c:#6f7a85"><i></i>Altres oberts</span><span style="--c:#fff;--b:#333"><i></i>Tancat</span></div>
-<svg class="pl" id="pl" viewBox="0 0 1728 650" role="img" aria-label="Encert al test segons el cost d’una trucada; la mida de cada bola és la mida del model. Salamandra 7B amb el nostre LoRA: 67,4 % per 0,11 cèntims. Qwen 4B: 53,0 % per 0,10. Qwen 35B: 45,5 % per 0,16. Salamandra 7B base: 32,6 % per 0,20. Mistral Small 24B: 62,1 % per 0,31. ALIA 40B: 43,9 % per 0,50. Claude Haiku 5.5, tancat: 71,2 % per uns 0,30 cèntims estimats."></svg>
-<div class="src">Cost: temps real de GPU de cada model al test, en una H100 llogada a 3,79 $/h amb unes 21 trucades alhora. En producció, amb el reconeixement de veu a la mateixa GPU, 0,02 € per trucada; el 012 d’avui, 6,2 €.<br>* Haiku: uns 30.000 tokens per trucada a preu de llista, sense raonament ni memòria cau; provat amb un altre protocol i 1 execució. ** Mida no publicada: estimació nostra (les externes van de 50 a 500 mil milions).<br>Test segellat de 66 trucades simulades, 4 execucions (1 per a Qwen 35B i ALIA). La diferència amb Mistral no és concloent.</div>
+<svg class="pl" id="pl" viewBox="0 0 1728 600" role="img" aria-label="Encert al test segons el cost d’una trucada; la mida de cada bola és la mida del model. Salamandra 7B amb el nostre LoRA: 67,4 % per 0,11 cèntims. Qwen 4B: 53,0 % per 0,10. Qwen 35B: 45,5 % per 0,16. Salamandra 7B base: 32,6 % per 0,20. Mistral Small 24B: 62,1 % per 0,31. ALIA 40B: 43,9 % per 0,50. Claude Haiku 5.5, tancat: 71,2 % per uns 0,30 cèntims estimats. GPT-6.2 Sol, tancat: 62,1 % per uns 6 cèntims estimats, fora de l’eix."></svg>
+<div class="src">Cost: temps real de GPU de cada model al test (H100 llogada a 3,79 $/h, unes 21 trucades alhora). En producció, amb reconeixement de veu: 0,02 € per trucada; el 012, 6,2 €.<br>* Haiku i GPT: uns 30.000 tokens per trucada a preu de llista, sense raonament ni memòria cau; un altre protocol, 1 execució. ** Mida no publicada; la de Haiku és una estimació nostra.<br>66 trucades simulades, 4 execucions (1 per a Qwen 35B i ALIA). La diferència amb Mistral no és concloent.</div>
 </section>
 
 <section class="s live" id="live" data-p data-t="10" data-n="Prou diapositives. Truquem.">
@@ -304,28 +312,32 @@ function rng(seed){let s=seed;return()=>(s=(s*1664525+1013904223)>>>0)/429496729
  g=$("#b3");burst(g,0,196,"d",750);burst(g,222,472,"m",1250);
 })();
 
-// Benchmark: x = cost d'una trucada del test (cèntims d'euro), y = encert (%), radi = 5·√(milers de milions de paràmetres).
+// DiuBench: x = cost d'una trucada del test (cèntims d'euro), y = encert (%), radi = 4,6·√(milers de milions de paràmetres).
 // Cost dels oberts: temps de paret de cada execució del test × GPU × 3,79 $/h ÷ trucades (docs/cifras.md, jobs 49465462–49466881).
-(function(){const g=$("#pl"),X=c=>110+c*2560,Y=v=>570-(v-25)*10,R=b=>5*Math.sqrt(b),f=v=>v.toFixed(1).replace(".",",")+" %";
+// GPT-6.2 Sol (uns 6 cèntims a 2 $ i 10 $ per milió) queda fora de l'eix: va després del tall, sense mida.
+(function(){const g=$("#pl"),X=c=>110+c*2560,Y=v=>530-(v-25)*9,R=b=>4.6*Math.sqrt(b),f=v=>v.toFixed(1).replace(".",",")+" %";
  for(const v of[30,40,50,60,70,80]){el(g,"path",{d:`M110 ${Y(v)}H1660`,stroke:"#e2e6eb","stroke-width":2});el(g,"text",{x:94,y:Y(v)+8,"text-anchor":"end",class:"ax"},v+" %")}
- el(g,"path",{d:"M110 570H1660",stroke:"#939ba3","stroke-width":2});
- for(const c of[0,.1,.2,.3,.4,.5,.6]){el(g,"path",{d:`M${X(c)} 570v9`,stroke:"#939ba3","stroke-width":2});el(g,"text",{x:X(c),y:606,"text-anchor":"middle",class:"ax"},String(c).replace(".",","))}
- el(g,"text",{x:110,y:6,class:"at"},"Encert al test");el(g,"text",{x:1660,y:644,"text-anchor":"end",class:"at"},"Cost d’una trucada del test · cèntims d’euro");
- el(g,"text",{x:128,y:52,class:"sm"},"↖ Més encert, menys cost");
+ el(g,"path",{d:"M110 530H1500M1540 530H1660",stroke:"#939ba3","stroke-width":2});el(g,"path",{d:"M1496 540l12 -20M1532 540l12 -20",stroke:"#939ba3","stroke-width":2});
+ for(const c of[0,.1,.2,.3,.4,.5]){el(g,"path",{d:`M${X(c)} 530v9`,stroke:"#939ba3","stroke-width":2});el(g,"text",{x:X(c),y:566,"text-anchor":"middle",class:"ax"},String(c).replace(".",","))}
+ el(g,"path",{d:"M1596 530v9",stroke:"#939ba3","stroke-width":2});el(g,"text",{x:1596,y:566,"text-anchor":"middle",class:"ax"},"6");
+ el(g,"text",{x:110,y:6,class:"at"},"Encert al test");el(g,"text",{x:1660,y:598,"text-anchor":"end",class:"at"},"Cost d’una trucada del test · cèntims d’euro");
+ el(g,"text",{x:128,y:74,class:"sm"},"↖ Més encert, menys cost");
  el(g,"path",{class:"draw",pathLength:1,style:"--d:1000",d:`M${X(.199)-18} ${Y(32.6)}Q${X(.111)} ${Y(32.6)} ${X(.111)} ${Y(67.4)+30}`,stroke:"#c00000","stroke-width":5,"stroke-linecap":"round",fill:"none","marker-end":"url(#ar)"});
  const P=[["Claude Haiku 5.5",.30,71.2,150,"t"],["ALIA 40B",.495,43.9,40,"a"],["Qwen 35B",.161,45.5,35,"o"],["Mistral Small 24B",.307,62.1,24,"o"],["Salamandra 7B base",.199,32.6,7,"a"],["Qwen 4B",.098,53.0,4,"o"],["Salamandra 7B + el nostre LoRA",.111,67.4,7,"me"]];
  P.forEach(([n,c,v,b,k],i)=>{const o={cx:X(c),cy:Y(v),r:R(b),class:"pop",style:`--d:${250+i*110}`,stroke:"#fff","stroke-width":3};
   if(k==="t")Object.assign(o,{fill:"#ffffffcc",stroke:"#333","stroke-width":4});else o.fill={o:"#6f7a85",a:"#333",me:"#c00000"}[k];
   el(el(g,"circle",o),"title",{},`${n}: ${f(v)} · ${String(c).replace(".",",")} cèntims · ${b} mil milions de paràmetres`)});
+ el(el(g,"circle",{cx:1596,cy:Y(62.1),r:34,class:"pop",style:"--d:1050",fill:"#ffffffcc",stroke:"#333","stroke-width":4,"stroke-dasharray":"7 7"}),"title",{},"GPT-6.2 Sol: 62,1 % · uns 6 cèntims · mida no publicada");
  const L=(n,c,v,b,dy=9)=>el(g,"text",{x:X(c)+R(b)+12,y:Y(v)+dy},n+" · "+f(v));
  el(g,"text",{x:X(.111)+26,y:Y(67.4)-6,class:"me"},"Salamandra 7B + LoRA");el(g,"text",{x:X(.111)+26,y:Y(67.4)+30,class:"me"},f(67.4));
  el(g,"text",{x:X(.098)-R(4)-12,y:Y(53)+9,"text-anchor":"end"},"Qwen 4B · "+f(53));
  el(g,"text",{x:X(.111)-18,y:Y(42),"text-anchor":"end",class:"me",style:"font-size:27px"},"+35 punts");
  L("Qwen 35B",.161,45.5,35);L("Salamandra 7B base",.199,32.6,7);L("Mistral Small 24B",.307,62.1,24);L("ALIA 40B",.495,43.9,40);
  el(g,"text",{x:X(.30)+R(150)+14,y:Y(71.2)-4},"Claude Haiku 5.5 · "+f(71.2));el(g,"text",{x:X(.30)+R(150)+14,y:Y(71.2)+28,class:"sm"},"cost estimat*");
+ el(g,"text",{x:1640,y:Y(62.1)-82,"text-anchor":"end"},"GPT-6.2 Sol · "+f(62.1));el(g,"text",{x:1640,y:Y(62.1)-52,"text-anchor":"end",class:"sm"},"uns 6 cèntims*, fora de l’eix");
  // clau de mides
- const kx=1050,ky=436;[[7,0],[40,62],[150,178]].forEach(([b,dx])=>{el(g,"circle",{cx:kx+dx,cy:ky+61-R(b),r:R(b),fill:"none",stroke:"#939ba3","stroke-width":2});el(g,"text",{x:kx+dx,y:ky+61+26,"text-anchor":"middle",class:"ax"},b===150?"150**":b)});
- el(g,"text",{x:kx+262,y:ky+18,class:"at"},"Mida de la bola: milers de");el(g,"text",{x:kx+262,y:ky+48,class:"at"},"milions de paràmetres");
+ const kx=1050,ky=396,b0=ky+56;[[7,0],[40,58],[150,170]].forEach(([b,dx])=>{el(g,"circle",{cx:kx+dx,cy:b0-R(b),r:R(b),fill:"none",stroke:"#939ba3","stroke-width":2});el(g,"text",{x:kx+dx,y:b0+26,"text-anchor":"middle",class:"ax"},b===150?"150**":b)});
+ el(g,"text",{x:kx+250,y:ky+34,class:"at"},"Mida de la bola: milers de");el(g,"text",{x:kx+250,y:ky+64,class:"at"},"milions de paràmetres");
 })();
 
 document.querySelectorAll("[data-p]").forEach((s,k,all)=>{const d=document.createElement("div");d.className="ft";d.innerHTML=`<span class="wm" aria-hidden="true"><span>diuclar</span><i></i></span><b>${k+1} / ${all.length}</b>`;s.appendChild(d)});
