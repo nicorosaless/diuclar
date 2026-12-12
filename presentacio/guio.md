@@ -1,17 +1,17 @@
-# Guió del pitch · 2:25
+# Guió del pitch · 2:30
 
-Va després del vídeo (1:16) i abans de la demo. Amb una demo d'1:35 com a màxim, tot plegat fa 5:16; el límit és 5:40. Parla una sola persona. La presentació és
+Va després del vídeo (1:16) i abans de la demo. Amb una demo d'1:30 com a màxim, tot plegat fa 5:16; el límit és 5:40. Parla una sola persona. La presentació és
 [diuclar.html](diuclar.html).
 
 ## Com es fa servir
 
 - **Fletxes o espai:** canvien de pàgina.
 - **N:** mostra el guió de la pàgina i quan ha d'acabar.
-- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar de 2:25.
+- **T:** mostra el cronòmetre. Comença a comptar en sortir de la portada i es posa vermell en passar de 2:30.
 - **F:** pantalla completa. **Inici:** torna a la portada i posa el cronòmetre a zero.
 - **Demo gravada:** obre `diuclar.html?demo=video`. L'última pàgina anuncia el vídeo de la demo en lloc de la trucada en directe.
 
-La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins els 2:25.
+La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es queda després de la demo. Cap de les dues compta dins els 2:30.
 
 ## El guió
 
@@ -20,9 +20,9 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 | 1 · El problema | 15 s | 0:15 |
 | 2 · Repte 4 i disseny funcional | 20 s | 0:35 |
 | 3 · Disseny tècnic | 20 s | 0:55 |
-| 4 · Per què funciona | 50 s | 1:45 |
-| 5 · Benchmark | 30 s | 2:15 |
-| 6 · Demo | 10 s | 2:25 |
+| 4 · Per què funciona | 55 s | 1:50 |
+| 5 · Benchmark | 30 s | 2:20 |
+| 6 · Demo | 10 s | 2:30 |
 
 **1 · El problema**
 
@@ -40,9 +40,9 @@ La portada es queda a la pantalla abans del vídeo. La pàgina de gràcies es qu
 
 > Per què funciona? Quatre peces.
 >
-> U, el MCP: nou eines connectades a l'API de dades obertes de la Generalitat. Amb unes, Salamandra busca el tràmit i en llegeix la fitxa; amb les altres fa la gestió.
+> U, el MCP. Quan algú demana el carnet de família nombrosa, Salamandra no respon de memòria: crida una eina, l'API de dades obertes de la Generalitat li torna la fitxa oficial, i això és el que diu.
 >
-> Dos, l'avaluació: 76 trucades de prova. Cada una aprova només si obre la fitxa correcta, diu els passos clau, no s'inventa cap xifra i confirma abans d'enviar res. La nota és quantes n'aprova.
+> Dos, l'avaluació: 76 trucades senceres, d'uns sis torns, amb un ciutadà simulat que té nom, ciutat i un objectiu. Corregim el que el model fa, no el que diu: la fitxa correcta, els passos clau, cap xifra inventada, i confirmar abans d'enviar.
 >
 > Tres, el dataset: dos altres models atenen 720 trucades d'entrenament, passen la mateixa avaluació, i les 380 aprovades són l'exemple que Salamandra imita.
 >
@@ -69,6 +69,9 @@ Amb la demo gravada: «Prou diapositives. Mireu la trucada: és la demo, gravada
 | 674 ms i p95 d'1,43 s | Primera frase del model al test; primer àudio amb OmniVoice a la mateixa H100 ([cifras.md](../docs/cifras.md)) |
 | 9 eines | 3 de consulta (`buscar_tramit`, `ver_tramit`, `oficines_properes`) i 6 de gestió simulada (formulari, sol·licitud, dues de cita, expedient i traspàs) ([mcp.md](../docs/mcp.md)) |
 | API de dades obertes | Dataset «Tràmits de la Generalitat de Catalunya» (`mpt8-vn6c`) a analisi.transparenciacatalunya.cat, més equipaments i catàleg de procediments ([mcp.md](../docs/mcp.md)) |
+| 5,8 torns, 4,7 eines, ×4 | Mitjanes per trucada del model guanyador a les 304 execucions del test (76 tasques × 4); cada tasca es repeteix 4 vegades amb un ciutadà simulat diferent ([cifras.md](../docs/cifras.md)) |
+| 7.196 trucades corregides | Totes les converses puntuades a MareNostrum 5, entre dev i test i tots els models oberts; no inclou Haiku ni GPT |
+| Fitxa 8624 | Títol de família nombrosa; la trucada de la Marta és la tasca `dev-l-01`, del conjunt públic |
 | 76 trucades de test | 36 de consulta, 30 de gestió i 10 d'un tràmit que el LoRA no va veure ([cifras.md](../docs/cifras.md)) |
 | 720 i 380 converses | Qwen 3.5 4B i Mistral Small 3.2 fan les 180 tasques d'entrenament dues vegades cadascun; se'n queden 380 d'aprovades i segures ([cifras.md](../docs/cifras.md)) |
 | 22 minuts | Job 49463313 a MareNostrum 5, una H100 ([cifras.md](../docs/cifras.md)) |

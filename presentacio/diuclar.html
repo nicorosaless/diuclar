@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Diuclar · Equip 10</title>
-<!-- Pitch de 2:25 després del vídeo (1:16) i abans de la demo (5:20 en total). Identitat del vídeo: blanc, grafit #333, un sol vermell #c00000 i Open Sans (OFL).
+<!-- Pitch de 2:30 després del vídeo (1:16) i abans de la demo (5:20 en total). Identitat del vídeo: blanc, grafit #333, un sol vermell #c00000 i Open Sans (OFL).
 El vermell només marca la marca, la Marta i el model ajustat. Tecles: fletxes, N notes amb el guió, T cronòmetre, F pantalla completa.
 ?demo=video canvia l'última pàgina per anunciar la demo gravada. Xifres: docs/cifras.md i docs/carga.md. -->
 <style>
@@ -81,24 +81,29 @@ svg text{font-family:"Open Sans",sans-serif}
 /* 4 · per què funciona: quatre peces, cadascuna amb el seu dibuix i una frase */
 .why h1{top:92px;font-size:84px}
 .parts{left:96px;right:96px;top:232px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:48px}
-.part{position:relative;background:#fff;border:2px solid var(--line);border-radius:36px;padding:24px 30px 30px;height:722px;box-shadow:0 14px 34px #182b4314}
+.part{position:relative;background:#fff;border:2px solid var(--line);border-radius:36px;padding:24px 30px 30px;height:734px;box-shadow:0 14px 34px #182b4314}
 .part .k{font-size:24px;font-weight:700;color:var(--g);letter-spacing:.02em}
 .part h2{font-size:58px;font-weight:800;letter-spacing:-.05em;line-height:1.1;margin-top:2px}
-.part .viz{height:364px;padding:14px 0;margin-top:22px;display:flex;flex-direction:column;justify-content:center;gap:12px;border-top:2px solid var(--line);border-bottom:2px solid var(--line)}
+.part .viz{height:380px;padding:14px 0;margin-top:22px;display:flex;flex-direction:column;justify-content:center;gap:10px;border-top:2px solid var(--line);border-bottom:2px solid var(--line)}
 .part p{font-size:29px;color:var(--g);line-height:1.3;margin-top:22px;letter-spacing:-.02em}
 .part p b{color:var(--ink)}
 .part:not(:last-child)::after{content:"";position:absolute;right:-34px;top:64px;width:18px;height:18px;border-top:6px solid var(--ink);border-right:6px solid var(--ink);transform:rotate(45deg)}
 .part.me{border:3px solid var(--red)}.part.me h2{color:var(--red)}
-.api{background:var(--k);color:#fff;border-radius:18px;padding:14px 20px 16px;font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.api{background:var(--k);color:#fff;border-radius:18px;padding:11px 18px 13px;font-size:28px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
 .api small{display:block;font-size:22px;font-weight:450;color:#c9ced4;letter-spacing:0;margin-top:2px}
-.down{font-size:40px;font-weight:600;line-height:.9;text-align:center;color:var(--ink)}
+.down{font-size:30px;font-weight:700;line-height:.75;text-align:center;color:var(--ink)}
 .grp{background:var(--soft);border:2px solid var(--line);border-radius:16px;padding:9px 16px 11px;font-size:23px;line-height:1.25;color:var(--g);letter-spacing:-.01em}
 .grp b{display:block;font-size:26px;color:var(--ink);letter-spacing:-.02em}
-.case{background:var(--k);color:#fff;border-radius:18px;padding:12px 18px 14px;font-size:25px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
+.case{background:var(--k);color:#fff;border-radius:18px;padding:10px 18px 12px;font-size:23px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
 .case small{display:block;font-size:20px;font-weight:450;color:#c9ced4;letter-spacing:0}
-.chk{list-style:none;padding:0;display:grid;gap:9px;margin-top:4px}
-.chk li{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
-.chk li::before{content:"✓";flex:none;width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;font-size:20px;font-weight:800;display:grid;place-items:center}
+.chk{list-style:none;padding:0;display:grid;gap:5px}
+.chk li{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.chk li::before{content:"✓";flex:none;width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-size:16px;font-weight:800;display:grid;place-items:center}
+.callm{background:var(--soft);border:2px solid var(--line);border-radius:16px;padding:8px 16px 11px;font-size:21px;font-weight:650;color:var(--g)}
+.callm code{display:block;margin-top:3px;font:650 19px/1.25 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);white-space:pre}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div{background:var(--soft);border:2px solid var(--line);border-radius:14px;padding:6px 0 8px;text-align:center;font-size:18px;font-weight:600;color:var(--g);line-height:1.15}
+.stats b{display:block;font-size:36px;font-weight:800;letter-spacing:-.04em;color:var(--ink);line-height:1.1}
 .tools{display:flex;flex-wrap:wrap;gap:8px}
 .tools code{font:600 19px ui-monospace,Menlo,Consolas,monospace;background:var(--soft);border:2px solid var(--line);border-radius:12px;padding:7px 9px}
 .tools span{font-size:23px;font-weight:700;color:var(--g);align-self:center;margin-left:4px}
@@ -235,16 +240,17 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="src">Salamandra 7B FC + LoRA v2 · Whisper català 3.370 h · Vermut (CC BY-NC-SA) · Pipecat, FastAPI i vLLM a MareNostrum 5</div>
 </section>
 
-<section class="s why" data-p data-t="50" data-n="Per què funciona? Quatre peces. U, el MCP: nou eines connectades a l’API de dades obertes de la Generalitat. Amb unes, Salamandra busca el tràmit i en llegeix la fitxa; amb les altres fa la gestió. Dos, l’avaluació: 76 trucades de prova. Cada una aprova només si obre la fitxa correcta, diu els passos clau, no s’inventa cap xifra i confirma abans d’enviar res. La nota és quantes n’aprova. Tres, el dataset: dos altres models atenen 720 trucades d’entrenament, passen la mateixa avaluació, i les 380 aprovades són l’exemple que Salamandra imita. I quatre, el LoRA: amb aquests exemples ajustem Salamandra en vint minuts.">
+<section class="s why" data-p data-t="55" data-n="Per què funciona? Quatre peces. U, el MCP. Quan algú demana el carnet de família nombrosa, Salamandra no respon de memòria: crida una eina, l’API de dades obertes de la Generalitat li torna la fitxa oficial, i això és el que diu. Dos, l’avaluació: 76 trucades senceres, d’uns sis torns, amb un ciutadà simulat que té nom, ciutat i un objectiu. Corregim el que el model fa, no el que diu: la fitxa correcta, els passos clau, cap xifra inventada, i confirmar abans d’enviar. Tres, el dataset: dos altres models atenen 720 trucades d’entrenament, passen la mateixa avaluació, i les 380 aprovades són l’exemple que Salamandra imita. I quatre, el LoRA: amb aquests exemples ajustem Salamandra en vint minuts.">
 <div class="tag">Disseny tècnic · Per què funciona</div>
 <h1 class="rise">Per què funciona?</h1>
 <div class="parts">
 <div class="part rise" style="--d:200"><div class="k">01</div><h2>MCP</h2>
-<div class="viz"><div class="api">API de dades obertes<small>Tràmits de la Generalitat</small></div><div class="down">↓</div><div class="grp"><b>Per consultar</b>buscar · fitxa · oficines</div><div class="grp"><b>Per gestionar</b>formulari · cita · traspàs</div></div>
-<p><b>9 eines</b> que Salamandra crida durant la trucada per llegir la fitxa oficial.</p></div>
+<div class="viz"><div class="callm">Salamandra crida una eina<code>buscar_tramit(
+  "família nombrosa")</code></div><div class="down">↓</div><div class="api">API de dades obertes<small>Tràmits de la Generalitat</small></div><div class="down">↓</div><div class="grp"><b>Torna la fitxa 8624</b>documents, terminis, canals</div></div>
+<p>Respon amb el que diu la fitxa, no de memòria. Té <b>9 eines</b> com aquesta.</p></div>
 <div class="part rise" style="--d:450"><div class="k">02</div><h2>Avaluació</h2>
-<div class="viz"><div class="case">«He perdut la targeta.»<small>1 de les 76 trucades de prova</small></div><ul class="chk"><li>Obre la fitxa correcta</li><li>Diu els passos clau</li><li>No s’inventa cap xifra</li><li>Confirma abans d’enviar</li></ul></div>
-<p>Una trucada aprova si compleix les quatre. La nota: <b>quantes n’aprova</b>.</p></div>
+<div class="viz"><div class="case">Marta, de Reus: «Volia demanar el carnet de família nombrosa.»<small>1 de les 76 trucades de prova</small></div><div class="stats"><div><b>5,8</b>torns</div><div><b>4,7</b>eines</div><div><b>×4</b>repeticions</div></div><ul class="chk"><li>Obre la fitxa correcta</li><li>Diu els passos clau</li><li>No s’inventa cap xifra</li><li>Confirma abans d’enviar</li></ul></div>
+<p>Corregim el que el model <b>fa</b>, no el que diu. <b>7.196 trucades</b> corregides entre tots els models.</p></div>
 <div class="part rise" style="--d:700"><div class="k">03</div><h2>Dataset</h2>
 <div class="viz"><div class="bars"><span>720 trucades d’entrenament, ateses per Qwen i Mistral</span><i></i><span>380 aprovades</span><i class="ok"></i></div></div>
 <p>Passen la mateixa avaluació. Les <b>380 aprovades</b> són l’exemple que Salamandra imita.</p></div>
@@ -252,7 +258,7 @@ svg text{font-family:"Open Sans",sans-serif}
 <div class="viz"><div class="jump"><span>33 % →</span><strong>67 %</strong></div></div>
 <p>Ajustem Salamandra amb el dataset: <b>22 minuts</b> en una H100.</p></div>
 </div>
-<div class="src">API: «Tràmits de la Generalitat de Catalunya», a analisi.transparenciacatalunya.cat; les gestions són simulades · Les trucades de prova les escriu Claude i fa de ciutadà Llama 3.3 Nemotron 49B · Test xifrat, obert un sol cop</div>
+<div class="src">API: «Tràmits de la Generalitat de Catalunya», a analisi.transparenciacatalunya.cat · Torns i eines: mitjana per trucada del model guanyador; 45 trucades en català i 31 en castellà · Les escriu Claude i fa de ciutadà Llama 3.3 Nemotron 49B · Test xifrat, obert un sol cop</div>
 </section>
 
 <section class="s bench" data-p data-t="30" data-n="El resultat. A l’eix, el que costa cada trucada; la bola és la mida del model. Salamandra, amb el nostre LoRA, passa del 33 al 67 per cent. El millor model tancat fa 71: ens hi quedem a quatre punts, amb un model vint vegades més petit i per un terç del preu. I GPT, amb menys encert, costa cinquanta vegades més.">
@@ -308,7 +314,7 @@ svg text{font-family:"Open Sans",sans-serif}
 </main>
 <script>
 const $=q=>document.querySelector(q),stage=$("#stage"),S=[...document.querySelectorAll(".s")];
-const NS="http://www.w3.org/2000/svg",TOTAL=145;
+const NS="http://www.w3.org/2000/svg",TOTAL=150;
 const el=(p,n,a={},t)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p.appendChild(e);return e};
 function rng(seed){let s=seed;return()=>(s=(s*1664525+1013904223)>>>0)/4294967296}
 
