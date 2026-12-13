@@ -1,8 +1,8 @@
 # API y chat de la plataforma del Aina Hack
 
-La organización da a cada equipo una clave para una API compatible con OpenAI y un usuario para un chat web. Somos el **equipo10**. Las credenciales están en el repo a propósito (es privado), así que cualquiera que lo clone las tiene:
+La organización da a cada equipo una clave para una API compatible con OpenAI y un usuario para un chat web. Somos el **equipo10**. Las credenciales no están en el repo; se leen del entorno:
 
-- [`aina.env`](../aina.env), para la terminal: `set -a; . ./aina.env; set +a`, o `uv run --env-file aina.env …`.
+- `aina.env` (copia de [`aina.env.example`](../aina.env.example)), para la terminal: `set -a; . ./aina.env; set +a`, o `uv run --env-file aina.env …`.
 - [`gencat/aina_api.py`](../gencat/aina_api.py), para Python: `from gencat.aina_api import client`.
 
 La guía oficial de la organización, con ejemplos en Python, curl y PowerShell y las voces de Matxa para escuchar, está guardada en [aina-hack-guia-models.html](aina-hack-guia-models.html). Se abre en el navegador.
@@ -12,12 +12,12 @@ La guía oficial de la organización, con ejemplos en Python, curl y PowerShell 
 | | |
 |---|---|
 | API (OpenAI) | `https://hackathon-api.applied-intelligence.bsc.es/v1` |
-| Clave | `***REMOVED***` |
+| Clave | variable de `aina.env` |
 | Chat web | https://hackathon.applied-intelligence.bsc.es/ |
-| Usuario del chat | `***REMOVED***` |
-| Contraseña del chat | `***REMOVED***` |
+| Usuario del chat | variable de `aina.env` |
+| Contraseña del chat | variable de `aina.env` |
 
-- **La clave caduca el 14/12/2026.**
+- **La clave del equipo caducó el 14/12/2026.**
 - **Límite por equipo:** 60 peticiones por minuto y 20 a la vez. Con agentes o el benchmark, limitad las llamadas en paralelo. Si se pasa, devuelve un `429`.
 
 Comprobar que funciona (lista los modelos):

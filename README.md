@@ -84,9 +84,10 @@ uv run --extra voz python -m eval.voz.e2e_local --out out/e2e   # una trucada de
 
 `test_mcp_integration` i `test_telefon_mcp` necessiten el snapshot complet del 26/11 amb dos conjunts de dades més: vegeu [docs/mcp-gencat.md](docs/mcp-gencat.md#phone-mcp-gencattelefon_mcp).
 
-- **API i xat de la plataforma de l'Aina Hack** (clau de l'equip, ja al repo): `aina.env` i `gencat/aina_api.py`, detall a [docs/aina-api.md](docs/aina-api.md).
+- **API i xat de la plataforma de l'Aina Hack** (la clau no és al repo; copieu `aina.env.example` a `aina.env`): `aina.env` i `gencat/aina_api.py`, detall a [docs/aina-api.md](docs/aina-api.md).
 - **Trucada amb el model real** (`/prova`, `/telefon` i `/consola`): [docs/voz.md](docs/voz.md).
 - **Deck:** `cd web && pnpm install && pnpm dev`.
+- **Presentació final:** `presentacio/diuclar.html`. Els vídeos (`presentacio/media/*.mp4`) no són al repo per mida; la presentació amb vídeos és a https://nicorosaless.github.io/diuclar/slides/.
 - **MCP de Gencat i motor de text:** [docs/mcp-gencat.md](docs/mcp-gencat.md).
 
 ## Dades i llicències

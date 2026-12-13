@@ -1,7 +1,7 @@
 """The Aina Hack 2026 platform: one OpenAI-compatible API for the organisers' models (docs/aina-api.md).
 
-The credentials are hardcoded on purpose so anyone with the (private) repo can use them; aina.env has the same
-values for the shell. The key expires on 14/12/2026. Limits: 60 requests per minute and 20 at a time per team.
+The credentials come from the environment (copy aina.env.example to aina.env and fill it in). The team key
+expired on 14/12/2026. Limits: 60 requests per minute and 20 at a time per team.
 
     from gencat.aina_api import client
     r = client().chat.completions.create(model="alia-40b", messages=[...])
@@ -13,11 +13,11 @@ import os
 import urllib.request
 
 BASE_URL = os.environ.get("AINA_API_BASE", "https://hackathon-api.applied-intelligence.bsc.es/v1")
-API_KEY = os.environ.get("AINA_API_KEY", "***REMOVED***")
+API_KEY = os.environ.get("AINA_API_KEY", "")
 
 CHAT_URL = "https://hackathon.applied-intelligence.bsc.es/"
-CHAT_USER = "***REMOVED***"
-CHAT_PASSWORD = "***REMOVED***"
+CHAT_USER = os.environ.get("AINA_CHAT_USER", "")
+CHAT_PASSWORD = os.environ.get("AINA_CHAT_PASSWORD", "")
 
 
 def client(timeout=180, max_retries=3):

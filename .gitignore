@@ -6,3 +6,5 @@ data/build/
 eval/results/
 .env
 out/
+aina.env
+presentacio/media/*.mp4
