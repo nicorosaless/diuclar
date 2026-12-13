@@ -4,7 +4,7 @@ MareNostrum 5 is used for batch work only: generating training data, LoRA fine-t
 
 ## Access
 
-Account `$MN5_ACCOUNT`. The QoS options used here are `acc_training` (≤ 2 days, several jobs at once; used by all scripts) and `acc_debug` (≤ 2 h, only one job per user). Open one SSH master per host, then reuse it:
+Account: set `MN5_ACCOUNT` to your MN5 project (paths use `/gpfs/{scratch,projects}/$MN5_ACCOUNT/$USER`) and put it in the `#SBATCH --account=<compte>` line of each `.sbatch`. The QoS options used here are `acc_training` (≤ 2 days, several jobs at once; used by all scripts) and `acc_debug` (≤ 2 h, only one job per user). Open one SSH master per host, then reuse it:
 
 ```sh
 ssh -f -N -o ControlMaster=yes -o ControlPath=~/.ssh/cm/%r@%h -o ControlPersist=12h $USER@alogin1.bsc.es
